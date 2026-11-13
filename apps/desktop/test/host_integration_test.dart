@@ -18,6 +18,7 @@ void main() {
   late StreamController<Map<String, Object?>> frames;
 
   setUpAll(() async {
+    HostService.bridgeAutoStart = false;
     temp = await Directory.systemTemp.createTemp('whalechat_test_');
     host = HostService(AppPaths(temp));
     await host.init();

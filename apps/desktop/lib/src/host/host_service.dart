@@ -97,6 +97,14 @@ class HostService extends ChangeNotifier {
   /// 收到对端通话信令时回调（CallController 接）。
   void Function(CallFrame frame)? onCallFrame;
 
+  /// 测试里会把它关掉，避免桥和测试抢消息。
+  static bool bridgeAutoStart = true;
+
+  /// DSH 桥进程（自动带起来，AI 会话才有回复）。
+  Process? _bridge;
+  bool bridgeRunning = false;
+  String? bridgeHint;
+
   PairingSession? get pairing => _pairing;
 
   bool get running => state == HostState.running;
@@ -300,6 +308,7 @@ class HostService extends ChangeNotifier {
 
       state = HostState.running;
       await paths.log('服务已启动 ws=$wsPort media=$mediaPort api=$apiPort lan=$lanIp');
+      unawaited(_startBridge());
     } catch (error) {
       state = HostState.failed;
       lastError = '$error';
@@ -310,6 +319,9 @@ class HostService extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _bridge?.kill();
+    _bridge = null;
+    bridgeRunning = false;
     await _socket?.close();
     _socket = null;
     _channel = null;
@@ -322,6 +334,78 @@ class HostService extends ChangeNotifier {
     _apiServer = null;
     if (state != HostState.failed) state = HostState.stopped;
     notifyListeners();
+  }
+
+  /// 找到安装目录/开发目录里的 bridge.mjs。
+  File? _findBridge() {
+    final override = Platform.environment['WHALE_BRIDGE'];
+    if (override != null && File(override).existsSync()) return File(override);
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    final candidates = [
+      p.join(exeDir, 'plugins', 'dsh-whale-chat', 'bridge.mjs'),
+      p.join(exeDir, '..', '..', '..', '..', '..', 'plugins', 'dsh-whale-chat', 'bridge.mjs'),
+      p.join(Directory.current.path, 'plugins', 'dsh-whale-chat', 'bridge.mjs'),
+    ];
+    for (final candidate in candidates) {
+      final file = File(p.normalize(candidate));
+      if (file.existsSync()) return file;
+    }
+    return null;
+  }
+
+  Future<void> _startBridge() async {
+    if (!bridgeAutoStart) return;
+    if (_bridge != null) return;
+    final bridge = _findBridge();
+    await paths.log('桥检查: exe=${Platform.resolvedExecutable} 找到=${bridge?.path ?? '无'}');
+    if (bridge == null) {
+      bridgeHint = '没找到 bridge.mjs';
+      notifyListeners();
+      return;
+    }
+    final envFile = File(p.join(bridge.parent.path, 'bridge.env'));
+    final hasEnvFile = envFile.existsSync();
+    final hasKey = Platform.environment['DEEPSEEK_API_KEY']?.isNotEmpty == true;
+    if (!hasEnvFile && !hasKey) {
+      bridgeHint = '桥需要 bridge.env（填 DEEPSEEK_API_KEY）';
+      notifyListeners();
+      await paths.log('DSH 桥未启动：缺少 bridge.env');
+      return;
+    }
+    try {
+      final process = await Process.start(
+        'node',
+        [bridge.path],
+        workingDirectory: bridge.parent.path,
+        runInShell: true,
+      );
+      _bridge = process;
+      bridgeRunning = true;
+      bridgeHint = null;
+      process.stdout.listen((_) {});
+      process.stderr.listen((data) {
+        unawaited(paths.log('桥: ${utf8.decode(data).trim()}'));
+      });
+      unawaited(process.exitCode.then((code) {
+        bridgeRunning = false;
+        bridgeHint = '桥已退出（code=$code）';
+        _bridge = null;
+        notifyListeners();
+      }));
+      await paths.log('DSH 桥已启动 pid=${process.pid}');
+    } catch (error) {
+      bridgeRunning = false;
+      bridgeHint = '桥启动失败：$error';
+      await paths.log('DSH 桥启动失败: $error');
+    }
+    notifyListeners();
+  }
+
+  Future<void> restartBridge() async {
+    _bridge?.kill();
+    _bridge = null;
+    bridgeRunning = false;
+    await _startBridge();
   }
 
   bool _authorizeMedia(HttpHeaders headers) {

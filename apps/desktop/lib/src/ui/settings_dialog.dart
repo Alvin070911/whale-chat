@@ -89,6 +89,29 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               onTap: () => showThemeEditor(context, host),
             ),
             const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                host.bridgeRunning ? Icons.cloud_done : Icons.cloud_off,
+                size: 20,
+                color: host.bridgeRunning ? WhaleColors.accent : null,
+              ),
+              title: const Text('DSH 桥', style: TextStyle(fontSize: 14)),
+              subtitle: Text(
+                host.bridgeRunning
+                    ? '已连接，AI 会话可以回话'
+                    : (host.bridgeHint ?? '未启动'),
+                style: const TextStyle(fontSize: 11),
+              ),
+              trailing: TextButton(
+                onPressed: () async {
+                  await host.restartBridge();
+                  if (context.mounted) setState(() {});
+                },
+                child: const Text('重启'),
+              ),
+            ),
+            const Divider(),
             _InfoRow(
               label: '服务端口',
               value:

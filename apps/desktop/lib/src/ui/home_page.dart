@@ -440,18 +440,6 @@ class _ConversationTile extends StatelessWidget {
     };
   }
 
-  static String preview(WhaleMessage message) {
-    return switch (message.payload) {
-      TextPayload(:final text) => text,
-      ImagePayload() => '[图片]',
-      VideoPayload() => '[视频]',
-      VoicePayload() => '[语音]',
-      FilePayload(:final name) => '[文件] $name',
-      StickerPayload(:final stickerId) => stickerId,
-      SystemPayload(:final text) => text,
-      CallPayload() => '[通话]',
-    };
-  }
 }
 
 class _Avatar extends StatelessWidget {

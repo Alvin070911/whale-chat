@@ -16,6 +16,7 @@ void main() {
   SecureChannel? channel;
 
   setUpAll(() async {
+    HostService.bridgeAutoStart = false;
     temp = await Directory.systemTemp.createTemp('whalechat_bridge_test_');
     host = HostService(AppPaths(temp));
     await host.init();
@@ -83,9 +84,9 @@ void main() {
 
     // flutter test 的工作目录是 apps/desktop，仓库根在往上两层
     final repoRoot = Directory.current.parent.parent.path;
-    final bridge = File('${repoRoot}/plugins/dsh-whale-chat/bridge.mjs');
+    final bridge = File('$repoRoot/plugins/dsh-whale-chat/bridge.mjs');
     expect(bridge.existsSync(), isTrue, reason: 'bridge.mjs 不存在');
-    final stub = File('${repoRoot}/plugins/dsh-whale-chat/test/stub-dsh.mjs');
+    final stub = File('$repoRoot/plugins/dsh-whale-chat/test/stub-dsh.mjs');
     expect(stub.existsSync(), isTrue, reason: 'stub-dsh.mjs 不存在');
 
     final process = await Process.start(
@@ -119,8 +120,9 @@ void main() {
 
     process.kill();
     expect(reply, isNotNull, reason: '桥没有写回回复：$logs');
-    expect(reply!.payload, isA<TextPayload>());
-    expect((reply!.payload as TextPayload).text, contains('收到'));
-    expect(reply!.reasoning ?? '', contains('先看对方说了什么'));
+    final answer = reply!;
+    expect(answer.payload, isA<TextPayload>());
+    expect((answer.payload as TextPayload).text, contains('收到'));
+    expect(answer.reasoning ?? '', contains('先看对方说了什么'));
   });
 }

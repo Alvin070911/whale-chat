@@ -460,10 +460,13 @@ class _Header extends StatelessWidget {
     final peer = host.peer;
     final conversation = host.conversationById(host.activeChatId);
     final isAi = conversation?.kind == ConversationKind.ai;
+    final bridgeStatus = host.bridgeRunning
+        ? 'AI 在线 · DSH 桥已连接'
+        : (host.bridgeHint == null ? 'AI 未连接（桥没启动）' : 'AI 未连接 · ${host.bridgeHint}');
     final status = peer == null
         ? '未配对'
         : isAi
-            ? (conversation!.role.isEmpty ? 'AI 会话' : conversation.role)
+            ? (conversation!.role.isEmpty ? bridgeStatus : '${conversation.role} · $bridgeStatus')
             : (host.peerTyping
                 ? '正在输入…'
                 : (host.phoneOnline ? '在线' : '离线，消息会在连上后补发'));
