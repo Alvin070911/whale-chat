@@ -3,7 +3,9 @@
 局域网内的 1 对 1 即时通讯：**Windows 当主机，Android 当手机端**，不联云、不需要域名和证书。
 主用途是给 PC 上的 DeepSeek Harness 当「嘴和耳朵」，同时也能当跨设备的文件 / 笔记传输工具。
 
-> 状态：**M0**（环境就绪 + 仓库骨架 + 协议包）。功能分期见 `docs/`。
+> 状态：**M0 完成**（环境就绪、仓库骨架、协议包、双端可构建）。下一步 M1：扫码配对 + 文字消息 + 离线补发。
+
+![桌面端骨架](docs/m0-desktop.png)
 
 ## 目录结构
 
@@ -39,6 +41,18 @@ flutter doctor -v                          # 环境自检
 cd apps/desktop; flutter run -d windows    # 跑 Windows 端
 cd apps/mobile;  flutter run -d <设备>      # 跑 Android 端
 cd packages/protocol; dart test            # 协议单测（模型 / 帧 / 分片）
+```
+
+## 构建产物
+
+```powershell
+cd apps/desktop; flutter build windows --debug
+# → build/windows/x64/runner/Debug/whale_chat_desktop.exe  （窗口标题 WhaleChat 鲸聊）
+
+cd apps/mobile; flutter build apk --debug
+# → build/app/outputs/flutter-apk/app-debug.apk          （debug 包 155 MB，多 ABI + 调试符号）
+
+cd packages/protocol; dart test                          # 33 个单测
 ```
 
 ## 端口约定

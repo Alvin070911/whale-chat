@@ -9,7 +9,8 @@
 | Flutter | 3.50.0 stable（Dart 3.14.0） | `toolchain/flutter` |
 | Android SDK | cmdline-tools 23.0 + platform 35/36 + build-tools 35/36 + platform-tools 37.0.1 | `toolchain/android-sdk` |
 | JDK | Microsoft OpenJDK 17.0.21.0.2 | `C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot` |
-| Visual Studio | 2022 Community + Desktop C++ 工作负载 | `C:\Program Files\Microsoft Visual Studio\2022\Community` |
+| Visual Studio | 2022 Community 17.14.45 + Desktop C++ 工作负载 + Windows SDK 10.0.26100.0 | `C:\Program Files\Microsoft Visual Studio\2022\Community` |
+| Android NDK | 28.2.13676358（2.1 GB，Flutter 3.50 要求） | `toolchain/android-sdk/ndk/28.2.13676358` |
 
 安装包留在 `toolchain/*.zip`、`toolchain/vs_Community.exe`（已 gitignore）。
 
@@ -82,4 +83,7 @@ Start-Process -FilePath "toolchain\vs_Community.exe" -Verb RunAs -Wait -Argument
 ## 6. 已知网络问题
 
 - `github.com` 直连超时：`flutter --version` 可能报 `fetch --tags` 失败，不影响构建；需要时给 git 配代理或改用镜像。
-- `maven.google.com` 偶发超时：Gradle 首次同步可能很慢，必要时重复执行。
+- `maven.google.com` 在当前网络下不可达（`curl` 15s 超时），因此 `flutter doctor` 的 “Network resources” 一项会红。
+  但它**不影响构建**：AGP 的 `google()` 仓库实际走 `dl.google.com/dl/android/maven2`（实测 200，0.2s），
+  `flutter build apk` 与后端依赖下载都正常。
+- `CHROME_EXECUTABLE` 指向 Edge（Chromium），让 `flutter doctor` 的 Chrome 检查变绿；本项目本来也不做 web 端。
