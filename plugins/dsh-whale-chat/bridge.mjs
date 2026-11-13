@@ -1,30 +1,19 @@
 #!/usr/bin/env node
 /**
- * 鲸聊 ↔ DeepSeek Harness 桥。
+ * 鲸聊 ↔ DeepSeek Harness 桥（拟人版）。
  *
- * 盯着鲸聊里所有 AI 会话：手机发来一条消息就交给
- * dsh --profile headless "..." 跑一次，把回答（以及能拿到的思考过程）写回同一个会话。
- *
- * 用法：
- *   $env:DEEPSEEK_API_KEY = "sk-..."
- *   node plugins/dsh-whale-chat/bridge.mjs
- *
- * 环境变量：
- *   WHALE_API       本地 API，默认 http://127.0.0.1:47802
- *   WHALE_STATE     游标文件，默认 ./whale-bridge-state.json
- *   DSH_BIN         dsh 可执行文件，默认 dsh（测试时可以指到假的脚本）
- *   DSH_PROFILE     profile，默认 headless
- *   DSH_ARGS        额外参数，空格分隔
- *   WHALE_JSON      设成 1 时用 --json 事件流，能顺带拿到思考过程
- *   WHALE_TIMEOUT   单次等待上限毫秒，默认 180000
+ * - 人设：plugins/dsh-whale-chat/persona/dafeiyu.md（可用 WHALE_PERSONA 指定别的）
+ * - 只发正文：剥 markdown、去掉思考块，最多拆成 4 条气泡，间隔随机
+ * - 思考过程单独放 reasoning 字段（聊天里折叠显示），绝不当消息发出去
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 支持在脚本旁边放一个 bridge.env（KEY=VALUE），省得每次开终端都 export。
 const here = dirname(fileURLToPath(import.meta.url));
+
+// 支持脚本旁边的 bridge.env（KEY=VALUE）
 const envFile = process.env.WHALE_ENV ?? join(here, 'bridge.env');
 if (existsSync(envFile)) {
   for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
@@ -44,11 +33,20 @@ const DSH_BIN = process.env.DSH_BIN ?? 'dsh';
 const PROFILE = process.env.DSH_PROFILE ?? 'headless';
 const EXTRA_ARGS = (process.env.DSH_ARGS ?? '').split(' ').filter(Boolean);
 const USE_JSON = process.env.WHALE_JSON === '1';
+const SHOW_REASONING = process.env.WHALE_SHOW_REASONING !== '0';
+const MAX_BUBBLES = Number(process.env.WHALE_MAX_BUBBLES ?? 4);
 const TIMEOUT_MS = Number(process.env.WHALE_TIMEOUT ?? 180000);
+
+const personaPath = process.env.WHALE_PERSONA ?? join(here, 'persona', 'dafeiyu.md');
+const PERSONA = existsSync(personaPath)
+  ? readFileSync(personaPath, 'utf8').trim()
+  : '你是大肥鱼，说话短、口语，别像助手。';
 
 const state = existsSync(STATE_FILE)
   ? JSON.parse(readFileSync(STATE_FILE, 'utf8'))
   : {};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function saveState() {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
@@ -72,20 +70,53 @@ async function postJson(url, body) {
 
 function buildPrompt(conversation, text) {
   const role = (conversation.role ?? '').trim();
-  const title = conversation.title ?? 'AI';
-  const persona = role
-    ? '你在扮演「' + title + '」。角色设定：' + role
-    : '你是「' + title + '」。';
-  return [
-    persona,
-    '',
-    '下面是对方（通过手机鲸聊）发来的消息，请用符合角色的自然口吻回复，控制在三句话以内，不要解释你是谁：',
-    '',
-    text,
-  ].join('\n');
+  const parts = [PERSONA];
+  if (role) parts.push('【这个会话的补充设定】\n' + role);
+  parts.push('对方（主人，正在用手机鲸聊）刚刚说：\n' + text);
+  parts.push('直接回话。不要解释，不要复述，不要写「大肥鱼：」。');
+  return parts.join('\n\n');
 }
 
-/** 从 --json 事件流里尽量抠出思考过程与最终回答。 */
+/** 只留正文：去 markdown、去思考块、按空行/长度切成气泡。 */
+export function toBubbles(raw) {
+  let text = String(raw ?? '').trim();
+  text = text.replace(/```[\s\S]*?```/g, ' ');
+  text = text.replace(/^\s*#{1,6}\s*/gm, '');
+  text = text.replace(/\*\*|__|\*/g, '');
+  text = text.replace(/^\s*[-+*]\s+/gm, '');
+  text = text.replace(/^\s*\d+[.)]\s+/gm, '');
+  text = text.replace(/`/g, '');
+  text = text
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(思考|推理|分析|thinking|reasoning)[:：]/i.test(line))
+    .join('\n');
+
+  const paras = text
+    .split(/\n\s*\n/)
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  const bubbles = [];
+  for (const para of paras) {
+    let rest = para;
+    while (rest.length > 30) {
+      const window = rest.slice(0, 30);
+      let cut = Math.max(
+        window.lastIndexOf('，'),
+        window.lastIndexOf('。'),
+        window.lastIndexOf('！'),
+        window.lastIndexOf('？'),
+        window.lastIndexOf(' '),
+      );
+      if (cut < 8) cut = 29;
+      bubbles.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) bubbles.push(rest);
+  }
+  return bubbles.filter(Boolean).slice(0, MAX_BUBBLES);
+}
+
 function parseEvents(raw) {
   let reasoning = '';
   let answer = '';
@@ -101,11 +132,8 @@ function parseEvents(raw) {
     const type = String(event.type ?? event.kind ?? '');
     const payload = event.delta ?? event.text ?? event.content ?? event.message ?? '';
     if (typeof payload !== 'string') continue;
-    if (/reason|think/i.test(type)) {
-      reasoning += payload;
-    } else if (/final|answer|assistant|message|result/i.test(type)) {
-      answer += payload;
-    }
+    if (/reason|think/i.test(type)) reasoning += payload;
+    else if (/final|answer|assistant|message|result/i.test(type)) answer += payload;
   }
   return { reasoning: reasoning.trim(), answer: answer.trim() };
 }
@@ -169,12 +197,19 @@ async function tick() {
       console.log('[' + conversation.title + '] 收到：' + text);
       try {
         const reply = await runDsh(buildPrompt(conversation, text));
-        console.log('[' + conversation.title + '] 回复：' + reply.answer.slice(0, 60));
-        await postJson(API + '/reply', {
-          chatId: conversation.id,
-          text: reply.answer,
-          ...(reply.reasoning ? { reasoning: reply.reasoning } : {}),
-        });
+        const bubbles = toBubbles(reply.answer);
+        if (bubbles.length === 0) throw new Error('回复是空的');
+        console.log('[' + conversation.title + '] 回复：' + bubbles.join(' / '));
+
+        await sleep(800 + Math.random() * 1500);
+        for (let i = 0; i < bubbles.length; i++) {
+          if (i > 0) await sleep(600 + Math.random() * 2200);
+          await postJson(API + '/reply', {
+            chatId: conversation.id,
+            text: bubbles[i],
+            ...(i === 0 && SHOW_REASONING && reply.reasoning ? { reasoning: reply.reasoning } : {}),
+          });
+        }
       } catch (error) {
         console.error('[' + conversation.title + '] 失败：' + error.message);
         await postJson(API + '/reply', {
@@ -188,6 +223,7 @@ async function tick() {
 
 async function main() {
   console.log('鲸聊 ↔ DSH 桥已启动，监听', API);
+  console.log('人设：', personaPath);
   if (!process.env.DEEPSEEK_API_KEY) {
     console.warn('提示：headless profile 需要 DEEPSEEK_API_KEY，没设的话每条都会失败。');
   }

@@ -140,7 +140,8 @@ class HostService extends ChangeNotifier {
 
   void _seedConversations() {
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (store.conversations().isEmpty) {
+    final existing = store.conversations();
+    if (existing.isEmpty) {
       store.saveConversation(const ConversationInfo(
         id: 'chat',
         title: '聊天',
@@ -149,11 +150,21 @@ class HostService extends ChangeNotifier {
       ));
       store.saveConversation(ConversationInfo(
         id: 'ai:default',
-        title: 'AI · 鲸鲸',
+        title: '大肥鱼',
         kind: ConversationKind.ai,
-        role: '默认的 AI 助手，像朋友一样自然聊天',
+        role: '住在鲸聊里的鲸鱼，说话短、口语，像熟人不像助手',
         updatedAt: now,
       ));
+      return;
+    }
+    // 老安装是「AI · 鲸鲸」，统一改成大肥鱼的人设
+    for (final conversation in existing) {
+      if (conversation.id == 'ai:default' && conversation.title == 'AI · 鲸鲸') {
+        store.saveConversation(conversation.copyWith(
+          title: '大肥鱼',
+          role: '住在鲸聊里的鲸鱼，说话短、口语，像熟人不像助手',
+        ));
+      }
     }
   }
 

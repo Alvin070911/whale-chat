@@ -8,12 +8,26 @@ import 'package:whale_chat_desktop/src/data/app_paths.dart';
 import 'package:whale_chat_desktop/src/host/host_service.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
-/// 端到端验证 DSH 桥：手机在 AI 会话里发一句 → 桥调（假的）dsh → 回复写回会话。
+/// 端到端验证 DSH 桥：手机在 AI 会话里发一句 → 桥调（假的）dsh → 拆成多条气泡写回。
 void main() {
   late Directory temp;
   late HostService host;
   late WebSocket socket;
   SecureChannel? channel;
+  final received = <Map<String, Object?>>[];
+
+  /// 轮询式等待，避免先到后订阅漏帧。
+  Future<Map<String, Object?>> waitFor(String type,
+      {Duration timeout = const Duration(seconds: 10)}) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      for (final frame in received) {
+        if (frame['type'] == type) return frame;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TimeoutException('没等到 $type；收到的是 ${jsonEncode(received)}');
+  }
 
   setUpAll(() async {
     HostService.bridgeAutoStart = false;
@@ -34,10 +48,10 @@ void main() {
     } catch (_) {}
   });
 
-  test('桥能把 AI 回复（带思考过程）写回会话', () async {
+  test('桥把回复拆成多条气泡写回，思考过程只在第一条', () async {
     final identity = await WhaleIdentity.generate();
     final session = host.beginPairing();
-    final frames = StreamController<Map<String, Object?>>.broadcast();
+    final pendingEncrypted = <Map<String, Object?>>[];
 
     socket = await WebSocket.connect('ws://127.0.0.1:${HostService.wsPort}');
     socket.listen((data) async {
@@ -45,10 +59,13 @@ void main() {
       final decoded = jsonDecode(data) as Map<String, Object?>;
       if (SecureChannel.isEncrypted(decoded)) {
         final c = channel;
-        if (c == null) return;
-        frames.add(await c.open(decoded));
+        if (c == null) {
+          pendingEncrypted.add(decoded);
+          return;
+        }
+        received.add(await c.open(decoded));
       } else {
-        frames.add(decoded);
+        received.add(decoded);
       }
     });
 
@@ -57,19 +74,19 @@ void main() {
       deviceName: '桥测试手机',
       devicePublicKey: identity.publicKeyBase64,
     ).toJson()));
-    final pairOk = await frames.stream
-        .firstWhere((f) => f['type'] == 'pair.ok')
-        .timeout(const Duration(seconds: 8));
+
+    final pairOk = await waitFor('pair.ok');
     final ok = WireFrame.fromJson(pairOk) as PairOkFrame;
     final master = await deriveSessionSecret(
       identity: identity,
       peerPublicKey: Uint8List.fromList(base64DecodeSafe(ok.serverPublicKey)),
     );
     channel = SecureChannel.forClient(master);
-    await frames.stream
-        .firstWhere((f) => f['type'] == 'welcome')
-        .timeout(const Duration(seconds: 8));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    for (final buffered in pendingEncrypted) {
+      received.add(await channel!.open(buffered));
+    }
+    pendingEncrypted.clear();
+    await waitFor('welcome');
 
     final incoming = WhaleMessage(
       id: 'phone_ai_1',
@@ -104,25 +121,31 @@ void main() {
     process.stdout.listen((data) => logs.write(utf8.decode(data)));
     process.stderr.listen((data) => logs.write(utf8.decode(data)));
 
-    WhaleMessage? reply;
-    final deadline = DateTime.now().add(const Duration(seconds: 30));
-    while (DateTime.now().isBefore(deadline)) {
-      for (final message in host.messages) {
-        if (message.chatId == 'ai:default' &&
-            message.sender == MessageSenders.dsh) {
-          reply = message;
-          break;
-        }
-      }
-      if (reply != null) break;
+    final replies = <WhaleMessage>[];
+    final deadline = DateTime.now().add(const Duration(seconds: 40));
+    while (DateTime.now().isBefore(deadline) && replies.length < 2) {
+      replies
+        ..clear()
+        ..addAll(host.messages.where(
+          (m) => m.chatId == 'ai:default' && m.sender == MessageSenders.dsh,
+        ));
+      if (replies.length >= 2) break;
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
 
     process.kill();
-    expect(reply, isNotNull, reason: '桥没有写回回复：$logs');
-    final answer = reply!;
-    expect(answer.payload, isA<TextPayload>());
-    expect((answer.payload as TextPayload).text, contains('收到'));
-    expect(answer.reasoning ?? '', contains('先看对方说了什么'));
+    expect(replies.length, greaterThanOrEqualTo(2),
+        reason: '桥应该拆成多条气泡：$logs');
+
+    final first = replies.first;
+    expect(first.payload, isA<TextPayload>());
+    final firstText = (first.payload as TextPayload).text;
+    expect(firstText, contains('收到'));
+    expect(firstText, isNot(contains('*')));
+    expect(first.reasoning ?? '', contains('先看对方说了什么'));
+
+    final secondText = (replies[1].payload as TextPayload).text;
+    expect(secondText, contains('早点睡'));
+    expect(replies[1].reasoning, isNull);
   });
 }
