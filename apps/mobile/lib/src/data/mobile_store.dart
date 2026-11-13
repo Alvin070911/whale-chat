@@ -25,7 +25,20 @@ class MobileStore {
         type TEXT NOT NULL,
         payload TEXT NOT NULL,
         reply_to TEXT,
-        status TEXT NOT NULL
+        status TEXT NOT NULL,
+        reasoning TEXT
+      );
+    ''');
+    try {
+      db.execute('ALTER TABLE messages ADD COLUMN reasoning TEXT');
+    } catch (_) {}
+    db.execute(r'''
+      CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL DEFAULT 0
       );
     ''');
     return MobileStore._(db);
@@ -41,8 +54,8 @@ class MobileStore {
 
   void upsert(WhaleMessage message) {
     _db.execute(
-      'INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status) '
-      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         message.id,
         message.chatId,
@@ -53,6 +66,7 @@ class MobileStore {
         jsonEncode(message.payload.toJson()),
         message.replyTo,
         message.status.wireName,
+        message.reasoning,
       ],
     );
   }
@@ -97,6 +111,29 @@ class MobileStore {
     return rows.map(_row).toList(growable: false);
   }
 
+  void saveConversation(ConversationInfo info) {
+    _db.execute(
+      'INSERT INTO conversations(id, title, kind, role, updated_at) VALUES(?, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at',
+      [info.id, info.title, info.kind.wireName, info.role, info.updatedAt],
+    );
+  }
+
+  void clearConversations() => _db.execute('DELETE FROM conversations');
+
+  List<ConversationInfo> conversations() {
+    final rows = _db.select('SELECT * FROM conversations');
+    return rows
+        .map((row) => ConversationInfo(
+              id: row['id'] as String,
+              title: row['title'] as String,
+              kind: ConversationKind.fromWire(row['kind']),
+              role: row['role'] as String,
+              updatedAt: row['updated_at'] as int,
+            ))
+        .toList(growable: false);
+  }
+
   WhaleMessage? byId(String id) {
     final rows = _db.select('SELECT * FROM messages WHERE id = ?', [id]);
     return rows.isEmpty ? null : _row(rows.first);
@@ -112,6 +149,7 @@ class MobileStore {
       seq: row['seq'] as int,
       replyTo: row['reply_to'] as String?,
       status: MessageStatus.fromWire(row['status']),
+      reasoning: row['reasoning'] as String?,
       payload: MessagePayload.fromJson(
         type,
         jsonDecode(row['payload'] as String) as Map<String, Object?>,

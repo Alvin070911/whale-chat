@@ -306,9 +306,14 @@ class _ChatPanelState extends State<ChatPanel> {
 
   List<WhaleMessage> get _visible {
     if (_searching && _query.trim().isNotEmpty) {
-      return host.search(_query).reversed.toList(growable: false);
+      return host
+          .search(_query)
+          .where((m) => m.chatId == host.activeChatId)
+          .toList(growable: false)
+          .reversed
+          .toList(growable: false);
     }
-    return host.messages.reversed.toList(growable: false);
+    return host.messagesOf(host.activeChatId).reversed.toList(growable: false);
   }
 
   @override
@@ -436,11 +441,15 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final peer = host.peer;
+    final conversation = host.conversationById(host.activeChatId);
+    final isAi = conversation?.kind == ConversationKind.ai;
     final status = peer == null
         ? '未配对'
-        : (host.peerTyping
-            ? '正在输入…'
-            : (host.phoneOnline ? '在线' : '离线，消息会在连上后补发'));
+        : isAi
+            ? (conversation!.role.isEmpty ? 'AI 会话' : conversation.role)
+            : (host.peerTyping
+                ? '正在输入…'
+                : (host.phoneOnline ? '在线' : '离线，消息会在连上后补发'));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
       child: Row(
@@ -450,12 +459,14 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  peer?.name ?? '鲸聊 WhaleChat',
+                  conversation?.title ?? (peer?.name ?? '鲸聊 WhaleChat'),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: WhaleColors.textPrimary,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -690,13 +701,20 @@ class _Bubble extends StatelessWidget {
   Widget _content(BuildContext context, Color foreground) {
     final payload = message.payload;
     return switch (payload) {
-      TextPayload(:final text) => SelectableText(
-          text,
-          style: TextStyle(
-            color: foreground,
-            fontSize: host.theme.fontSize,
-            height: host.theme.lineHeight,
-          ),
+      TextPayload(:final text) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (message.reasoning != null && message.reasoning!.isNotEmpty)
+              ThinkingBlock(reasoning: message.reasoning!, mine: mine),
+            SelectableText(
+              text,
+              style: TextStyle(
+                color: foreground,
+                fontSize: host.theme.fontSize,
+                height: host.theme.lineHeight,
+              ),
+            ),
+          ],
         ),
       StickerPayload(:final stickerId) => Text(
           stickerId,
@@ -956,6 +974,73 @@ class _VideoCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// DeepSeek Harness 的思考过程：默认折叠，点箭头展开。
+class ThinkingBlock extends StatefulWidget {
+  const ThinkingBlock({super.key, required this.reasoning, required this.mine});
+
+  final String reasoning;
+  final bool mine;
+
+  @override
+  State<ThinkingBlock> createState() => _ThinkingBlockState();
+}
+
+class _ThinkingBlockState extends State<ThinkingBlock> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.mine ? Colors.white70 : WhaleColors.textMuted;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🧠', style: TextStyle(fontSize: 12)),
+                const SizedBox(width: 6),
+                Text(
+                  _expanded ? '收起思考过程' : '思考过程',
+                  style: TextStyle(fontSize: 11, color: color),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  _expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                  size: 16,
+                  color: color,
+                ),
+              ],
+            ),
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 2),
+              child: SelectableText(
+                widget.reasoning,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.45,
+                  color: color,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

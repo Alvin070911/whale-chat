@@ -7,6 +7,7 @@
 library;
 
 export 'src/chunk.dart';
+export 'src/conversation.dart';
 export 'src/errors.dart';
 export 'src/frame.dart';
 export 'src/json.dart';

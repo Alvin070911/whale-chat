@@ -43,6 +43,7 @@ class WhaleMessage {
     required this.payload,
     this.replyTo,
     this.status = MessageStatus.sent,
+    this.reasoning,
   }) {
     if (id.trim().isEmpty) {
       throw const ProtocolException('消息 id 不能为空', field: 'id');
@@ -76,6 +77,7 @@ class WhaleMessage {
       status: json.containsKey('status')
           ? MessageStatus.fromWire(json['status'])
           : MessageStatus.sent,
+      reasoning: optionalString(json, 'reasoning'),
       payload: MessagePayload.fromJson(
         type,
         asJsonObject(json['payload'], field: 'payload'),
@@ -104,6 +106,9 @@ class WhaleMessage {
 
   final MessagePayload payload;
 
+  /// AI 的思考过程（DeepSeek Harness 的 reasoning），可空。
+  final String? reasoning;
+
   /// 消息类型，等同于 `payload.type`。
   MessageType get type => payload.type;
 
@@ -117,6 +122,7 @@ class WhaleMessage {
         'seq': seq,
         if (replyTo != null) 'replyTo': replyTo,
         'status': status.wireName,
+        if (reasoning != null && reasoning!.isNotEmpty) 'reasoning': reasoning,
         'type': type.wireName,
         'payload': payload.toJson(),
       };
@@ -130,6 +136,7 @@ class WhaleMessage {
     String? replyTo,
     MessageStatus? status,
     MessagePayload? payload,
+    String? reasoning,
   }) {
     return WhaleMessage(
       id: id ?? this.id,
@@ -140,6 +147,7 @@ class WhaleMessage {
       replyTo: replyTo ?? this.replyTo,
       status: status ?? this.status,
       payload: payload ?? this.payload,
+      reasoning: reasoning ?? this.reasoning,
     );
   }
 
@@ -153,11 +161,12 @@ class WhaleMessage {
       other.seq == seq &&
       other.replyTo == replyTo &&
       other.status == status &&
-      other.payload == payload;
+      other.payload == payload &&
+      other.reasoning == reasoning;
 
   @override
   int get hashCode =>
-      Object.hash(id, chatId, sender, ts, seq, replyTo, status, payload);
+      Object.hash(id, chatId, sender, ts, seq, replyTo, status, payload, reasoning);
 
   @override
   String toString() =>

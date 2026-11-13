@@ -66,6 +66,19 @@ class MessageStore {
       );
     ''');
     db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_seq ON messages(seq);');
+    // 老库补 reasoning 列（失败说明已经加过了）
+    try {
+      db.execute('ALTER TABLE messages ADD COLUMN reasoning TEXT');
+    } catch (_) {}
+    db.execute(r'''
+      CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL DEFAULT 0
+      );
+    ''');
     db.execute(r'''
       CREATE TABLE IF NOT EXISTS peers (
         device_id TEXT PRIMARY KEY,
@@ -114,8 +127,8 @@ class MessageStore {
 
   void insert(WhaleMessage message) {
     _db.execute(
-      'INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status) '
-      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         message.id,
         message.chatId,
@@ -126,6 +139,7 @@ class MessageStore {
         jsonEncode(message.payload.toJson()),
         message.replyTo,
         message.status.wireName,
+        message.reasoning,
       ],
     );
   }
@@ -177,11 +191,52 @@ class MessageStore {
       seq: row['seq'] as int,
       replyTo: row['reply_to'] as String?,
       status: MessageStatus.fromWire(row['status']),
+      reasoning: row['reasoning'] as String?,
       payload: MessagePayload.fromJson(
         type,
         jsonDecode(row['payload'] as String) as Map<String, Object?>,
       ),
     );
+  }
+
+  // ---------- conversations ----------
+
+  List<ConversationInfo> conversations() {
+    final rows = _db.select('SELECT * FROM conversations ORDER BY kind DESC, updated_at DESC');
+    return rows
+        .map((row) => ConversationInfo(
+              id: row['id'] as String,
+              title: row['title'] as String,
+              kind: ConversationKind.fromWire(row['kind']),
+              role: row['role'] as String,
+              updatedAt: row['updated_at'] as int,
+            ))
+        .toList(growable: false);
+  }
+
+  void saveConversation(ConversationInfo info) {
+    _db.execute(
+      'INSERT INTO conversations(id, title, kind, role, updated_at) VALUES(?, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at',
+      [info.id, info.title, info.kind.wireName, info.role, info.updatedAt],
+    );
+  }
+
+  void touchConversation(String id, int updatedAt) {
+    _db.execute('UPDATE conversations SET updated_at = ? WHERE id = ?', [updatedAt, id]);
+  }
+
+  void deleteConversation(String id) {
+    _db.execute('DELETE FROM messages WHERE chat_id = ?', [id]);
+    _db.execute('DELETE FROM conversations WHERE id = ?', [id]);
+  }
+
+  List<WhaleMessage> messagesOf(String chatId, {int limit = 300}) {
+    final rows = _db.select(
+      'SELECT * FROM messages WHERE chat_id = ? ORDER BY seq DESC LIMIT ?',
+      [chatId, limit],
+    );
+    return rows.map(_rowToMessage).toList().reversed.toList(growable: false);
   }
 
   // ---------- peers ----------

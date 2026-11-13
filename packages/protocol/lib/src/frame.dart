@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'conversation.dart';
 import 'errors.dart';
 import 'json.dart';
 import 'message.dart';
@@ -68,6 +69,7 @@ sealed class WireFrame {
       TypingFrame.typeName => TypingFrame.fromBody(body, frameId: frameId),
       SyncRequestFrame.typeName => SyncRequestFrame.fromBody(body, frameId: frameId),
       SyncResponseFrame.typeName => SyncResponseFrame.fromBody(body, frameId: frameId),
+      ConversationsFrame.typeName => ConversationsFrame.fromBody(body, frameId: frameId),
       CallFrame.typeName => CallFrame.fromBody(body, frameId: frameId),
       PingFrame.typeName => PingFrame.fromBody(body, frameId: frameId),
       PongFrame.typeName => PongFrame.fromBody(body, frameId: frameId),
@@ -377,6 +379,41 @@ class SyncResponseFrame extends WireFrame {
         'messages': messages.map((m) => m.toJson()).toList(growable: false),
         'cursor': cursor,
         'hasMore': hasMore,
+      };
+}
+
+/// 会话列表：主机有哪些会话（普通聊天 + 各个 AI 角色）。
+class ConversationsFrame extends WireFrame {
+  const ConversationsFrame({required this.conversations, super.frameId});
+
+  static const String typeName = 'conversations';
+
+  factory ConversationsFrame.fromBody(
+    Map<String, Object?> body,
+    {String? frameId}) {
+    final raw = body['conversations'];
+    if (raw is! List) {
+      throw const ProtocolException('conversations 应为数组', field: 'conversations');
+    }
+    return ConversationsFrame(
+      conversations: raw
+          .map((item) => ConversationInfo.fromJson(
+                asJsonObject(item, field: 'conversations[]'),
+              ))
+          .toList(growable: false),
+      frameId: frameId,
+    );
+  }
+
+  final List<ConversationInfo> conversations;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> bodyToJson() => {
+        'conversations':
+            conversations.map((c) => c.toJson()).toList(growable: false),
       };
 }
 

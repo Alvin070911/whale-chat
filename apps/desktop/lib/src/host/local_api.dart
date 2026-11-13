@@ -15,14 +15,22 @@ class LocalApiServer {
   LocalApiServer({
     required this.health,
     required this.sendText,
+    required this.reply,
     required this.messagesAfter,
     required this.markRead,
+    required this.conversations,
   });
 
   final Map<String, Object?> Function() health;
-  final Future<WhaleMessage> Function(String text) sendText;
-  final List<WhaleMessage> Function(int after, String? from) messagesAfter;
+  final Future<WhaleMessage> Function(String text, String? chatId) sendText;
+
+  /// AI 回复：可以带思考过程（reasoning）。
+  final Future<WhaleMessage> Function(
+      String chatId, String text, String? reasoning) reply;
+  final List<WhaleMessage> Function(int after, String? from, String? chatId)
+      messagesAfter;
   final void Function(int seq) markRead;
+  final List<ConversationInfo> Function() conversations;
 
   HttpServer? _server;
 
@@ -50,15 +58,24 @@ class LocalApiServer {
         return;
       }
 
+      if (request.method == 'GET' && path == '/conversations') {
+        _json(response, 200, {
+          'conversations':
+              conversations().map((c) => c.toJson()).toList(growable: false),
+        });
+        return;
+      }
+
       if (request.method == 'GET' && path == '/messages') {
         final after = int.tryParse(request.uri.queryParameters['after'] ?? '') ?? 0;
         final from = request.uri.queryParameters['from'];
+        final chatId = request.uri.queryParameters['chatId'];
         final waitSeconds = int.tryParse(request.uri.queryParameters['wait'] ?? '') ?? 0;
         final deadline = DateTime.now().add(Duration(seconds: waitSeconds.clamp(0, 30)));
-        var found = messagesAfter(after, from);
+        var found = messagesAfter(after, from, chatId);
         while (found.isEmpty && DateTime.now().isBefore(deadline)) {
           await Future<void>.delayed(const Duration(milliseconds: 300));
-          found = messagesAfter(after, from);
+          found = messagesAfter(after, from, chatId);
         }
         _json(response, 200, {
           'messages': found.map((m) => m.toJson()).toList(growable: false),
@@ -74,7 +91,29 @@ class LocalApiServer {
           _json(response, 400, {'error': 'text 不能为空'});
           return;
         }
-        final message = await sendText(text.trim());
+        final chatId = body['chatId'];
+        final message =
+            await sendText(text.trim(), chatId is String ? chatId : null);
+        _json(response, 200, {'message': message.toJson()});
+        return;
+      }
+
+      if (request.method == 'POST' && path == '/reply') {
+        final body = await _readJson(request);
+        final text = body['text'];
+        final chatId = body['chatId'];
+        final reasoning = body['reasoning'];
+        if (text is! String || text.trim().isEmpty) {
+          _json(response, 400, {'error': 'text 不能为空'});
+          return;
+        }
+        final message = await reply(
+          chatId is String && chatId.isNotEmpty ? chatId : 'ai:default',
+          text.trim(),
+          reasoning is String && reasoning.trim().isNotEmpty
+              ? reasoning.trim()
+              : null,
+        );
         _json(response, 200, {'message': message.toJson()});
         return;
       }

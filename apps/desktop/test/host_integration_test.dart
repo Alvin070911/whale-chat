@@ -57,13 +57,18 @@ void main() {
     expect(session.payload.encode(), startsWith('whale://pair?'));
 
     frames = StreamController<Map<String, Object?>>.broadcast();
+    final pendingEncrypted = <Map<String, Object?>>[];
     socket = await WebSocket.connect('ws://127.0.0.1:${HostService.wsPort}');
     socket.listen((data) async {
       if (data is! String) return;
       final decoded = jsonDecode(data) as Map<String, Object?>;
       if (SecureChannel.isEncrypted(decoded)) {
         final c = channel;
-        if (c == null) return;
+        if (c == null) {
+          // 通道还没建好先把密文攒着，配对完再解
+          pendingEncrypted.add(decoded);
+          return;
+        }
         frames.add(await c.open(decoded));
       } else {
         frames.add(decoded);
@@ -85,6 +90,10 @@ void main() {
       peerPublicKey: Uint8List.fromList(base64DecodeSafe(ok.serverPublicKey)),
     );
     channel = SecureChannel.forClient(master);
+    for (final buffered in pendingEncrypted) {
+      frames.add(await channel!.open(buffered));
+    }
+    pendingEncrypted.clear();
 
     final welcome = await waitFor('welcome');
     expect((WireFrame.fromJson(welcome) as WelcomeFrame).serverName, host.deviceName);

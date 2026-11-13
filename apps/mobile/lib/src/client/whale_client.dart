@@ -25,7 +25,11 @@ class WhaleClient extends ChangeNotifier {
   final MobileStore store;
 
   final List<WhaleMessage> messages = [];
+  final List<ConversationInfo> conversations = [];
   final Random _random = Random();
+
+  /// 当前打开的会话（发消息、拉同步都按它来）。
+  String activeChatId = 'chat';
 
   WhaleIdentity? _identity;
   IOWebSocketChannel? _ws;
@@ -70,6 +74,16 @@ class WhaleClient extends ChangeNotifier {
     messages
       ..clear()
       ..addAll(store.recent());
+    conversations
+      ..clear()
+      ..addAll(store.conversations());
+    if (conversations.isEmpty) {
+      conversations.add(const ConversationInfo(
+        id: 'chat',
+        title: '聊天',
+        kind: ConversationKind.chat,
+      ));
+    }
     _maxSeq = store.maxSeq();
     notifyListeners();
   }
@@ -290,6 +304,15 @@ class WhaleClient extends ChangeNotifier {
           messages[index] = messages[index].copyWith(status: frame.status);
         }
         notifyListeners();
+      case ConversationsFrame():
+        conversations
+          ..clear()
+          ..addAll(frame.conversations);
+        store.clearConversations();
+        for (final conversation in frame.conversations) {
+          store.saveConversation(conversation);
+        }
+        notifyListeners();
       case TypingFrame():
         hostTyping = frame.typing;
         notifyListeners();
@@ -312,6 +335,7 @@ class WhaleClient extends ChangeNotifier {
             PairRequestFrame() ||
             SyncRequestFrame() ||
             CallFrame() ||
+            ConversationsFrame() ||
             PongFrame():
         break;
     }
@@ -344,10 +368,17 @@ class WhaleClient extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<WhaleMessage> _sendPayload(MessagePayload payload, {String? replyTo}) async {
+  List<WhaleMessage> messagesOf(String chatId) =>
+      messages.where((m) => m.chatId == chatId).toList(growable: false);
+
+  Future<WhaleMessage> _sendPayload(
+    MessagePayload payload, {
+    String? replyTo,
+    String? chatId,
+  }) async {
     final message = WhaleMessage(
       id: newId(),
-      chatId: 'main',
+      chatId: chatId ?? activeChatId,
       sender: MessageSenders.mobile,
       ts: DateTime.now().millisecondsSinceEpoch,
       seq: 0,
@@ -364,6 +395,9 @@ class WhaleClient extends ChangeNotifier {
 
   Future<WhaleMessage> sendText(String text, {String? replyTo}) =>
       _sendPayload(TextPayload(text.trim()), replyTo: replyTo);
+
+  Future<WhaleMessage> sendTo(String chatId, String text) =>
+      _sendPayload(TextPayload(text.trim()), chatId: chatId);
 
   Future<WhaleMessage> sendSticker(String sticker) =>
       _sendPayload(StickerPayload(stickerId: sticker));

@@ -135,7 +135,7 @@ class _Sidebar extends StatelessWidget {
           Expanded(
             child: peer == null
                 ? _EmptyPairing(onPair: onPair)
-                : _ChatTile(host: host, onPair: onPair),
+                : _ConversationList(host: host, onPair: onPair),
           ),
           const Divider(height: 1),
           _ServiceFooter(host: host),
@@ -183,115 +183,252 @@ class _EmptyPairing extends StatelessWidget {
   }
 }
 
-class _ChatTile extends StatelessWidget {
-  const _ChatTile({required this.host, required this.onPair});
+class _ConversationList extends StatelessWidget {
+  const _ConversationList({required this.host, required this.onPair});
 
   final HostService host;
   final VoidCallback onPair;
 
   @override
   Widget build(BuildContext context) {
-    final peer = host.peer!;
-    final last = host.messages.isEmpty ? null : host.messages.last;
+    final conversations = host.sortedConversations;
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 6),
       children: [
-        Material(
-          color: WhaleColors.card,
-          child: InkWell(
-            onTap: host.markAllRead,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  _Avatar(label: peer.name, online: host.phoneOnline),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                peer.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: WhaleColors.textPrimary,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (last != null)
-                              Text(
-                                DateFormat('HH:mm').format(
-                                  DateTime.fromMillisecondsSinceEpoch(last.ts),
-                                ),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: WhaleColors.textMuted,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                last == null ? '还没有消息' : preview(last),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: WhaleColors.textMuted,
-                                ),
-                              ),
-                            ),
-                            if (host.unread > 0)
-                              Container(
-                                margin: const EdgeInsets.only(left: 6),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: WhaleColors.primary,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${host.unread}',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        for (final conversation in conversations)
+          _ConversationTile(host: host, conversation: conversation),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextButton.icon(
-            onPressed: onPair,
-            icon: const Icon(Icons.autorenew, size: 16),
-            label: const Text('重新配对 / 解绑'),
-            style: TextButton.styleFrom(
-              foregroundColor: WhaleColors.textMuted,
-              alignment: Alignment.centerLeft,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton.icon(
+                onPressed: () => _showCreateAiDialog(context, host),
+                icon: const Icon(Icons.add_comment_outlined, size: 16),
+                label: const Text('新建 AI 会话'),
+                style: TextButton.styleFrom(
+                  foregroundColor: WhaleColors.accent,
+                  alignment: Alignment.centerLeft,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onPair,
+                icon: const Icon(Icons.autorenew, size: 16),
+                label: const Text('重新配对 / 解绑'),
+                style: TextButton.styleFrom(
+                  foregroundColor: WhaleColors.textMuted,
+                  alignment: Alignment.centerLeft,
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
+  }
+}
+
+Future<void> _showCreateAiDialog(BuildContext context, HostService host) async {
+  final nameController = TextEditingController();
+  final roleController = TextEditingController();
+  final created = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: WhaleColors.card,
+      title: const Text('新建 AI 会话'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(
+                labelText: '名字（比如「老朋友」「老婆」）',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: roleController,
+              minLines: 3,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: '这个会话是什么角色/任务（会交给 DSH）',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('创建'),
+        ),
+      ],
+    ),
+  );
+  if (created == true) {
+    await host.createConversation(
+      title: nameController.text,
+      role: roleController.text,
+    );
+  }
+  nameController.dispose();
+  roleController.dispose();
+}
+
+class _ConversationTile extends StatelessWidget {
+  const _ConversationTile({required this.host, required this.conversation});
+
+  final HostService host;
+  final ConversationInfo conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = host.messagesOf(conversation.id);
+    final last = messages.isEmpty ? null : messages.last;
+    final active = host.activeChatId == conversation.id;
+    final unread = host.unreadByChat[conversation.id] ?? 0;
+    final isAi = conversation.kind == ConversationKind.ai;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Material(
+        color: active ? WhaleColors.card : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () {
+            host.activeChatId = conversation.id;
+            host.unreadByChat.remove(conversation.id);
+            host.markAllRead();
+          },
+          onSecondaryTapDown: isAi
+              ? (details) => _confirmDelete(context)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              children: [
+                _Avatar(
+                  label: isAi ? '🤖' : (host.peer?.name ?? '📱'),
+                  online: !isAi && host.phoneOnline,
+                  emoji: isAi,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              conversation.title,
+                              style: TextStyle(
+                                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                color: WhaleColors.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (last != null)
+                            Text(
+                              DateFormat('HH:mm').format(
+                                DateTime.fromMillisecondsSinceEpoch(last.ts),
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: WhaleColors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              last == null ? '还没有消息' : _preview(last),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: WhaleColors.textMuted,
+                              ),
+                            ),
+                          ),
+                          if (unread > 0)
+                            Container(
+                              margin: const EdgeInsets.only(left: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: WhaleColors.primary,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '$unread',
+                                style: const TextStyle(fontSize: 10, color: Colors.white),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: WhaleColors.card,
+        title: Text('删除「${conversation.title}」？'),
+        content: const Text('这个会话里的消息会一起删掉。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await host.deleteConversation(conversation.id);
+  }
+
+  static String _preview(WhaleMessage message) {
+    return switch (message.payload) {
+      TextPayload(:final text) => text,
+      ImagePayload() => '[图片]',
+      VideoPayload() => '[视频]',
+      VoicePayload() => '[语音]',
+      FilePayload(:final name) => '[文件] $name',
+      StickerPayload(:final stickerId) => stickerId,
+      SystemPayload(:final text) => text,
+      CallPayload() => '[通话]',
+    };
   }
 
   static String preview(WhaleMessage message) {
@@ -309,10 +446,15 @@ class _ChatTile extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.label, required this.online});
+  const _Avatar({
+    required this.label,
+    required this.online,
+    this.emoji = false,
+  });
 
   final String label;
   final bool online;
+  final bool emoji;
 
   @override
   Widget build(BuildContext context) {
@@ -328,7 +470,9 @@ class _Avatar extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: Text(
-            label.isEmpty ? '📱' : String.fromCharCode(label.runes.first),
+            emoji || label.isEmpty
+                ? (label.isEmpty ? '📱' : label)
+                : String.fromCharCode(label.runes.first),
             style: const TextStyle(fontSize: 18),
           ),
         ),

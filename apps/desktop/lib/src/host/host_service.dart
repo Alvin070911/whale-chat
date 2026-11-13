@@ -83,6 +83,12 @@ class HostService extends ChangeNotifier {
   Uint8List? _sessionSecret;
 
   final List<WhaleMessage> messages = [];
+  final List<ConversationInfo> conversations = [];
+  final Map<String, int> unreadByChat = {};
+
+  /// 当前打开的会话。
+  String activeChatId = 'chat';
+
   int _maxSeq = 0;
 
   /// 当前气泡主题。
@@ -106,15 +112,90 @@ class HostService extends ChangeNotifier {
     store = MessageStore.open(paths.dbPath);
     _identity = await _loadIdentity();
     peer = store.getPeer();
+    _seedConversations();
+    conversations
+      ..clear()
+      ..addAll(store.conversations());
     messages
       ..clear()
-      ..addAll(store.recent(limit: 300));
+      ..addAll(store.recent(limit: 500));
     _maxSeq = store.maxSeq();
     theme = _loadTheme();
     if (peer != null) {
       await _deriveSession();
     }
     notifyListeners();
+  }
+
+  void _seedConversations() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (store.conversations().isEmpty) {
+      store.saveConversation(const ConversationInfo(
+        id: 'chat',
+        title: '聊天',
+        kind: ConversationKind.chat,
+        updatedAt: 0,
+      ));
+      store.saveConversation(ConversationInfo(
+        id: 'ai:default',
+        title: 'AI · 鲸鲸',
+        kind: ConversationKind.ai,
+        role: '默认的 AI 助手，像朋友一样自然聊天',
+        updatedAt: now,
+      ));
+    }
+  }
+
+  List<ConversationInfo> get sortedConversations {
+    final sorted = List<ConversationInfo>.of(conversations);
+    sorted.sort((a, b) {
+      // 普通聊天永远在最上面，其余按最近活跃排序
+      if (a.kind != b.kind) return a.kind == ConversationKind.chat ? -1 : 1;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return sorted;
+  }
+
+  ConversationInfo? conversationById(String id) {
+    for (final conversation in conversations) {
+      if (conversation.id == id) return conversation;
+    }
+    return null;
+  }
+
+  List<WhaleMessage> messagesOf(String chatId) =>
+      messages.where((m) => m.chatId == chatId).toList(growable: false);
+
+  Future<ConversationInfo> createConversation({
+    required String title,
+    required String role,
+  }) async {
+    final info = ConversationInfo(
+      id: 'ai:${randomToken(4)}',
+      title: title.trim().isEmpty ? 'AI 会话' : title.trim(),
+      kind: ConversationKind.ai,
+      role: role.trim(),
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    store.saveConversation(info);
+    conversations.add(info);
+    notifyListeners();
+    await _pushConversations();
+    return info;
+  }
+
+  Future<void> deleteConversation(String id) async {
+    if (id == 'chat') return;
+    store.deleteConversation(id);
+    conversations.removeWhere((c) => c.id == id);
+    messages.removeWhere((m) => m.chatId == id);
+    if (activeChatId == id) activeChatId = 'chat';
+    notifyListeners();
+    await _pushConversations();
+  }
+
+  Future<void> _pushConversations() async {
+    await _send(ConversationsFrame(conversations: sortedConversations));
   }
 
   BubbleTheme _loadTheme() {
@@ -200,9 +281,16 @@ class HostService extends ChangeNotifier {
 
       final api = LocalApiServer(
         health: _health,
-        sendText: sendFromDsh,
+        sendText: (text, chatId) => sendFromDsh(text, chatId: chatId),
+        reply: (chatId, text, reasoning) => _addOutgoing(
+          TextPayload(text),
+          sender: MessageSenders.dsh,
+          chatId: chatId,
+          reasoning: reasoning,
+        ),
         messagesAfter: _apiMessagesAfter,
         markRead: _apiMarkRead,
+        conversations: () => sortedConversations,
       );
       await api.start(apiPort);
       _apiServer = api;
@@ -374,7 +462,7 @@ class HostService extends ChangeNotifier {
       case PingFrame():
         await _send(PongFrame());
       case CallFrame() || WelcomeFrame() || PairOkFrame() || SyncResponseFrame() ||
-          ErrorFrame() || PongFrame():
+          ConversationsFrame() || ErrorFrame() || PongFrame():
         await paths.log('主机不认识这个帧: ${frame.type}');
     }
   }
@@ -390,6 +478,7 @@ class HostService extends ChangeNotifier {
     phoneOnline = true;
     notifyListeners();
     await _send(WelcomeFrame(serverName: deviceName, cursor: _maxSeq));
+    await _pushConversations();
   }
 
   Future<void> _handlePairRequest(WebSocket socket, PairRequestFrame request) async {
@@ -434,8 +523,10 @@ class HostService extends ChangeNotifier {
     );
     notifyListeners();
     await _send(WelcomeFrame(serverName: deviceName, cursor: _maxSeq));
+    await _pushConversations();
     await _addOutgoing(
       SystemPayload('${newPeer.name} 已和这台电脑配对', code: 'paired'),
+      chatId: 'chat',
     );
   }
 
@@ -465,8 +556,8 @@ class HostService extends ChangeNotifier {
     }
   }
 
-  Future<WhaleMessage> sendText(String text, {String? replyTo}) =>
-      _addOutgoing(TextPayload(text), replyTo: replyTo);
+  Future<WhaleMessage> sendText(String text, {String? replyTo, String? chatId}) =>
+      _addOutgoing(TextPayload(text), replyTo: replyTo, chatId: chatId);
 
   Future<WhaleMessage> sendImageFile(String filePath) async {
     final bytes = await File(filePath).readAsBytes();
@@ -543,26 +634,38 @@ class HostService extends ChangeNotifier {
   Future<WhaleMessage> sendSticker(String stickerId) =>
       _addOutgoing(StickerPayload(stickerId: stickerId));
 
-  Future<WhaleMessage> sendFromDsh(String text) =>
-      _addOutgoing(TextPayload(text.trim()), sender: MessageSenders.dsh);
+  Future<WhaleMessage> sendFromDsh(String text, {String? chatId}) =>
+      _addOutgoing(
+        TextPayload(text.trim()),
+        sender: MessageSenders.dsh,
+        chatId: chatId,
+      );
 
   Future<WhaleMessage> _addOutgoing(
     MessagePayload payload, {
     String? replyTo,
     String sender = MessageSenders.pc,
+    String? chatId,
+    String? reasoning,
   }) async {
     final message = WhaleMessage(
       id: newMessageId(),
-      chatId: 'main',
+      chatId: chatId ?? activeChatId,
       sender: sender,
       ts: DateTime.now().millisecondsSinceEpoch,
       seq: ++_maxSeq,
       replyTo: replyTo,
       status: MessageStatus.sent,
       payload: payload,
+      reasoning: reasoning,
     );
     store.insert(message);
+    store.touchConversation(message.chatId, message.ts);
     messages.add(message);
+    final index = conversations.indexWhere((c) => c.id == message.chatId);
+    if (index >= 0) {
+      conversations[index] = conversations[index].copyWith(updatedAt: message.ts);
+    }
     notifyListeners();
     await _send(MessageFrame(message));
     return message;
@@ -574,12 +677,15 @@ class HostService extends ChangeNotifier {
       return;
     }
     final stored = incoming.copyWith(
+      chatId: incoming.chatId.isEmpty ? 'chat' : incoming.chatId,
       seq: ++_maxSeq,
       status: MessageStatus.delivered,
     );
     store.insert(stored);
+    store.touchConversation(stored.chatId, stored.ts);
     messages.add(stored);
     unread++;
+    unreadByChat[stored.chatId] = (unreadByChat[stored.chatId] ?? 0) + 1;
     notifyListeners();
     await _send(MessageFrame(stored));
     await _send(AckFrame(messageId: stored.id, status: MessageStatus.delivered));
@@ -617,7 +723,7 @@ class HostService extends ChangeNotifier {
   void sendTyping(bool typing) {
     final socket = _socket;
     if (socket == null) return;
-    unawaited(_send(TypingFrame(chatId: 'main', typing: typing)));
+    unawaited(_send(TypingFrame(chatId: activeChatId, typing: typing)));
   }
 
   Future<void> deleteMessage(String id) async {
@@ -633,8 +739,11 @@ class HostService extends ChangeNotifier {
 
   // ---------------- 本地 API ----------------
 
-  List<WhaleMessage> _apiMessagesAfter(int after, String? from) {
-    final found = messages.where((m) => m.seq > after).toList(growable: false);
+  List<WhaleMessage> _apiMessagesAfter(int after, String? from, String? chatId) {
+    var found = messages.where((m) => m.seq > after).toList(growable: false);
+    if (chatId != null && chatId.isNotEmpty) {
+      found = found.where((m) => m.chatId == chatId).toList(growable: false);
+    }
     if (from == null || from.isEmpty) return found;
     return found.where((m) => m.sender == from).toList(growable: false);
   }

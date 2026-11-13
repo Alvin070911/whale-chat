@@ -316,9 +316,21 @@ class _ChatPageState extends State<ChatPage> {
 
   List<WhaleMessage> get _visible {
     if (_searching && _query.trim().isNotEmpty) {
-      return client.search(_query).reversed.toList(growable: false);
+      return client
+          .search(_query)
+          .where((m) => m.chatId == client.activeChatId)
+          .toList(growable: false)
+          .reversed
+          .toList(growable: false);
     }
-    return client.messages.reversed.toList(growable: false);
+    return client.messagesOf(client.activeChatId).reversed.toList(growable: false);
+  }
+
+  ConversationInfo? get _activeConversation {
+    for (final conversation in client.conversations) {
+      if (conversation.id == client.activeChatId) return conversation;
+    }
+    return null;
   }
 
   @override
@@ -327,11 +339,12 @@ class _ChatPageState extends State<ChatPage> {
         ? (client.hostTyping ? '对方正在输入…' : '在线')
         : '离线，连上后会补发';
     return Scaffold(
+      drawer: _ConversationDrawer(client: client),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(client.hostName),
+            Text(_activeConversation?.title ?? client.hostName),
             Text(
               status,
               style: TextStyle(
@@ -685,9 +698,16 @@ class _MessageBubble extends StatelessWidget {
     final payload = message.payload;
     final color = _mine ? Colors.white : WhaleColors.textPrimary;
     return switch (payload) {
-      TextPayload(:final text) => Text(
-          text,
-          style: TextStyle(color: color, fontSize: 15, height: 1.4),
+      TextPayload(:final text) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (message.reasoning != null && message.reasoning!.isNotEmpty)
+              _ThinkingBlock(reasoning: message.reasoning!, mine: _mine),
+            Text(
+              text,
+              style: TextStyle(color: color, fontSize: 15, height: 1.4),
+            ),
+          ],
         ),
       StickerPayload(:final stickerId) => Text(
           stickerId,
@@ -1078,5 +1098,147 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
     final minutes = (total ~/ 60).toString().padLeft(2, '0');
     final seconds = (total % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
+  }
+}
+
+/// 会话抽屉：普通聊天 + 各个 AI 角色。
+class _ConversationDrawer extends StatelessWidget {
+  const _ConversationDrawer({required this.client});
+
+  final WhaleClient client;
+
+  @override
+  Widget build(BuildContext context) {
+    final conversations = List<ConversationInfo>.of(client.conversations);
+    conversations.sort((a, b) {
+      if (a.kind != b.kind) return a.kind == ConversationKind.chat ? -1 : 1;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return Drawer(
+      backgroundColor: WhaleColors.panel,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+              child: Row(
+                children: const [
+                  Text('🐋', style: TextStyle(fontSize: 20)),
+                  SizedBox(width: 8),
+                  Text(
+                    '鲸聊',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final conversation in conversations)
+                    ListTile(
+                      selected: conversation.id == client.activeChatId,
+                      selectedTileColor: WhaleColors.card,
+                      leading: Text(
+                        conversation.kind == ConversationKind.ai ? '🤖' : '📱',
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                      title: Text(conversation.title),
+                      subtitle: conversation.kind == ConversationKind.ai
+                          ? Text(
+                              conversation.role.isEmpty ? 'AI 会话' : conversation.role,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          : null,
+                      onTap: () {
+                        client.activeChatId = conversation.id;
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.link_off),
+              title: const Text('解除配对'),
+              onTap: () async {
+                Navigator.of(context).pop();
+                await client.unpair();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// AI 思考过程：默认收起，点箭头展开。
+class _ThinkingBlock extends StatefulWidget {
+  const _ThinkingBlock({required this.reasoning, required this.mine});
+
+  final String reasoning;
+  final bool mine;
+
+  @override
+  State<_ThinkingBlock> createState() => _ThinkingBlockState();
+}
+
+class _ThinkingBlockState extends State<_ThinkingBlock> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.mine ? Colors.white70 : WhaleColors.textMuted;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🧠', style: TextStyle(fontSize: 12)),
+                const SizedBox(width: 6),
+                Text(
+                  _expanded ? '收起思考过程' : '思考过程',
+                  style: TextStyle(fontSize: 11, color: color),
+                ),
+                Icon(
+                  _expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                  size: 16,
+                  color: color,
+                ),
+              ],
+            ),
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 2),
+              child: SelectableText(
+                widget.reasoning,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: color,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
