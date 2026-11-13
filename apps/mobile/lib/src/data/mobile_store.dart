@@ -32,6 +32,9 @@ class MobileStore {
     try {
       db.execute('ALTER TABLE messages ADD COLUMN reasoning TEXT');
     } catch (_) {}
+    try {
+      db.execute("UPDATE messages SET chat_id = 'chat' WHERE chat_id = 'main'");
+    } catch (_) {}
     db.execute(r'''
       CREATE TABLE IF NOT EXISTS conversations (
         id TEXT PRIMARY KEY,

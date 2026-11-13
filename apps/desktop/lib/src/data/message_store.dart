@@ -66,6 +66,10 @@ class MessageStore {
       );
     ''');
     db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_seq ON messages(seq);');
+    // 老库里聊天会话叫 'main'，现在统一成 'chat'（会话拆分之前的历史消息）。
+    try {
+      db.execute("UPDATE messages SET chat_id = 'chat' WHERE chat_id = 'main'");
+    } catch (_) {}
     // 老库补 reasoning 列（失败说明已经加过了）
     try {
       db.execute('ALTER TABLE messages ADD COLUMN reasoning TEXT');
