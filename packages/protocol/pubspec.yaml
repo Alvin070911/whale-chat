@@ -1,0 +1,11 @@
+name: whale_protocol
+description: 鲸聊 WhaleChat 双端共享的消息模型、控制帧与线上编解码（纯 Dart，不依赖 Flutter）。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
