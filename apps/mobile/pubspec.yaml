@@ -53,6 +53,7 @@ dependencies:
   video_player: ^2.14.1
   file_saver: ^0.7.0
   flutter_webrtc: ^1.6.3
+  record: ^7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

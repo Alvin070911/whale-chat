@@ -8,11 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:video_player/video_player.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
 import '../call/call_controller.dart';
 import '../client/whale_client.dart';
+import '../theme/bubble_theme.dart';
 import '../theme.dart';
 import 'call_overlay.dart';
 import 'media_viewer.dart';
@@ -66,6 +69,9 @@ class _ChatPageState extends State<ChatPage> {
   final ScrollController _scroll = ScrollController();
   final ImagePicker _picker = ImagePicker();
   late final CallController _call = CallController(widget.client);
+  final AudioRecorder _recorder = AudioRecorder();
+  bool _recording = false;
+  DateTime? _recordStart;
   bool _callRouteOpen = false;
   final List<PendingFile> _pending = [];
   WhaleMessage? _replyTo;
@@ -96,6 +102,7 @@ class _ChatPageState extends State<ChatPage> {
     _readTimer?.cancel();
     _call.removeListener(_onCallChanged);
     _call.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -197,6 +204,64 @@ class _ChatPageState extends State<ChatPage> {
       final path = file.path;
       if (path != null) await _addPending(path);
     }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (_recording) {
+      await _stopRecording();
+      return;
+    }
+    try {
+      if (!await _recorder.hasPermission()) {
+        _toast('没有麦克风权限');
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final path = p.join(
+        dir.path,
+        'voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 64000,
+          sampleRate: 44100,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+      setState(() {
+        _recording = true;
+        _recordStart = DateTime.now();
+      });
+    } catch (error) {
+      _toast('录音失败：$error');
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    if (!_recording) return;
+    final started = _recordStart;
+    final path = await _recorder.stop();
+    final elapsed = started == null
+        ? 0
+        : DateTime.now().difference(started).inMilliseconds;
+    setState(() {
+      _recording = false;
+      _recordStart = null;
+    });
+    if (path == null || elapsed < 600) {
+      _toast('录音太短了');
+      return;
+    }
+    final size = await _sizeOf(path);
+    setState(() => _pending.add(PendingFile(
+          path: path,
+          name: '语音 ${(elapsed / 1000).toStringAsFixed(0)} 秒',
+          size: size,
+          kind: PendingKind.voice,
+          durationMs: elapsed,
+        )));
   }
 
   Future<void> _send() async {
@@ -412,6 +477,7 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ],
       ),
+      backgroundColor: client.theme.background,
       body: Column(
         children: [
           if (_searching)
@@ -565,6 +631,14 @@ class _ChatPageState extends State<ChatPage> {
                   onPressed: _openAttachments,
                   icon: const Icon(Icons.add_circle_outline),
                 ),
+                IconButton(
+                  tooltip: _recording ? '结束录音' : '录语音',
+                  onPressed: _toggleRecording,
+                  icon: Icon(
+                    _recording ? Icons.stop_circle_outlined : Icons.mic_none,
+                    color: _recording ? Colors.redAccent : null,
+                  ),
+                ),
                 Expanded(
                   child: TextField(
                     controller: _input,
@@ -673,8 +747,10 @@ class _MessageBubble extends StatelessWidget {
                 ),
                 padding: EdgeInsets.all(payload is TextPayload ? 10 : 4),
                 decoration: BoxDecoration(
-                  color: _mine ? WhaleColors.primary : WhaleColors.card,
-                  borderRadius: BorderRadius.circular(12),
+                  color: _mine
+                      ? client.theme.selfBubble
+                      : client.theme.peerBubble,
+                  borderRadius: BorderRadius.circular(client.theme.radius),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -730,7 +806,8 @@ class _MessageBubble extends StatelessWidget {
 
   Widget _content(BuildContext context) {
     final payload = message.payload;
-    final color = _mine ? Colors.white : WhaleColors.textPrimary;
+    final color =
+        _mine ? client.theme.selfText : client.theme.peerText;
     return switch (payload) {
       TextPayload(:final text) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -739,7 +816,11 @@ class _MessageBubble extends StatelessWidget {
               _ThinkingBlock(reasoning: message.reasoning!, mine: _mine),
             Text(
               text,
-              style: TextStyle(color: color, fontSize: 15, height: 1.4),
+              style: TextStyle(
+                color: color,
+                fontSize: client.theme.fontSize,
+                height: client.theme.lineHeight,
+              ),
             ),
           ],
         ),
@@ -1196,6 +1277,33 @@ class _ConversationDrawer extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('导入主题包'),
+              subtitle: Text(client.theme.name,
+                  style: const TextStyle(fontSize: 11)),
+              onTap: () async {
+                final files = await FilePicker.pickFiles(
+                  type: FileType.custom,
+                  allowedExtensions: const ['json'],
+                );
+                final path = files.isEmpty ? null : files.first.path;
+                if (path == null) return;
+                try {
+                  final raw = await File(path).readAsString();
+                  await client.applyTheme(BubbleTheme.decode(raw));
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('导入失败：$error')),
+                    );
+                  }
+                }
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.link_off),
               title: const Text('解除配对'),

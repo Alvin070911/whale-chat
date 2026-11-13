@@ -14,6 +14,7 @@ import 'package:web_socket_channel/io.dart';
 
 import '../data/mobile_settings.dart';
 import '../data/mobile_store.dart';
+import '../theme/bubble_theme.dart';
 
 enum ClientStatus { idle, connecting, pairing, connected, error }
 
@@ -30,6 +31,9 @@ class WhaleClient extends ChangeNotifier {
 
   /// 当前打开的会话（发消息、拉同步都按它来）。
   String activeChatId = 'chat';
+
+  /// 气泡主题（和电脑端同一个 JSON 格式）。
+  BubbleTheme theme = BubbleTheme.fallback;
 
   WhaleIdentity? _identity;
   IOWebSocketChannel? _ws;
@@ -74,6 +78,14 @@ class WhaleClient extends ChangeNotifier {
       settings.identityKey = base64.encode(_identity!.privateKeyBytes);
     }
     hostName = settings.hostName;
+    final savedTheme = settings.themeJson;
+    if (savedTheme != null && savedTheme.isNotEmpty) {
+      try {
+        theme = BubbleTheme.decode(savedTheme);
+      } catch (_) {
+        theme = BubbleTheme.fallback;
+      }
+    }
     messages
       ..clear()
       ..addAll(store.recent());
@@ -515,6 +527,12 @@ class WhaleClient extends ChangeNotifier {
       await target.writeAsBytes(bytes, flush: true);
     }
     return target.path;
+  }
+
+  Future<void> applyTheme(BubbleTheme next) async {
+    theme = next;
+    settings.themeJson = next.encode();
+    notifyListeners();
   }
 
   Future<void> markRead() async {

@@ -64,6 +64,10 @@ class MobileSettings {
 
   set identityKey(String? value) => _put('identityKey', value);
 
+  String? get themeJson => _data['themeJson'] as String?;
+
+  set themeJson(String? value) => _put('themeJson', value);
+
   bool get paired =>
       (host ?? '').isNotEmpty &&
       (deviceId ?? '').isNotEmpty &&
