@@ -2,8 +2,10 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
+import '../call/call_controller.dart';
 import '../host/host_service.dart';
 import '../theme.dart';
+import 'call_overlay.dart';
 import 'chat_panel.dart';
 import 'pairing_dialog.dart';
 import 'settings_dialog.dart';
@@ -21,6 +23,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _resumed = true;
   int _seen = 0;
+  late final CallController _call = CallController(widget.host);
 
   HostService get host => widget.host;
 
@@ -36,6 +39,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     host.removeListener(_onHostChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _call.dispose();
     super.dispose();
   }
 
@@ -57,18 +61,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Row(
+      body: Stack(
         children: [
-          SizedBox(
-            width: 300,
-            child: _Sidebar(
-              host: host,
-              onPair: () => showPairingDialog(context, host),
-              onSettings: () => showSettingsDialog(context, host),
-            ),
+          Row(
+            children: [
+              SizedBox(
+                width: 300,
+                child: _Sidebar(
+                  host: host,
+                  onPair: () => showPairingDialog(context, host),
+                  onSettings: () => showSettingsDialog(context, host),
+                ),
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: ChatPanel(host: host, call: _call)),
+            ],
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: ChatPanel(host: host)),
+          CallOverlay(call: _call),
         ],
       ),
     );

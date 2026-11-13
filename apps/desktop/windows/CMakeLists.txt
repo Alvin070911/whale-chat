@@ -10,6 +10,12 @@ set(BINARY_NAME "whale_chat_desktop")
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)
 
+# 多个插件的编译单元并行写同一个 PDB 会报 C1041，统一加 /FS。
+# 插件里有 UTF-8 源码，中文代码页下会报 C4819，这里按 UTF-8 编译并忽略该告警。
+if(MSVC)
+  add_compile_options(/FS /utf-8 /wd4819)
+endif()
+
 # Define build configuration option.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)

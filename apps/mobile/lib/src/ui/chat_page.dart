@@ -11,8 +11,10 @@ import 'package:path/path.dart' as p;
 import 'package:video_player/video_player.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
+import '../call/call_controller.dart';
 import '../client/whale_client.dart';
 import '../theme.dart';
+import 'call_overlay.dart';
 import 'media_viewer.dart';
 
 const List<String> kStickers = [
@@ -63,6 +65,8 @@ class _ChatPageState extends State<ChatPage> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final ImagePicker _picker = ImagePicker();
+  late final CallController _call = CallController(widget.client);
+  bool _callRouteOpen = false;
   final List<PendingFile> _pending = [];
   WhaleMessage? _replyTo;
   bool _searching = false;
@@ -78,6 +82,7 @@ class _ChatPageState extends State<ChatPage> {
   void initState() {
     super.initState();
     client.addListener(_onChanged);
+    _call.addListener(_onCallChanged);
     _lastCount = client.messages.length;
     _scheduleRead();
   }
@@ -89,7 +94,26 @@ class _ChatPageState extends State<ChatPage> {
     _scroll.dispose();
     _typingTimer?.cancel();
     _readTimer?.cancel();
+    _call.removeListener(_onCallChanged);
+    _call.dispose();
     super.dispose();
+  }
+
+  void _onCallChanged() {
+    if (!mounted) return;
+    if (_call.inCall && !_callRouteOpen) {
+      _callRouteOpen = true;
+      Navigator.of(context, rootNavigator: true)
+          .push(PageRouteBuilder<void>(
+            opaque: false,
+            pageBuilder: (context, animation, secondary) =>
+                CallOverlay(call: _call),
+          ))
+          .whenComplete(() => _callRouteOpen = false);
+    } else if (!_call.inCall && _callRouteOpen) {
+      _callRouteOpen = false;
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
   }
 
   void _onChanged() {
@@ -355,6 +379,16 @@ class _ChatPageState extends State<ChatPage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: '语音通话',
+            onPressed: () => _call.startCall(withVideo: false),
+            icon: const Icon(Icons.call_outlined),
+          ),
+          IconButton(
+            tooltip: '视频通话',
+            onPressed: () => _call.startCall(withVideo: true),
+            icon: const Icon(Icons.videocam_outlined),
+          ),
           IconButton(
             onPressed: () => setState(() {
               _searching = !_searching;

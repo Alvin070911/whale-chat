@@ -49,6 +49,9 @@ class WhaleClient extends ChangeNotifier {
   /// 收到新消息时回调（用于通知）。
   void Function(WhaleMessage message)? onIncoming;
 
+  /// 收到通话信令时回调。
+  void Function(CallFrame frame)? onCallFrame;
+
   bool get paired => settings.paired;
 
   bool get connected => status == ClientStatus.connected;
@@ -331,10 +334,11 @@ class WhaleClient extends ChangeNotifier {
           status = ClientStatus.error;
         }
         notifyListeners();
+      case CallFrame():
+        onCallFrame?.call(frame);
       case HelloFrame() ||
             PairRequestFrame() ||
             SyncRequestFrame() ||
-            CallFrame() ||
             ConversationsFrame() ||
             PongFrame():
         break;
@@ -525,6 +529,11 @@ class WhaleClient extends ChangeNotifier {
       await _send(AckFrame(messageId: message.id, status: MessageStatus.read));
     }
     notifyListeners();
+  }
+
+  Future<void> sendCallFrame(CallFrame frame) async {
+    if (!connected) return;
+    await _send(frame);
   }
 
   void sendTyping(bool typing) {

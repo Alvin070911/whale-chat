@@ -94,6 +94,9 @@ class HostService extends ChangeNotifier {
   /// 当前气泡主题。
   BubbleTheme theme = BubbleTheme.fallback;
 
+  /// 收到对端通话信令时回调（CallController 接）。
+  void Function(CallFrame frame)? onCallFrame;
+
   PairingSession? get pairing => _pairing;
 
   bool get running => state == HostState.running;
@@ -461,7 +464,9 @@ class HostService extends ChangeNotifier {
         ));
       case PingFrame():
         await _send(PongFrame());
-      case CallFrame() || WelcomeFrame() || PairOkFrame() || SyncResponseFrame() ||
+      case CallFrame():
+        onCallFrame?.call(frame);
+      case WelcomeFrame() || PairOkFrame() || SyncResponseFrame() ||
           ConversationsFrame() || ErrorFrame() || PongFrame():
         await paths.log('主机不认识这个帧: ${frame.type}');
     }
@@ -719,6 +724,8 @@ class HostService extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  Future<void> sendCallFrame(CallFrame frame) => _send(frame);
 
   void sendTyping(bool typing) {
     final socket = _socket;

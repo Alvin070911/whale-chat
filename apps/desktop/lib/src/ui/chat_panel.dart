@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:record/record.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
+import '../call/call_controller.dart';
 import '../host/host_service.dart';
 import '../theme.dart';
 import 'media_viewer.dart';
@@ -53,9 +54,10 @@ class PendingFile {
 }
 
 class ChatPanel extends StatefulWidget {
-  const ChatPanel({super.key, required this.host});
+  const ChatPanel({super.key, required this.host, required this.call});
 
   final HostService host;
+  final CallController call;
 
   @override
   State<ChatPanel> createState() => _ChatPanelState();
@@ -334,6 +336,7 @@ class _ChatPanelState extends State<ChatPanel> {
               children: [
                 _Header(
                   host: host,
+                  call: widget.call,
                   searching: _searching,
                   onSearchToggle: () => setState(() {
                     _searching = !_searching;
@@ -428,15 +431,29 @@ class _ChatPanelState extends State<ChatPanel> {
 class _Header extends StatelessWidget {
   const _Header({
     required this.host,
+    required this.call,
     required this.searching,
     required this.onSearchToggle,
     required this.onQueryChanged,
   });
 
   final HostService host;
+  final CallController call;
   final bool searching;
   final VoidCallback onSearchToggle;
   final ValueChanged<String> onQueryChanged;
+
+  Future<void> _startCall(BuildContext context, {required bool video}) async {
+    try {
+      await call.startCall(withVideo: video);
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('发起通话失败：$error')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -494,6 +511,20 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
+          IconButton(
+            tooltip: '语音通话',
+            onPressed: host.phoneOnline
+                ? () => _startCall(context, video: false)
+                : null,
+            icon: const Icon(Icons.call_outlined, size: 20),
+          ),
+          IconButton(
+            tooltip: '视频通话',
+            onPressed: host.phoneOnline
+                ? () => _startCall(context, video: true)
+                : null,
+            icon: const Icon(Icons.videocam_outlined, size: 20),
+          ),
           IconButton(
             tooltip: searching ? '关闭搜索' : '搜索历史',
             onPressed: onSearchToggle,
