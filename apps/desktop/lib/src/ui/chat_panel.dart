@@ -211,10 +211,16 @@ class _ChatPanelState extends State<ChatPanel> {
       await dir.create(recursive: true);
       final path = p.join(
         dir.path,
-        'voice_${DateTime.now().millisecondsSinceEpoch}.wav',
+        'voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
       );
+      // 用 AAC(m4a)：体积小，手机端用 video_player 就能直接放。
       await _recorder.start(
-        const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 64000,
+          sampleRate: 44100,
+          numChannels: 1,
+        ),
         path: path,
       );
       setState(() {

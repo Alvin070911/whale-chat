@@ -31,7 +31,7 @@ class MobileStore {
     return MobileStore._(db);
   }
 
-  void close() => _db.close();
+  void close() => _db.dispose();
 
   int maxSeq() {
     final rows = _db.select('SELECT MAX(seq) AS m FROM messages WHERE seq > 0');

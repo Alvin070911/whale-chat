@@ -11,11 +11,15 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
+        // 这台机器直连 dl.google.com 经常读超时，先用阿里云镜像拿 AGP 这类大包。
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
         gradlePluginPortal()
     }
 }
+
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"

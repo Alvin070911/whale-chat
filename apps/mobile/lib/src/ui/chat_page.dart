@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/services.dart';
@@ -9,8 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
+import 'package:video_player/video_player.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
 import '../client/whale_client.dart';
@@ -71,11 +69,8 @@ class _ChatPageState extends State<ChatPage> {
   String _query = '';
   int _lastCount = 0;
   bool _sending = false;
-  bool _recording = false;
-  DateTime? _recordStart;
   Timer? _typingTimer;
   Timer? _readTimer;
-  final AudioRecorder _recorder = AudioRecorder();
 
   WhaleClient get client => widget.client;
 
@@ -94,7 +89,6 @@ class _ChatPageState extends State<ChatPage> {
     _scroll.dispose();
     _typingTimer?.cancel();
     _readTimer?.cancel();
-    _recorder.dispose();
     super.dispose();
   }
 
@@ -179,65 +173,6 @@ class _ChatPageState extends State<ChatPage> {
       final path = file.path;
       if (path != null) await _addPending(path);
     }
-  }
-
-  Future<void> _toggleRecording() async {
-    if (_recording) {
-      await _stopRecording();
-      return;
-    }
-    try {
-      if (!await _recorder.hasPermission()) {
-        _toast('没有麦克风权限');
-        return;
-      }
-      final dir = await getTemporaryDirectory();
-      final path = p.join(
-        dir.path,
-        'voice_${DateTime.now().millisecondsSinceEpoch}.wav',
-      );
-      await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.wav,
-          sampleRate: 16000,
-          numChannels: 1,
-        ),
-        path: path,
-      );
-      setState(() {
-        _recording = true;
-        _recordStart = DateTime.now();
-      });
-      _typingTimer?.cancel();
-      setState(() {});
-    } catch (error) {
-      _toast('录音失败：$error');
-    }
-  }
-
-  Future<void> _stopRecording() async {
-    if (!_recording) return;
-    final started = _recordStart;
-    final path = await _recorder.stop();
-    final elapsed = started == null
-        ? 0
-        : DateTime.now().difference(started).inMilliseconds;
-    setState(() {
-      _recording = false;
-      _recordStart = null;
-    });
-    if (path == null || elapsed < 600) {
-      _toast('录音太短了');
-      return;
-    }
-    final size = await _sizeOf(path);
-    setState(() => _pending.add(PendingFile(
-          path: path,
-          name: '语音 ${(elapsed / 1000).toStringAsFixed(0)} 秒',
-          size: size,
-          kind: PendingKind.voice,
-          durationMs: elapsed,
-        )));
   }
 
   Future<void> _send() async {
@@ -576,30 +511,6 @@ class _ChatPageState extends State<ChatPage> {
                   ],
                 ),
               ),
-            if (_recording)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3A1C24),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.fiber_manual_record,
-                        size: 12, color: Colors.redAccent),
-                    const SizedBox(width: 8),
-                    const Text('录音中…点麦克风结束',
-                        style: TextStyle(fontSize: 12)),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: _toggleRecording,
-                      child: const Text('结束'),
-                    ),
-                  ],
-                ),
-              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -628,14 +539,6 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ),
                 ),
-                IconButton(
-                  onPressed: _toggleRecording,
-                  icon: Icon(
-                    _recording ? Icons.stop_circle_outlined : Icons.mic_none,
-                    color: _recording ? Colors.redAccent : null,
-                  ),
-                ),
-                const SizedBox(width: 2),
                 IconButton.filled(
                   onPressed: _sending ? null : _send,
                   icon: _sending
@@ -1054,7 +957,7 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-/// 语音条：先把媒体下到临时文件再播。
+/// 语音条：下载到临时文件后用 video_player 播放（音频轨也能放）。
 class _VoiceBubble extends StatefulWidget {
   const _VoiceBubble({
     required this.client,
@@ -1073,52 +976,39 @@ class _VoiceBubble extends StatefulWidget {
 }
 
 class _VoiceBubbleState extends State<_VoiceBubble> {
-  final AudioPlayer _player = AudioPlayer();
-  StreamSubscription<PlayerState>? _stateSub;
-  StreamSubscription<Duration>? _posSub;
-  PlayerState _state = PlayerState.stopped;
-  Duration _position = Duration.zero;
+  VideoPlayerController? _controller;
   bool _loading = false;
 
   @override
-  void initState() {
-    super.initState();
-    _stateSub = _player.onPlayerStateChanged.listen((state) {
-      if (mounted) setState(() => _state = state);
-    });
-    _posSub = _player.onPositionChanged.listen((position) {
-      if (mounted) setState(() => _position = position);
-    });
-    _player.onPlayerComplete.listen((_) {
-      if (mounted) {
-        setState(() {
-          _state = PlayerState.stopped;
-          _position = Duration.zero;
-        });
-      }
-    });
-  }
-
-  @override
   void dispose() {
-    _stateSub?.cancel();
-    _posSub?.cancel();
-    _player.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   Future<void> _toggle() async {
-    if (_state == PlayerState.playing) {
-      await _player.pause();
+    if (_loading) return;
+    final controller = _controller;
+    if (controller != null && controller.value.isPlaying) {
+      await controller.pause();
+      setState(() {});
       return;
     }
     setState(() => _loading = true);
     try {
-      final path = await widget.client.cacheMedia(
-        widget.mediaId,
-        fileName: 'voice_${widget.mediaId}.wav',
-      );
-      await _player.play(DeviceFileSource(path));
+      var active = controller;
+      if (active == null) {
+        final path = await widget.client.cacheMedia(
+          widget.mediaId,
+          fileName: 'voice_${widget.mediaId}.m4a',
+        );
+        active = VideoPlayerController.file(File(path));
+        await active.initialize();
+        active.addListener(() {
+          if (mounted) setState(() {});
+        });
+        _controller = active;
+      }
+      await active.play();
     } catch (_) {
       // 播放失败就静默
     } finally {
@@ -1129,10 +1019,13 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
   @override
   Widget build(BuildContext context) {
     final color = widget.mine ? Colors.white : WhaleColors.textPrimary;
+    final controller = _controller;
+    final playing = controller?.value.isPlaying ?? false;
     final total = widget.durationMs > 0
         ? widget.durationMs
-        : (_position.inMilliseconds > 0 ? _position.inMilliseconds : 1000);
-    final progress = (_position.inMilliseconds / total).clamp(0.0, 1.0);
+        : (controller?.value.duration.inMilliseconds ?? 1000);
+    final position = controller?.value.position.inMilliseconds ?? 0;
+    final progress = total <= 0 ? 0.0 : (position / total).clamp(0.0, 1.0);
     return Padding(
       padding: const EdgeInsets.all(6),
       child: Row(
@@ -1147,9 +1040,7 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
                     child: CircularProgressIndicator(strokeWidth: 2, color: color),
                   )
                 : Icon(
-                    _state == PlayerState.playing
-                        ? Icons.pause_circle_filled
-                        : Icons.play_circle_filled,
+                    playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
                     color: color,
                     size: 30,
                   ),
