@@ -193,6 +193,61 @@ void main() {
     await socket2.close();
   });
 
+  test('通话信令能从手机转发到主机的通话回调', () async {
+    final received = Completer<CallFrame>();
+    host.onCallFrame = (frame) {
+      if (!received.isCompleted) received.complete(frame);
+    };
+
+    final socket3 = await WebSocket.connect('ws://127.0.0.1:${HostService.wsPort}');
+    final frames3 = StreamController<Map<String, Object?>>.broadcast();
+    SecureChannel? channel3;
+    socket3.listen((data) async {
+      if (data is! String) return;
+      final decoded = jsonDecode(data) as Map<String, Object?>;
+      if (SecureChannel.isEncrypted(decoded)) {
+        final c = channel3;
+        if (c == null) return;
+        frames3.add(await c.open(decoded));
+      } else {
+        frames3.add(decoded);
+      }
+    });
+
+    final master = await deriveSessionSecret(
+      identity: phoneIdentity,
+      peerPublicKey: Uint8List.fromList(base64DecodeSafe(host.publicKeyBase64)),
+    );
+    channel3 = SecureChannel.forClient(master);
+    socket3.add(jsonEncode(HelloFrame(
+      deviceId: host.peer!.deviceId,
+      deviceName: '测试手机',
+      platform: 'android',
+      since: 0,
+    ).toJson()));
+
+    await frames3.stream
+        .firstWhere((frame) => frame['type'] == 'welcome')
+        .timeout(const Duration(seconds: 8));
+
+    final sealed = await channel3.seal(const CallFrame(
+      callId: 'call-test',
+      signal: CallSignal.offer,
+      media: 'audio',
+      sdp: 'v=0 fake-sdp',
+    ).toJson());
+    socket3.add(jsonEncode(sealed));
+
+    final frame = await received.future.timeout(const Duration(seconds: 8));
+    expect(frame.signal, CallSignal.offer);
+    expect(frame.callId, 'call-test');
+    expect(frame.media, 'audio');
+    expect(frame.sdp, 'v=0 fake-sdp');
+
+    host.onCallFrame = null;
+    await socket3.close();
+  });
+
   test('本地 API 健康检查与 DSH 发送', () async {
     final client = HttpClient();
     final health = await client.getUrl(Uri.parse('http://127.0.0.1:47802/health'));
