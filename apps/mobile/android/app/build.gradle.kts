@@ -6,10 +6,13 @@ plugins {
 
 android {
     namespace = "com.whalechat.whale_chat_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // 依赖里的 androidx.core 1.19 要求 compileSdk 37（Flutter 默认还是 36）。
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications 要求开启 core library desugaring
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -43,6 +46,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
 flutter {

@@ -12,7 +12,7 @@ abstract final class WhaleColors {
   static const Color textMuted = Color(0xFF8798B5);
 }
 
-/// 桌面端 / 手机端共用的深色主题（两端各自引用，避免为一个主题加依赖）。
+/// 桌面端深色主题。
 ThemeData buildWhaleTheme() {
   final colorScheme = ColorScheme.fromSeed(
     seedColor: WhaleColors.primary,

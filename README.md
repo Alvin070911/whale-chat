@@ -3,9 +3,15 @@
 局域网内的 1 对 1 即时通讯：**Windows 当主机，Android 当手机端**，不联云、不需要域名和证书。
 主用途是给 PC 上的 DeepSeek Harness 当「嘴和耳朵」，同时也能当跨设备的文件 / 笔记传输工具。
 
-> 状态：**M0 完成**（环境就绪、仓库骨架、协议包、双端可构建）。下一步 M1：扫码配对 + 文字消息 + 离线补发。
+> 状态：**MVP（v0.1.0）已完成** —— 扫码配对、加密文字/图片/文件/贴纸、已读与输入中、离线补发、历史搜索、通知与开机自启。
+> 安装包在 `dist/`，安装与使用见 [docs/MVP-交付说明.md](docs/MVP-交付说明.md)。
 
-![桌面端骨架](docs/m0-desktop.png)
+| 交付物 | 说明 |
+|---|---|
+| `dist/WhaleChatSetup-0.1.0.exe` | Windows 端安装包 |
+| `dist/whalechat-0.1.0.apk` | Android 端安装包（Android 10+） |
+
+![桌面端](docs/m1-desktop.png)
 
 ## 目录结构
 
@@ -42,6 +48,18 @@ cd apps/desktop; flutter run -d windows    # 跑 Windows 端
 cd apps/mobile;  flutter run -d <设备>      # 跑 Android 端
 cd packages/protocol; dart test            # 协议单测（模型 / 帧 / 分片）
 ```
+
+## 现在能干什么
+
+- 扫码配对（一次性 token + X25519 + AES-256-GCM 加密通道），未配对设备连不上
+- 文字 / 图片 / 文件 / 贴纸，两端都通；乐观发送 + 主机回显补 seq
+- 已送达 / 已读回执、正在输入
+- 离线补发：手机重连按 `seq` 增量同步
+- 长按（右键）菜单：复制 / 引用 / 删除；历史消息搜索
+- 通知（Android，后台时）、开机自启（Windows）
+- 本地 API `127.0.0.1:47802` 已给 DSH 留好：`/health`、`/send`、`/messages` 长轮询
+
+还没做：托盘常驻、语音/视频消息、实时通话、主题编辑器、DSH 插件本体。
 
 ## 构建产物
 

@@ -39,6 +39,14 @@ dependencies:
   # 双端共用的协议模型（纯 Dart）
   whale_protocol:
     path: ../../packages/protocol
+  sqlite3: ^3.9.1
+  sqlite3_flutter_libs: ^0.6.0+eol
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  qr_flutter: ^4.1.0
+  file_picker: ^13.3.3
+  intl: ^0.20.3
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

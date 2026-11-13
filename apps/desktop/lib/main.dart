@@ -1,26 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'src/home_page.dart';
-import 'src/theme.dart';
+import 'src/app.dart';
+import 'src/data/app_paths.dart';
+import 'src/host/autostart.dart';
+import 'src/host/host_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const WhaleChatDesktopApp());
-}
+  final paths = await AppPaths.resolve();
+  final host = HostService(paths);
+  await host.init();
 
-/// 鲸聊桌面端（主机）。
-///
-/// M0 只搭壳：双栏布局 + 服务状态展示。本地 WS / HTTP / 本地 API 在 M1 接入。
-class WhaleChatDesktopApp extends StatelessWidget {
-  const WhaleChatDesktopApp({super.key});
+  // 开机自启开关跟随设置同步一次注册表。
+  await Autostart.apply(host.settings.autoStart);
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '鲸聊 WhaleChat',
-      debugShowCheckedModeBanner: false,
-      theme: buildWhaleTheme(),
-      home: const HostHomePage(),
-    );
-  }
+  runApp(WhaleChatApp(host: host));
+
+  // 首帧之后再起服务，避免启动时窗口空白。
+  await host.start();
 }

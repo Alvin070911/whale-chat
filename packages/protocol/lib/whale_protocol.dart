@@ -11,4 +11,6 @@ export 'src/errors.dart';
 export 'src/frame.dart';
 export 'src/json.dart';
 export 'src/message.dart';
+export 'src/pairing.dart';
 export 'src/payload.dart';
+export 'src/secure.dart';

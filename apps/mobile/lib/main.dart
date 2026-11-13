@@ -1,26 +1,21 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
-import 'src/home_page.dart';
-import 'src/theme.dart';
+import 'src/app.dart';
+import 'src/client/whale_client.dart';
+import 'src/data/mobile_settings.dart';
+import 'src/data/mobile_store.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const WhaleChatMobileApp());
-}
-
-/// 鲸聊手机端。
-///
-/// M0 只搭壳：单栏布局 + 扫码入口占位。配对、WS 连接、消息收发在 M1 接入。
-class WhaleChatMobileApp extends StatelessWidget {
-  const WhaleChatMobileApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '鲸聊 WhaleChat',
-      debugShowCheckedModeBanner: false,
-      theme: buildWhaleTheme(),
-      home: const MobileHomePage(),
-    );
+  final settings = await MobileSettings.load();
+  final store = MobileStore.open(settings.directory);
+  final client = WhaleClient(settings: settings, store: store);
+  await client.init();
+  runApp(WhaleChatApp(client: client));
+  if (client.paired) {
+    // 已配对：启动即尝试连接，失败会自动重试。
+    unawaited(client.connect());
   }
 }

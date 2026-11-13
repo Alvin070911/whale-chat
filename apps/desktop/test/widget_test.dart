@@ -1,18 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:whale_chat_desktop/main.dart';
+import 'package:whale_chat_desktop/src/host/host_service.dart';
+import 'package:whale_chat_desktop/src/ui/chat_panel.dart';
 
 void main() {
-  testWidgets('桌面端首屏显示双栏骨架', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 800);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+  test('文件大小格式化', () {
+    expect(formatBytes(512), '512 B');
+    expect(formatBytes(2048), '2.0 KB');
+    expect(formatBytes(5 * 1024 * 1024), '5.0 MB');
+  });
 
-    await tester.pumpWidget(const WhaleChatDesktopApp());
+  test('按扩展名猜 MIME', () {
+    expect(guessMime(r'C:\a\b.png'), 'image/png');
+    expect(guessMime('photo.JPG'), 'image/jpeg');
+    expect(guessMime('doc.pdf'), 'application/pdf');
+    expect(guessMime('mystery'), 'application/octet-stream');
+  });
 
-    // 左侧会话列表 + 右侧聊天区
-    expect(find.text('鲸聊'), findsOneWidget);
-    expect(find.text('鲸聊 WhaleChat'), findsOneWidget);
-    expect(find.text('还没有会话'), findsOneWidget);
+  test('消息 id 不重复', () {
+    final ids = List.generate(200, (_) => newMessageId()).toSet();
+    expect(ids, hasLength(200));
   });
 }
