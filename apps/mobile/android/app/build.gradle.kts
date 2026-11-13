@@ -17,6 +17,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // AGP 的 lint 在 compileSdk 37 上会崩（ResourceLockStatistics），先关掉发布构建的 lint。
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.whalechat.whale_chat_mobile"

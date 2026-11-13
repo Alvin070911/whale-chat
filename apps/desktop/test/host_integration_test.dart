@@ -14,7 +14,7 @@ void main() {
   late HostService host;
   late WhaleIdentity phoneIdentity;
   late WebSocket socket;
-  late SecureChannel channel;
+  SecureChannel? channel;
   late StreamController<Map<String, Object?>> frames;
 
   setUpAll(() async {
@@ -112,7 +112,7 @@ void main() {
           ((json['body'] as Map)['seq'] as int) > 0,
     );
 
-    socket.add(jsonEncode(await channel.seal(MessageFrame(incoming).toJson())));
+    socket.add(jsonEncode(await channel!.seal(MessageFrame(incoming).toJson())));
     final echo = await echoFuture;
     final echoed = (WireFrame.fromJson(echo) as MessageFrame).message;
     expect(echoed.seq, greaterThan(0));
