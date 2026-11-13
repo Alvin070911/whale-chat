@@ -1,14 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:record/record.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
 import '../host/host_service.dart';
 import '../theme.dart';
+import 'media_viewer.dart';
 import 'pairing_dialog.dart';
 
 const List<String> kStickers = [
@@ -16,6 +21,36 @@ const List<String> kStickers = [
   '😊', '😍', '😘', '😜', '🤔', '😎', '😭', '😡',
   '👍', '👏', '🙏', '❤️', '🎉', '🔥', '💯', '🌊',
 ];
+
+enum PendingKind { image, video, file, voice }
+
+class PendingFile {
+  const PendingFile({
+    required this.path,
+    required this.name,
+    required this.size,
+    required this.kind,
+    this.durationMs = 0,
+  });
+
+  final String path;
+  final String name;
+  final int size;
+  final PendingKind kind;
+  final int durationMs;
+
+  static PendingKind kindOf(String path) {
+    final ext = p.extension(path).toLowerCase();
+    if (const ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic']
+        .contains(ext)) {
+      return PendingKind.image;
+    }
+    if (const ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'].contains(ext)) {
+      return PendingKind.video;
+    }
+    return PendingKind.file;
+  }
+}
 
 class ChatPanel extends StatefulWidget {
   const ChatPanel({super.key, required this.host});
@@ -29,11 +64,18 @@ class ChatPanel extends StatefulWidget {
 class _ChatPanelState extends State<ChatPanel> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
+  final List<PendingFile> _pending = [];
   WhaleMessage? _replyTo;
   bool _searching = false;
   String _query = '';
   int _lastCount = 0;
+  bool _dragging = false;
+  bool _sending = false;
+  bool _recording = false;
+  DateTime? _recordStart;
   Timer? _typingTimer;
+  Timer? _recordTicker;
+  final AudioRecorder _recorder = AudioRecorder();
 
   HostService get host => widget.host;
 
@@ -50,6 +92,8 @@ class _ChatPanelState extends State<ChatPanel> {
     _input.dispose();
     _scroll.dispose();
     _typingTimer?.cancel();
+    _recordTicker?.cancel();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -79,27 +123,150 @@ class _ChatPanelState extends State<ChatPanel> {
     });
   }
 
+  // ---------------- 附件先攒着 ----------------
+
+  Future<void> _addPaths(Iterable<String> paths) async {
+    final added = <PendingFile>[];
+    for (final path in paths) {
+      final file = File(path);
+      if (!file.existsSync()) continue;
+      final size = await file.length();
+      added.add(PendingFile(
+        path: path,
+        name: p.basename(path),
+        size: size,
+        kind: PendingFile.kindOf(path),
+      ));
+    }
+    if (added.isEmpty) return;
+    setState(() => _pending.addAll(added));
+  }
+
+  Future<void> _pickFiles({FileType type = FileType.any}) async {
+    final files = await FilePicker.pickFiles(type: type);
+    await _addPaths(files.map((file) => file.path).whereType<String>());
+  }
+
+  void _removePending(int index) {
+    setState(() => _pending.removeAt(index));
+  }
+
   Future<void> _send() async {
+    if (_sending) return;
     final text = _input.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && _pending.isEmpty) return;
+
+    final pending = List<PendingFile>.of(_pending);
+    final replyTo = _replyTo;
+    setState(() {
+      _sending = true;
+      _pending.clear();
+      _replyTo = null;
+    });
     _input.clear();
     host.sendTyping(false);
-    await host.sendText(text, replyTo: _replyTo?.id);
-    setState(() => _replyTo = null);
+
+    try {
+      for (final item in pending) {
+        switch (item.kind) {
+          case PendingKind.image:
+            await host.sendImageFile(item.path);
+          case PendingKind.video:
+            await host.sendVideoFile(item.path);
+          case PendingKind.file:
+            await host.sendAnyFile(item.path);
+          case PendingKind.voice:
+            await host.sendVoiceFile(item.path, item.durationMs);
+        }
+      }
+      if (text.isNotEmpty) {
+        await host.sendText(text, replyTo: replyTo?.id);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('发送失败：$error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
-  Future<void> _pickImage() async {
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    final path = files.isEmpty ? null : files.first.path;
-    if (path == null) return;
-    await host.sendImageFile(path);
+  Future<void> _toggleRecording() async {
+    if (_recording) {
+      await _stopRecording();
+    } else {
+      await _startRecording();
+    }
   }
 
-  Future<void> _pickFile() async {
-    final files = await FilePicker.pickFiles();
-    final path = files.isEmpty ? null : files.first.path;
-    if (path == null) return;
-    await host.sendAnyFile(path);
+  Future<void> _startRecording() async {
+    try {
+      if (!await _recorder.hasPermission()) {
+        _toast('没有麦克风权限');
+        return;
+      }
+      final dir = Directory(host.tempDir);
+      await dir.create(recursive: true);
+      final path = p.join(
+        dir.path,
+        'voice_${DateTime.now().millisecondsSinceEpoch}.wav',
+      );
+      await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+        path: path,
+      );
+      setState(() {
+        _recording = true;
+        _recordStart = DateTime.now();
+      });
+      _recordTicker?.cancel();
+      _recordTicker = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (mounted) setState(() {});
+      });
+    } catch (error) {
+      _toast('录音失败：$error');
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    if (!_recording) return;
+    final started = _recordStart;
+    setState(() => _recording = false);
+    _recordTicker?.cancel();
+    try {
+      final path = await _recorder.stop();
+      final elapsed = started == null
+          ? 0
+          : DateTime.now().difference(started).inMilliseconds;
+      if (path == null || elapsed < 600) {
+        if (path != null) {
+          final file = File(path);
+          if (file.existsSync()) await file.delete();
+        }
+        _toast('录音太短了');
+        return;
+      }
+      final size = await File(path).length();
+      setState(() {
+        _pending.add(PendingFile(
+          path: path,
+          name: '语音 ${(elapsed / 1000).toStringAsFixed(0)} 秒',
+          size: size,
+          kind: PendingKind.voice,
+          durationMs: elapsed,
+        ));
+        _recordStart = null;
+      });
+    } catch (error) {
+      _toast('停止录音失败：$error');
+    }
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   void _showStickers() {
@@ -141,58 +308,106 @@ class _ChatPanelState extends State<ChatPanel> {
   @override
   Widget build(BuildContext context) {
     final peer = host.peer;
-    return Container(
-      color: WhaleColors.deepSea,
-      child: Column(
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dragging = true),
+      onDragExited: (_) => setState(() => _dragging = false),
+      onDragDone: (details) async {
+        setState(() => _dragging = false);
+        await _addPaths(details.files.map((file) => file.path));
+      },
+      child: Stack(
         children: [
-          _Header(
-            host: host,
-            searching: _searching,
-            onSearchToggle: () => setState(() {
-              _searching = !_searching;
-              _query = '';
-            }),
-            onQueryChanged: (value) => setState(() => _query = value),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: peer == null
-                ? const _NotPairedHint()
-                : (_visible.isEmpty
-                    ? const _EmptyChat()
-                    : ListView.builder(
-                        controller: _scroll,
-                        reverse: true,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 16,
-                        ),
-                        itemCount: _visible.length,
-                        itemBuilder: (context, index) {
-                          final message = _visible[index];
-                          return MessageTile(
-                            host: host,
-                            message: message,
-                            onReply: () => setState(() => _replyTo = message),
-                            onDelete: () => host.deleteMessage(message.id),
-                          );
-                        },
-                      )),
-          ),
-          if (peer != null) ...[
-            const Divider(height: 1),
-            Composer(
-              controller: _input,
-              replyTo: _replyTo,
-              onCancelReply: () => setState(() => _replyTo = null),
-              onChanged: _onInputChanged,
-              onSend: _send,
-              onPickImage: _pickImage,
-              onPickFile: _pickFile,
-              onStickers: _showStickers,
-              enabled: host.running,
+          Container(
+            color: host.theme.background,
+            child: Column(
+              children: [
+                _Header(
+                  host: host,
+                  searching: _searching,
+                  onSearchToggle: () => setState(() {
+                    _searching = !_searching;
+                    _query = '';
+                  }),
+                  onQueryChanged: (value) => setState(() => _query = value),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: peer == null
+                      ? const _NotPairedHint()
+                      : (_visible.isEmpty
+                          ? const _EmptyChat()
+                          : ListView.builder(
+                              controller: _scroll,
+                              reverse: true,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 16,
+                              ),
+                              itemCount: _visible.length,
+                              itemBuilder: (context, index) {
+                                final message = _visible[index];
+                                return MessageTile(
+                                  host: host,
+                                  message: message,
+                                  onReply: () =>
+                                      setState(() => _replyTo = message),
+                                  onDelete: () =>
+                                      host.deleteMessage(message.id),
+                                );
+                              },
+                            )),
+                ),
+                if (peer != null) ...[
+                  const Divider(height: 1),
+                  Composer(
+                    controller: _input,
+                    pending: _pending,
+                    replyTo: _replyTo,
+                    sending: _sending,
+                    onCancelReply: () => setState(() => _replyTo = null),
+                    onRemovePending: _removePending,
+                    onChanged: _onInputChanged,
+                    onSend: _send,
+                    onPickImage: () => _pickFiles(type: FileType.image),
+                    onPickVideo: () => _pickFiles(type: FileType.video),
+                    onPickFile: () => _pickFiles(),
+                    onStickers: _showStickers,
+                    onToggleRecording: _toggleRecording,
+                    recording: _recording,
+                    recordSeconds: _recordStart == null
+                        ? 0
+                        : DateTime.now().difference(_recordStart!).inSeconds,
+                    enabled: host.running,
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
+          if (_dragging)
+            IgnorePointer(
+              child: Container(
+                color: WhaleColors.primary.withValues(alpha: 0.12),
+                alignment: Alignment.center,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 18),
+                  decoration: BoxDecoration(
+                    color: WhaleColors.card,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: WhaleColors.accent, width: 2),
+                  ),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.file_download_outlined,
+                          size: 40, color: WhaleColors.accent),
+                      SizedBox(height: 10),
+                      Text('松手加入待发送',
+                          style: TextStyle(color: WhaleColors.textPrimary)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -414,18 +629,19 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = mine ? WhaleColors.primary : WhaleColors.card;
-    final foreground = mine ? Colors.white : WhaleColors.textPrimary;
+    final theme = host.theme;
+    final background = mine ? theme.selfBubble : theme.peerBubble;
+    final foreground = mine ? theme.selfText : theme.peerText;
 
     return GestureDetector(
       onSecondaryTapDown: (details) => _menu(context, details.globalPosition),
       onLongPressStart: (details) => _menu(context, details.globalPosition),
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 460),
+        constraints: BoxConstraints(maxWidth: theme.maxWidth),
         padding: EdgeInsets.all(_padding),
         decoration: BoxDecoration(
           color: background,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(theme.radius),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,7 +686,11 @@ class _Bubble extends StatelessWidget {
     return switch (payload) {
       TextPayload(:final text) => SelectableText(
           text,
-          style: TextStyle(color: foreground, fontSize: 14, height: 1.45),
+          style: TextStyle(
+            color: foreground,
+            fontSize: host.theme.fontSize,
+            height: host.theme.lineHeight,
+          ),
         ),
       StickerPayload(:final stickerId) => Text(
           stickerId,
@@ -479,17 +699,20 @@ class _Bubble extends StatelessWidget {
       ImagePayload(:final mediaId, :final caption) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.file(
-                File(host.mediaPathFor(mediaId)),
-                width: 260,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stack) => const SizedBox(
-                  width: 200,
-                  height: 80,
-                  child: Center(
-                    child: Text('图片已丢失', style: TextStyle(fontSize: 12)),
+            GestureDetector(
+              onTap: () => _openImage(context, mediaId),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.file(
+                  File(host.mediaPathFor(mediaId)),
+                  width: 260,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stack) => const SizedBox(
+                    width: 200,
+                    height: 80,
+                    child: Center(
+                      child: Text('图片已丢失', style: TextStyle(fontSize: 12)),
+                    ),
                   ),
                 ),
               ),
@@ -501,30 +724,145 @@ class _Bubble extends StatelessWidget {
               ),
           ],
         ),
-      FilePayload(:final name, :final size, :final mediaId) => _FileCard(
-          name: name,
-          size: size,
-          onOpen: () => Process.start('explorer', [host.mediaPathFor(mediaId)]),
+      VideoPayload(:final mediaId, :final durationMs) => _VideoCard(
+          host: host,
+          mediaId: mediaId,
+          durationMs: durationMs,
+          onPlay: () => _openVideo(context, mediaId),
+        ),
+      FilePayload file => _fileOrMedia(context, file, foreground),
+      VoicePayload(:final mediaId, :final durationMs) => _VoiceBubble(
+          host: host,
+          mediaId: mediaId,
+          durationMs: durationMs,
+          mine: mine,
         ),
       SystemPayload(:final text) =>
         Text(text, style: TextStyle(color: foreground)),
-      VideoPayload() => const Padding(
-          padding: EdgeInsets.all(8),
-          child: Text('视频消息（v1.1 支持播放）'),
-        ),
-      VoicePayload() => const Padding(
-          padding: EdgeInsets.all(8),
-          child: Text('语音消息（v1.1 支持播放）'),
-        ),
       CallPayload() => const Padding(
           padding: EdgeInsets.all(8),
-          child: Text('通话消息（v1.2 支持）'),
+          child: Text('通话消息'),
         ),
     };
   }
 
+  /// 如果「文件」其实是图片/视频，就按媒体渲染，别让用户看到一行文件。
+  Widget _fileOrMedia(
+    BuildContext context,
+    FilePayload payload,
+    Color foreground,
+  ) {
+    final mime = payload.mimeType.toLowerCase();
+    if (mime.startsWith('image/')) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () => _openImage(context, payload.mediaId),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.file(
+                File(host.mediaPathFor(payload.mediaId)),
+                width: 260,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stack) => const SizedBox(
+                  width: 200,
+                  height: 80,
+                  child: Center(
+                    child: Text('图片已丢失', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 4, 2, 2),
+            child: Text(
+              payload.name,
+              style: TextStyle(fontSize: 11, color: foreground),
+            ),
+          ),
+        ],
+      );
+    }
+    if (mime.startsWith('video/')) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _VideoCard(
+            host: host,
+            mediaId: payload.mediaId,
+            durationMs: 0,
+            onPlay: () => _openVideo(context, payload.mediaId),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 4, 2, 2),
+            child: Text(
+              payload.name,
+              style: TextStyle(fontSize: 11, color: foreground),
+            ),
+          ),
+        ],
+      );
+    }
+    return _FileCard(
+      name: payload.name,
+      size: payload.size,
+      onOpen: () => Process.start('explorer', [host.mediaPathFor(payload.mediaId)]),
+      onDownload: () => _saveMedia(context, payload.mediaId, payload.name),
+    );
+  }
+
+  void _openImage(BuildContext context, String mediaId) {
+    final record = host.mediaRecord(mediaId);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (viewerContext) => ImageViewerPage(
+          image: FileImage(File(host.mediaPathFor(mediaId))),
+          title: record?.name ?? '图片',
+          onSave: () => _saveMedia(viewerContext, mediaId, record?.name ?? 'image'),
+        ),
+      ),
+    );
+  }
+
+  void _openVideo(BuildContext context, String mediaId) {
+    final record = host.mediaRecord(mediaId);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (viewerContext) => VideoViewerPage(
+          title: record?.name ?? '视频',
+          filePath: host.mediaPathFor(mediaId),
+          onSave: () => _saveMedia(viewerContext, mediaId, record?.name ?? 'video'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveMedia(
+    BuildContext context,
+    String mediaId,
+    String fallbackName,
+  ) async {
+    final record = host.mediaRecord(mediaId);
+    final file = File(host.mediaPathFor(mediaId));
+    if (!file.existsSync()) return;
+    await FilePicker.saveFile(
+      fileName: record?.name ?? fallbackName,
+      bytes: await file.readAsBytes(),
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已保存')),
+      );
+    }
+  }
+
   Future<void> _menu(BuildContext context, Offset position) async {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final isMedia = message.payload is ImagePayload ||
+        message.payload is VideoPayload ||
+        message.payload is FilePayload;
     final selected = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -533,10 +871,11 @@ class _Bubble extends StatelessWidget {
         overlay.size.width - position.dx,
         overlay.size.height - position.dy,
       ),
-      items: const [
-        PopupMenuItem(value: 'copy', child: Text('复制')),
-        PopupMenuItem(value: 'reply', child: Text('引用')),
-        PopupMenuItem(value: 'delete', child: Text('删除')),
+      items: [
+        const PopupMenuItem(value: 'copy', child: Text('复制')),
+        const PopupMenuItem(value: 'reply', child: Text('引用')),
+        if (isMedia) const PopupMenuItem(value: 'download', child: Text('下载')),
+        const PopupMenuItem(value: 'delete', child: Text('删除')),
       ],
     );
     if (!context.mounted || selected == null) return;
@@ -552,10 +891,180 @@ class _Bubble extends StatelessWidget {
         }
       case 'reply':
         onReply();
+      case 'download':
+        switch (message.payload) {
+          case ImagePayload(:final mediaId):
+            await _saveMedia(context, mediaId, 'image');
+          case VideoPayload(:final mediaId):
+            await _saveMedia(context, mediaId, 'video');
+          case FilePayload(:final mediaId, :final name):
+            await _saveMedia(context, mediaId, name);
+          default:
+            break;
+        }
       case 'delete':
         onDelete();
     }
   }
+}
+
+class _VideoCard extends StatelessWidget {
+  const _VideoCard({
+    required this.host,
+    required this.mediaId,
+    required this.durationMs,
+    required this.onPlay,
+  });
+
+  final HostService host;
+  final String mediaId;
+  final int durationMs;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPlay,
+      child: Container(
+        width: 240,
+        height: 150,
+        decoration: BoxDecoration(
+          color: Colors.black45,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            const Icon(Icons.movie_outlined, size: 46, color: Colors.white24),
+            const Icon(Icons.play_circle_fill, size: 46, color: Colors.white70),
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: Text(
+                durationMs <= 0 ? '视频' : formatDuration(durationMs),
+                style: const TextStyle(fontSize: 11, color: Colors.white70),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 语音条：点一下播放，再点暂停。
+class _VoiceBubble extends StatefulWidget {
+  const _VoiceBubble({
+    required this.host,
+    required this.mediaId,
+    required this.durationMs,
+    required this.mine,
+  });
+
+  final HostService host;
+  final String mediaId;
+  final int durationMs;
+  final bool mine;
+
+  @override
+  State<_VoiceBubble> createState() => _VoiceBubbleState();
+}
+
+class _VoiceBubbleState extends State<_VoiceBubble> {
+  final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<PlayerState>? _stateSub;
+  StreamSubscription<Duration>? _posSub;
+  PlayerState _state = PlayerState.stopped;
+  Duration _position = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _stateSub = _player.onPlayerStateChanged.listen((state) {
+      if (mounted) setState(() => _state = state);
+    });
+    _posSub = _player.onPositionChanged.listen((position) {
+      if (mounted) setState(() => _position = position);
+    });
+    _player.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() {
+          _state = PlayerState.stopped;
+          _position = Duration.zero;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _stateSub?.cancel();
+    _posSub?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_state == PlayerState.playing) {
+      await _player.pause();
+    } else {
+      await _player.play(DeviceFileSource(widget.host.mediaPathFor(widget.mediaId)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.mine ? Colors.white : WhaleColors.textPrimary;
+    final total = widget.durationMs > 0
+        ? widget.durationMs
+        : (_position.inMilliseconds > 0 ? _position.inMilliseconds : 1000);
+    final progress = (_position.inMilliseconds / total).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.all(6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            onPressed: _toggle,
+            icon: Icon(
+              _state == PlayerState.playing
+                  ? Icons.pause_circle_filled
+                  : Icons.play_circle_filled,
+              color: color,
+              size: 30,
+            ),
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 120,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 4,
+                backgroundColor: Colors.white24,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  widget.mine ? Colors.white : WhaleColors.accent,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            formatDuration(widget.durationMs),
+            style: TextStyle(fontSize: 11, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String formatDuration(int ms) {
+  final total = (ms / 1000).round();
+  final minutes = (total ~/ 60).toString().padLeft(2, '0');
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
 }
 
 class _Quote extends StatelessWidget {
@@ -577,7 +1086,12 @@ class _Quote extends StatelessWidget {
         ? '引用的消息已删除'
         : switch (original.payload) {
             TextPayload(:final text) => text,
-            _ => '[非文本消息]',
+            ImagePayload() => '[图片]',
+            VideoPayload() => '[视频]',
+            FilePayload(:final name) => '[文件] $name',
+            StickerPayload(:final stickerId) => stickerId,
+            SystemPayload(:final text) => text,
+            _ => '[消息]',
           };
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -597,35 +1111,46 @@ class _Quote extends StatelessWidget {
 }
 
 class _FileCard extends StatelessWidget {
-  const _FileCard({required this.name, required this.size, required this.onOpen});
+  const _FileCard({
+    required this.name,
+    required this.size,
+    required this.onOpen,
+    required this.onDownload,
+  });
 
   final String name;
   final int size;
   final VoidCallback onOpen;
+  final VoidCallback onDownload;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.insert_drive_file_outlined, size: 30),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontSize: 13)),
-                Text(
-                  formatBytes(size),
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-              ],
-            ),
-          ],
-        ),
+    return Padding(
+      padding: const EdgeInsets.all(6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.insert_drive_file_outlined, size: 30),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name,
+                  style: const TextStyle(fontSize: 13), maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              Text(
+                formatBytes(size),
+                style: const TextStyle(fontSize: 11, color: Colors.white70),
+              ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          IconButton(
+            tooltip: '下载',
+            onPressed: onDownload,
+            icon: const Icon(Icons.download_outlined, size: 18),
+          ),
+        ],
       ),
     );
   }
@@ -641,24 +1166,38 @@ class Composer extends StatelessWidget {
   const Composer({
     super.key,
     required this.controller,
+    required this.pending,
     required this.replyTo,
+    required this.sending,
     required this.onCancelReply,
+    required this.onRemovePending,
     required this.onChanged,
     required this.onSend,
     required this.onPickImage,
+    required this.onPickVideo,
     required this.onPickFile,
     required this.onStickers,
+    required this.onToggleRecording,
+    required this.recording,
+    required this.recordSeconds,
     required this.enabled,
   });
 
   final TextEditingController controller;
+  final List<PendingFile> pending;
   final WhaleMessage? replyTo;
+  final bool sending;
   final VoidCallback onCancelReply;
+  final ValueChanged<int> onRemovePending;
   final ValueChanged<String> onChanged;
   final VoidCallback onSend;
   final VoidCallback onPickImage;
+  final VoidCallback onPickVideo;
   final VoidCallback onPickFile;
   final VoidCallback onStickers;
+  final VoidCallback onToggleRecording;
+  final bool recording;
+  final int recordSeconds;
   final bool enabled;
 
   @override
@@ -668,6 +1207,71 @@ class Composer extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Column(
         children: [
+          if (pending.isNotEmpty) ...[
+            SizedBox(
+              height: 62,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: pending.length,
+                itemBuilder: (context, index) {
+                  final item = pending[index];
+                  return Container(
+                    margin: const EdgeInsets.only(right: 8, bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: WhaleColors.card,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: WhaleColors.line),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          switch (item.kind) {
+                            PendingKind.image => Icons.image_outlined,
+                            PendingKind.video => Icons.movie_outlined,
+                            PendingKind.file => Icons.insert_drive_file_outlined,
+                            PendingKind.voice => Icons.mic_none,
+                          },
+                          size: 18,
+                          color: WhaleColors.accent,
+                        ),
+                        const SizedBox(width: 8),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 170),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              Text(
+                                formatBytes(item.size),
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: WhaleColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => onRemovePending(index),
+                          icon: const Icon(Icons.close, size: 14),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 28),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
           if (replyTo != null)
             Container(
               margin: const EdgeInsets.only(bottom: 8),
@@ -702,6 +1306,32 @@ class Composer extends StatelessWidget {
                 ],
               ),
             ),
+          if (recording)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3A1C24),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.fiber_manual_record,
+                      size: 12, color: Colors.redAccent),
+                  const SizedBox(width: 8),
+                  Text(
+                    '录音中 ${formatDuration(recordSeconds * 1000)}',
+                    style: const TextStyle(fontSize: 12, color: Colors.white),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: onToggleRecording,
+                    child: const Text('结束并加入待发送'),
+                  ),
+                ],
+              ),
+            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -709,6 +1339,11 @@ class Composer extends StatelessWidget {
                 tooltip: '图片',
                 onPressed: enabled ? onPickImage : null,
                 icon: const Icon(Icons.image_outlined),
+              ),
+              IconButton(
+                tooltip: '视频',
+                onPressed: enabled ? onPickVideo : null,
+                icon: const Icon(Icons.movie_outlined),
               ),
               IconButton(
                 tooltip: '文件',
@@ -721,33 +1356,58 @@ class Composer extends StatelessWidget {
                 icon: const Icon(Icons.emoji_emotions_outlined),
               ),
               Expanded(
-                child: TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  minLines: 1,
-                  maxLines: 5,
-                  onChanged: onChanged,
-                  onSubmitted: (_) => onSend(),
-                  decoration: InputDecoration(
-                    hintText: enabled ? '发消息…' : '服务未启动',
-                    isDense: true,
-                    filled: true,
-                    fillColor: WhaleColors.card,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
+                child: Focus(
+                  onKeyEvent: (node, event) {
+                    if (event is KeyDownEvent &&
+                        event.logicalKey == LogicalKeyboardKey.enter &&
+                        !HardwareKeyboard.instance.isShiftPressed) {
+                      onSend();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: TextField(
+                    controller: controller,
+                    enabled: enabled,
+                    minLines: 1,
+                    maxLines: 5,
+                    keyboardType: TextInputType.multiline,
+                    onChanged: onChanged,
+                    decoration: InputDecoration(
+                      hintText: enabled ? '发消息，回车发送，Shift+回车换行' : '服务未启动',
+                      isDense: true,
+                      filled: true,
+                      fillColor: WhaleColors.card,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
                     ),
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: recording ? '结束录音' : '录语音',
+                onPressed: enabled ? onToggleRecording : null,
+                icon: Icon(
+                  recording ? Icons.stop_circle_outlined : Icons.mic_none,
+                  color: recording ? Colors.redAccent : null,
+                ),
+              ),
               const SizedBox(width: 8),
               FilledButton(
-                onPressed: enabled ? onSend : null,
-                child: const Text('发送'),
+                onPressed: enabled && !sending ? onSend : null,
+                child: sending
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('发送'),
               ),
             ],
           ),

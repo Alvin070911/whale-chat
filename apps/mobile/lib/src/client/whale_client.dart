@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:video_player/video_player.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 import 'package:web_socket_channel/io.dart';
 
@@ -375,6 +377,45 @@ class WhaleClient extends ChangeNotifier {
     );
   }
 
+  Future<void> sendVoiceFile(String path, int durationMs) async {
+    final file = File(path);
+    final bytes = await file.readAsBytes();
+    final mime = _guessMime(path);
+    final uploaded = await _upload(bytes, p.basename(path), mime);
+    await _sendPayload(VoicePayload(
+      mediaId: uploaded,
+      durationMs: durationMs,
+      size: bytes.length,
+      mimeType: mime,
+    ));
+  }
+
+  Future<void> sendVideoFile(String path) async {
+    final file = File(path);
+    final bytes = await file.readAsBytes();
+    final mime = _guessMime(path);
+    final uploaded = await _upload(bytes, p.basename(path), mime);
+    final duration = await _probeVideoDuration(path);
+    await _sendPayload(VideoPayload(
+      mediaId: uploaded,
+      durationMs: duration,
+      size: bytes.length,
+      mimeType: mime,
+    ));
+  }
+
+  Future<int> _probeVideoDuration(String path) async {
+    try {
+      final controller = VideoPlayerController.file(File(path));
+      await controller.initialize();
+      final ms = controller.value.duration.inMilliseconds;
+      await controller.dispose();
+      return ms;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<void> sendAnyFile(String path) async {
     final file = File(path);
     final bytes = await file.readAsBytes();
@@ -415,6 +456,28 @@ class WhaleClient extends ChangeNotifier {
   Map<String, String> get mediaHeaders => {
         if (_masterKey != null) 'Authorization': 'Bearer ${base64.encode(_masterKey!)}',
       };
+
+  /// 下载媒体原始字节（保存到手机本地时用）。
+  Future<Uint8List> fetchMedia(String mediaId) async {
+    final response = await http
+        .get(Uri.parse(mediaUrl(mediaId)), headers: mediaHeaders)
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode != 200) {
+      throw StateError('下载失败：${response.statusCode}');
+    }
+    return response.bodyBytes;
+  }
+
+  /// 把媒体下载到临时目录并返回路径（语音/视频本地播放用）。
+  Future<String> cacheMedia(String mediaId, {String? fileName}) async {
+    final dir = await getTemporaryDirectory();
+    final target = File(p.join(dir.path, fileName ?? 'media_$mediaId'));
+    if (!target.existsSync() || await target.length() == 0) {
+      final bytes = await fetchMedia(mediaId);
+      await target.writeAsBytes(bytes, flush: true);
+    }
+    return target.path;
+  }
 
   Future<void> markRead() async {
     for (final message in messages.where(
@@ -460,6 +523,11 @@ class WhaleClient extends ChangeNotifier {
       '.pdf' => 'application/pdf',
       '.txt' => 'text/plain',
       '.mp4' => 'video/mp4',
+      '.mov' => 'video/quicktime',
+      '.m4a' => 'audio/mp4',
+      '.wav' => 'audio/wav',
+      '.mp3' => 'audio/mpeg',
+      '.aac' => 'audio/aac',
       _ => 'application/octet-stream',
     };
   }

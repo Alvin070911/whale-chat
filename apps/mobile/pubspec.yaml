@@ -50,6 +50,10 @@ dependencies:
   sqlite3: ^3.9.1
   intl: ^0.20.3
   sqlite3_flutter_libs: ^0.6.0+eol
+  video_player: ^2.14.1
+  file_saver: ^0.7.0
+  record: ^7.2.0
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:

@@ -6,6 +6,7 @@ import 'package:whale_protocol/whale_protocol.dart';
 import '../host/autostart.dart';
 import '../host/host_service.dart';
 import '../theme.dart';
+import 'theme_editor_dialog.dart';
 
 Future<void> showSettingsDialog(BuildContext context, HostService host) {
   return showDialog<void>(
@@ -77,6 +78,15 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 await Autostart.apply(value);
                 setState(() {});
               },
+            ),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.palette_outlined, size: 20),
+              title: const Text('气泡主题', style: TextStyle(fontSize: 14)),
+              subtitle: Text(host.theme.name,
+                  style: const TextStyle(fontSize: 11)),
+              onTap: () => showThemeEditor(context, host),
             ),
             const Divider(),
             _InfoRow(

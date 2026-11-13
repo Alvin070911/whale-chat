@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:video_player/video_player.dart';
 import 'package:whale_protocol/whale_protocol.dart';
 
 import '../data/app_paths.dart';
 import '../data/message_store.dart';
 import '../data/settings_store.dart';
+import '../theme/bubble_theme.dart';
 import 'lan.dart';
 import 'local_api.dart';
 import 'media_http.dart';
@@ -83,6 +85,9 @@ class HostService extends ChangeNotifier {
   final List<WhaleMessage> messages = [];
   int _maxSeq = 0;
 
+  /// 当前气泡主题。
+  BubbleTheme theme = BubbleTheme.fallback;
+
   PairingSession? get pairing => _pairing;
 
   bool get running => state == HostState.running;
@@ -105,8 +110,33 @@ class HostService extends ChangeNotifier {
       ..clear()
       ..addAll(store.recent(limit: 300));
     _maxSeq = store.maxSeq();
+    theme = _loadTheme();
     if (peer != null) {
       await _deriveSession();
+    }
+    notifyListeners();
+  }
+
+  BubbleTheme _loadTheme() {
+    try {
+      final file = File(p.join(paths.root.path, 'theme.json'));
+      if (file.existsSync()) {
+        return BubbleTheme.decode(file.readAsStringSync());
+      }
+    } catch (error) {
+      // 主题文件坏了就回落默认主题
+      unawaited(paths.log('主题读取失败: $error'));
+    }
+    return BubbleTheme.fallback;
+  }
+
+  Future<void> saveTheme(BubbleTheme next) async {
+    theme = next;
+    try {
+      await File(p.join(paths.root.path, 'theme.json'))
+          .writeAsString(next.encode(), flush: true);
+    } catch (error) {
+      await paths.log('主题保存失败: $error');
     }
     notifyListeners();
   }
@@ -450,6 +480,51 @@ class HostService extends ChangeNotifier {
     );
   }
 
+  /// 发语音消息。
+  Future<WhaleMessage> sendVoiceFile(String filePath, int durationMs) async {
+    final bytes = await File(filePath).readAsBytes();
+    final record = await _mediaServer!.saveMedia(
+      bytes,
+      p.basename(filePath),
+      guessMime(filePath),
+    );
+    return _addOutgoing(VoicePayload(
+      mediaId: record.id,
+      durationMs: durationMs,
+      size: bytes.length,
+      mimeType: record.mime,
+    ));
+  }
+
+  /// 发视频消息。时长尽量读出来，读不到就记 0。
+  Future<WhaleMessage> sendVideoFile(String filePath) async {
+    final bytes = await File(filePath).readAsBytes();
+    final record = await _mediaServer!.saveMedia(
+      bytes,
+      p.basename(filePath),
+      guessMime(filePath),
+    );
+    final duration = await _probeVideoDurationMs(filePath);
+    return _addOutgoing(VideoPayload(
+      mediaId: record.id,
+      durationMs: duration,
+      size: bytes.length,
+      mimeType: record.mime,
+    ));
+  }
+
+  Future<int> _probeVideoDurationMs(String filePath) async {
+    try {
+      final controller = VideoPlayerController.file(File(filePath));
+      await controller.initialize();
+      final ms = controller.value.duration.inMilliseconds;
+      await controller.dispose();
+      return ms;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<WhaleMessage> sendAnyFile(String filePath) async {
     final bytes = await File(filePath).readAsBytes();
     final record = await _mediaServer!.saveMedia(
@@ -579,6 +654,9 @@ class HostService extends ChangeNotifier {
   }
 
   String mediaPathFor(String mediaId) => p.join(paths.mediaDir, mediaId);
+
+  /// 录音等临时文件放这里。
+  String get tempDir => p.join(paths.root.path, 'tmp');
 
   MediaRecord? mediaRecord(String mediaId) => store.getMedia(mediaId);
 

@@ -179,6 +179,12 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_CLOSE:
+      // WhaleChat: closing the window just hides it, the host service keeps
+      // running in the tray. Real quit goes through the tray menu (exit(0)).
+      ::ShowWindow(hwnd, SW_HIDE);
+      return 0;
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();
