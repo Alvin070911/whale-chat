@@ -759,7 +759,10 @@ class _Bubble extends StatelessWidget {
     Color foreground,
   ) {
     final mime = payload.mimeType.toLowerCase();
-    if (mime.startsWith('image/')) {
+    final ext = p.extension(payload.name).toLowerCase();
+    final imageExts = const ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'];
+    final videoExts = const ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
+    if (mime.startsWith('image/') || imageExts.contains(ext)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -791,7 +794,7 @@ class _Bubble extends StatelessWidget {
         ],
       );
     }
-    if (mime.startsWith('video/')) {
+    if (mime.startsWith('video/') || videoExts.contains(ext)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

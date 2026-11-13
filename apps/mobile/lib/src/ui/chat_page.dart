@@ -774,7 +774,10 @@ class _MessageBubble extends StatelessWidget {
   /// 「文件」如果其实是图片/视频，就按媒体显示。
   Widget _fileOrMedia(BuildContext context, FilePayload payload, Color color) {
     final mime = payload.mimeType.toLowerCase();
-    if (mime.startsWith('image/')) {
+    final ext = p.extension(payload.name).toLowerCase();
+    final imageExts = const ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'];
+    final videoExts = const ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
+    if (mime.startsWith('image/') || imageExts.contains(ext)) {
       return GestureDetector(
         onTap: () => _openImage(context, payload.mediaId),
         child: ClipRRect(
@@ -802,7 +805,7 @@ class _MessageBubble extends StatelessWidget {
         ),
       );
     }
-    if (mime.startsWith('video/')) {
+    if (mime.startsWith('video/') || videoExts.contains(ext)) {
       return GestureDetector(
         onTap: () => _openVideo(context, payload.mediaId),
         child: Container(
