@@ -78,9 +78,16 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Whale.pendingPair.value = intent.dataString
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Whale.init(applicationContext)
+        Whale.pendingPair.value = intent?.dataString
         setContent {
             WhaleTheme {
                 Surface(color = WhaleBg, modifier = Modifier.fillMaxSize()) {
@@ -95,9 +102,16 @@ class MainActivity : ComponentActivity() {
 fun WhaleRoot(client: WhaleClient) {
     var paired by remember { mutableStateOf(client.paired) }
     val status by client.status.collectAsState()
+    val pending by Whale.pendingPair.collectAsState()
 
     LaunchedEffect(status) {
         if (status == ClientStatus.Connected) paired = true
+    }
+
+    LaunchedEffect(pending) {
+        val uri = pending ?: return@LaunchedEffect
+        Whale.pendingPair.value = null
+        runCatching { client.pair(PairingPayload.parse(uri)) }
     }
 
     if (!paired) {

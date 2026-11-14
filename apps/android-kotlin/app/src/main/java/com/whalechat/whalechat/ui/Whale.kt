@@ -4,6 +4,7 @@ import android.content.Context
 import com.whalechat.whalechat.data.AppPrefs
 import com.whalechat.whalechat.data.MessageStore
 import com.whalechat.whalechat.net.WhaleClient
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 进程内单例：偏好、数据库、连接。 */
 object Whale {
@@ -13,6 +14,9 @@ object Whale {
         private set
     lateinit var client: WhaleClient
         private set
+
+    /** 从链接（whale://pair?...）进来的待配对信息。 */
+    val pendingPair = MutableStateFlow<String?>(null)
 
     @Synchronized
     fun init(context: Context) {

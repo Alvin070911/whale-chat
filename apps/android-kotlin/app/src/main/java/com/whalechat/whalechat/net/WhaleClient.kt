@@ -99,6 +99,8 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                     channel = SecureChannel(saved, hostSide = false)
                 }
             }
+            // 已经配对过就直接连，不用用户再点一次
+            if (prefs.paired) connect()
         }
     }
 
@@ -133,6 +135,7 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
 
     fun connect() {
         if (!prefs.paired) return
+        if (_status.value == ClientStatus.Pairing) return
         if (_status.value == ClientStatus.Connecting || _status.value == ClientStatus.Connected) return
         pendingPairToken = null
         closing = false
@@ -226,7 +229,14 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         val element = Wire.json.parseToJsonElement(text) as? JsonObject ?: return
         if (SecureChannel.isEncrypted(element)) {
             val current = channel ?: return
-            val clear = current.open(element)
+            val clear = try {
+                current.open(element)
+            } catch (error: ProtocolException) {
+                // 计数器对不上（比如主机重启过），直接断开重连，重新握手
+                _error.value = error.message
+                socket?.close(1001, "resync")
+                throw error
+            }
             handleFrame(Wire.parse(clear))
             return
         }
@@ -262,8 +272,8 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
             }
 
             "msg" -> {
-                val message = frame.obj("message") ?: return
-                applyIncoming(ChatMessage.fromJson(message))
+                // 主机把消息字段直接放在 body 里
+                applyIncoming(ChatMessage.fromJson(frame.body))
             }
 
             "ack" -> {
