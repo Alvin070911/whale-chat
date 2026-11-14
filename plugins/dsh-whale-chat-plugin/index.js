@@ -45,16 +45,35 @@ function logLine(message) {
   }
 }
 
-/** DSH 的 content 是 parts 数组，这里把它拼回文字。 */
+/** DSH 的 content 是 parts 数组：只取 type=text，思考块不能当正文发出去。 */
 function textOfContent(content) {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   let out = '';
   for (const part of content) {
     if (typeof part === 'string') out += part;
-    else if (part && typeof part.text === 'string') out += part.text;
+    else if (part && part.type === 'text' && typeof part.text === 'string') out += part.text;
   }
   return out;
+}
+
+/** 从正文里摘出 [说:…] / [图:…]，返回清理后的文字。 */
+function extractDirectives(raw) {
+  const voice = [];
+  const image = [];
+  const text = String(raw ?? '')
+    .replace(/\[(?:说|语音)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
+      voice.push(inner.trim());
+      return '';
+    })
+    .replace(/\[(?:图|画)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
+      image.push(inner.trim());
+      return '';
+    })
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { text, voice, image };
 }
 
 /** 抹掉 markdown，按行拆气泡。 */
@@ -176,6 +195,26 @@ function start(ctx, config = {}) {
     });
   }
 
+  async function renderCardFile(text, file) {
+    const safe = String(text).trim().replace(/'/g, "''");
+    return runPowerShell(
+      [
+        'Add-Type -AssemblyName System.Drawing',
+        '$bmp = New-Object System.Drawing.Bitmap 800,600',
+        '$g = [System.Drawing.Graphics]::FromImage($bmp)',
+        '$rect = New-Object System.Drawing.Rectangle 0,0,800,600',
+        '$brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::FromArgb(251,114,153)), ([System.Drawing.Color]::FromArgb(0,161,214)), 45',
+        '$g.FillRectangle($brush, $rect)',
+        "$font = New-Object System.Drawing.Font('Microsoft YaHei', 28, [System.Drawing.FontStyle]::Bold)",
+        '$fmt = New-Object System.Drawing.StringFormat',
+        '$fmt.Alignment = "Center"; $fmt.LineAlignment = "Center"',
+        "$g.DrawString('" + safe + "', $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 60,180,680,240), $fmt)",
+        "$bmp.Save('" + file.replace(/'/g, "''") + "', [System.Drawing.Imaging.ImageFormat]::Png)",
+        '$g.Dispose(); $bmp.Dispose()',
+      ].join('; '),
+    );
+  }
+
   /** /说 xxx、/画 xxx：不走模型，本地生成 */
   async function handleCommand(chatId, value) {
     const { tmpdir } = process.getBuiltinModule('node:os');
@@ -270,7 +309,42 @@ function start(ctx, config = {}) {
         logLine('这一轮没有收到文本：' + sessionId);
         return;
       }
-      await reply(chat.id, bucket.text);
+      const parsed = extractDirectives(bucket.text);
+      for (const line of parsed.voice) {
+        try {
+          const { tmpdir } = process.getBuiltinModule('node:os');
+          const { join } = process.getBuiltinModule('node:path');
+          const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
+          const ok = await runPowerShell(
+            [
+              'Add-Type -AssemblyName System.Speech',
+              '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+              "$s.SetOutputToWaveFile('" + file.replace(/'/g, "''") + "')",
+              "$s.Speak('" + line.replace(/'/g, "''") + "')",
+              '$s.Dispose()',
+            ].join('; '),
+          );
+          if (ok) {
+            const media = await uploadFile(file);
+            media.durationMs = Math.round((media.size - 44) / 88200 * 1000);
+            await sendMedia(chat.id, media, 'voice');
+          }
+        } catch (error) {
+          logLine('发语音失败：' + String(error));
+        }
+      }
+      for (const line of parsed.image) {
+        try {
+          const { tmpdir } = process.getBuiltinModule('node:os');
+          const { join } = process.getBuiltinModule('node:path');
+          const file = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
+          const ok = await renderCardFile(line, file);
+          if (ok) await sendMedia(chat.id, await uploadFile(file), 'image');
+        } catch (error) {
+          logLine('发图失败：' + String(error));
+        }
+      }
+      if (parsed.text) await reply(chat.id, parsed.text);
     } finally {
       turns.delete(sessionId);
     }
