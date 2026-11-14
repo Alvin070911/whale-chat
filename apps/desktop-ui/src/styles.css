@@ -447,9 +447,29 @@ html[data-theme="light"] .reasoning-head {
 
 .messages {
   flex: 1;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 22px 26px 12px;
-  scroll-behavior: smooth;
+  position: relative;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.messages-inner {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* 自己画的滚动条，跟着弹簧位置走 */
+.scroll-thumb {
+  position: absolute;
+  right: 5px;
+  top: 8px;
+  width: 4px;
+  border-radius: 4px;
+  background: rgba(120, 120, 130, 0.35);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  will-change: transform;
 }
 
 .messages-inner {
@@ -1181,6 +1201,79 @@ html[data-theme="light"] .reasoning-head {
 @keyframes rise {
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ---------- 弹簧动效（阻尼比 1） ---------- */
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes backdrop-in {
+  from { opacity: 0; backdrop-filter: blur(0); }
+  to { opacity: 1; backdrop-filter: blur(8px); }
+}
+
+.msg-row,
+.msg-row.system {
+  animation: bubble-in 460ms var(--ease-spring) both;
+}
+
+.dialog {
+  animation: dialog-in 420ms var(--ease-spring) both;
+}
+
+.backdrop {
+  animation: backdrop-in 260ms ease both;
+}
+
+.conv,
+.btn,
+.icon-btn,
+.send-btn,
+.call-btn {
+  transition:
+    transform 140ms var(--ease-spring-snappy),
+    background 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.955);
+}
+
+.conv:active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-row,
+  .dialog,
+  .backdrop {
+    animation: none;
+  }
+  .messages-inner {
+    will-change: auto;
+  }
 }
 
 .spinner {

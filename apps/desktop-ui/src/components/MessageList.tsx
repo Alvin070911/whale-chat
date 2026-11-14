@@ -3,6 +3,7 @@ import type { WhaleMessage } from "../types";
 import { mediaUrl } from "../api";
 import { bytes, dayLabel, duration, hourMinute } from "../format";
 import { ChevronRight, DownloadIcon, PauseIcon, PlayIcon, TrashIcon } from "../Icons";
+import { useSpringScroller } from "../spring";
 
 function reasoningTitle(text: string): string {
   const firstLine = text.split("\n").find((line) => line.trim().length > 0) ?? "";
@@ -180,29 +181,51 @@ export default function MessageList({
   onDelete: (id: string) => void;
   onRetry?: (item: { id: string; chatId: string; text: string }) => void;
 }) {
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const scroller = useSpringScroller();
   const stickRef = useRef(true);
   const [preview, setPreview] = useState<string | null>(null);
 
   useEffect(() => {
-    const node = scrollerRef.current;
-    if (!node || !stickRef.current) return;
-    node.scrollTop = node.scrollHeight;
+    if (!stickRef.current) return;
+    scroller.scrollToBottom(false);
   }, [messages.length, typing]);
 
-  const onScroll = () => {
-    const node = scrollerRef.current;
+  // 图片/视频加载完会把内容撑高，粘着底部时要跟过去
+  useEffect(() => {
+    const content = scroller.contentRef.current;
+    if (!content) return;
+    const observer = new ResizeObserver(() => {
+      if (stickRef.current) scroller.scrollToBottom(false);
+    });
+    observer.observe(content);
+    const raf = requestAnimationFrame(() => scroller.scrollToBottom(true));
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [scroller]);
+
+  useEffect(() => {
+    const node = scroller.containerRef.current;
     if (!node) return;
-    stickRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 120;
-  };
+    const onEnd = () => {
+      stickRef.current = scroller.isAtBottom();
+    };
+    node.addEventListener("wheel", onEnd, { passive: true });
+    node.addEventListener("pointerup", onEnd);
+    return () => {
+      node.removeEventListener("wheel", onEnd);
+      node.removeEventListener("pointerup", onEnd);
+    };
+  }, [scroller]);
 
   let lastDay = "";
   let lastSender = "";
   let lastTs = 0;
 
   return (
-    <div className="messages" ref={scrollerRef} onScroll={onScroll}>
-      <div className="messages-inner">
+    <div className="messages" ref={scroller.containerRef}>
+      <div className="messages-inner" ref={scroller.contentRef}>
         {messages.map((message) => {
           const day = dayLabel(message.ts);
           const showDay = day !== lastDay;
@@ -269,6 +292,7 @@ export default function MessageList({
         )}
       </div>
 
+      <div className="scroll-thumb" ref={scroller.barRef} />
       {preview && (
         <div className="backdrop" onClick={() => setPreview(null)} style={{ cursor: "zoom-out" }}>
           <img src={preview} alt="" style={{ maxWidth: "90vw", maxHeight: "88vh", borderRadius: 14 }} />
