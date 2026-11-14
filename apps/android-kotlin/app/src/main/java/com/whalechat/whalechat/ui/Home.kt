@@ -1,0 +1,317 @@
+package com.whalechat.whalechat.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.whalechat.whalechat.net.WhaleClient
+import com.whalechat.whalechat.protocol.ConversationInfo
+
+/** 首页：底部四个 Tab —— 聊天 / 联系人 / 动态 / 我的。 */
+@Composable
+fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
+    var tab by remember { mutableStateOf(0) }
+    var openChatId by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf<String?>(null) }
+
+    val chat = openChatId
+    if (chat != null) {
+        ChatScreen(client = client, onUnpaired = onUnpaired, initialChatId = chat, onBack = { openChatId = null })
+        return
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    0 -> ChatListTab(client) { openChatId = it }
+                    1 -> ContactsTab(client) { openChatId = it }
+                    2 -> MomentsTab(client) { page = it }
+                    else -> ProfileTab(client, onUnpaired = onUnpaired, onOpenPage = { page = it })
+                }
+            }
+            BottomBar(tab) { tab = it }
+        }
+        page?.let { kind ->
+            Box(Modifier.fillMaxSize().background(WhaleColors.current.bg).statusBarsPadding()) {
+                SpacePage(kind = kind, client = client, onClose = { page = null })
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
+    val colors = WhaleColors.current
+    val items = listOf("💬" to "聊天", "👥" to "联系人", "🌏" to "动态", "👤" to "我的")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.panel)
+            .navigationBarsPadding()
+            .height(56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { index, (icon, label) ->
+            val on = current == index
+            Column(
+                Modifier.weight(1f).clickable { onSelect(index) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(icon, fontSize = 18.sp)
+                Text(
+                    label,
+                    fontSize = 10.5.sp,
+                    color = if (on) colors.accent else colors.muted,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
+    val colors = WhaleColors.current
+    val conversations by client.conversations.collectAsState()
+    val messages by client.messages.collectAsState()
+
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("鲸聊", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
+            Text("+", fontSize = 24.sp, color = colors.muted)
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            items(conversations) { conversation ->
+                val last = messages.lastOrNull { it.chatId == conversation.id }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(conversation.id) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (conversation.kind == "ai") colors.ai else colors.surface2),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (conversation.kind == "ai") "🐋" else "💬", fontSize = 18.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            conversation.title + (if (conversation.kind == "ai") "[AI]" else ""),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.text,
+                        )
+                        Text(
+                            previewOf(last?.type, last?.text() ?: ""),
+                            fontSize = 12.sp,
+                            color = colors.muted,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        if (last == null) "" else clockOf(last.ts),
+                        fontSize = 11.sp,
+                        color = colors.muted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
+    val colors = WhaleColors.current
+    val conversations by client.conversations.collectAsState()
+    var query by remember { mutableStateOf("") }
+    val filtered = conversations.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+    val grouped = filtered.groupBy { firstLetter(it.title) }.toSortedMap()
+
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("通讯录", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
+            Text("+", fontSize = 24.sp, color = colors.muted)
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("搜索", fontSize = 12.5.sp) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        LazyColumn(Modifier.weight(1f)) {
+            grouped.forEach { (letter, list) ->
+                item {
+                    Text(
+                        letter,
+                        fontSize = 11.sp,
+                        color = colors.muted,
+                        modifier = Modifier.fillMaxWidth().background(colors.surface2).padding(horizontal = 14.dp, vertical = 4.dp),
+                    )
+                }
+                items(list) { conversation ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpen(conversation.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (conversation.kind == "ai") colors.ai else colors.surface2),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(if (conversation.kind == "ai") "🐋" else "💬", fontSize = 16.sp) }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            conversation.title + (if (conversation.kind == "ai") "[AI]" else ""),
+                            fontSize = 14.sp,
+                            color = colors.text,
+                        )
+                    }
+                }
+            }
+            if (grouped.isEmpty()) {
+                item { Text("没有匹配的联系人", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(20.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MomentsTab(client: WhaleClient, onOpenPage: (String) -> Unit) {
+    val colors = WhaleColors.current
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("动态", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
+        }
+        SpaceFeed(client = client, onOpenPage = onOpenPage, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ProfileTab(client: WhaleClient, onUnpaired: () -> Unit, onOpenPage: (String) -> Unit) {
+    val colors = WhaleColors.current
+    val prefs = client.prefs
+    var nickname by remember { mutableStateOf(prefs.nickname) }
+    var signature by remember { mutableStateOf(prefs.signature) }
+    val whaleId = remember { prefs.whaleId }
+
+    LazyColumn(Modifier.fillMaxSize().background(colors.bg)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(58.dp).clip(CircleShape).background(colors.accent),
+                    contentAlignment = Alignment.Center,
+                ) { Text(nickname.take(1).ifBlank { "我" }, color = Color.White, fontSize = 22.sp) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (nickname.isBlank()) "我" else nickname, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                    Text("鲸聊号：" + whaleId, fontSize = 12.sp, color = colors.muted)
+                    Text(if (signature.isBlank()) "还没有签名" else signature, fontSize = 12.sp, color = colors.muted)
+                }
+                Text("▦", fontSize = 20.sp, color = colors.muted)
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = nickname,
+                onValueChange = { nickname = it; prefs.nickname = it },
+                placeholder = { Text("昵称", fontSize = 12.5.sp) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = signature,
+                onValueChange = { signature = it; prefs.signature = it },
+                placeholder = { Text("个性签名", fontSize = 12.5.sp) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            EntryRow("帮助与反馈") { onOpenPage("help") }
+            EntryRow("设置") { onOpenPage("settings") }
+        }
+        item { Spacer(Modifier.height(20.dp)) }
+    }
+}
+
+@Composable
+private fun EntryRow(label: String, onClick: () -> Unit) {
+    val colors = WhaleColors.current
+    Row(
+        Modifier.fillMaxWidth().background(colors.surface).clickable { onClick() }.padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 14.sp, color = colors.text, modifier = Modifier.weight(1f))
+        Text("›", fontSize = 16.sp, color = colors.muted)
+    }
+    Spacer(Modifier.height(1.dp))
+}
+
+private fun firstLetter(title: String): String {
+    val ch = title.trim().firstOrNull() ?: return "#"
+    return when {
+        ch in 'a'..'z' -> ch.uppercase()
+        ch in 'A'..'Z' -> ch.toString()
+        else -> "#"
+    }
+}
+
+private fun previewOf(type: String?, text: String): String = when (type) {
+    "text" -> text
+    "image" -> "[图片]"
+    "video" -> "[视频]"
+    "voice" -> "[语音]"
+    "file" -> "[文件]"
+    else -> "…"
+}
+
+private fun clockOf(ts: Long): String {
+    val date = java.util.Date(ts)
+    val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+    val today = java.util.Calendar.getInstance()
+    val then = java.util.Calendar.getInstance().apply { time = date }
+    return when {
+        today.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
+            today.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR) -> fmt.format(date)
+        else -> (then.get(java.util.Calendar.MONTH) + 1).toString() + "/" + then.get(java.util.Calendar.DAY_OF_MONTH)
+    }
+}

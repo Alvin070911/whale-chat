@@ -33,6 +33,26 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("masterKey", null)
         set(value) = prefs.edit().putString("masterKey", value).apply()
 
+    /** 昵称 / 签名 / 鲸聊号（"我的"页用）。 */
+    var nickname: String
+        get() = prefs.getString("nickname", "") ?: ""
+        set(value) = prefs.edit().putString("nickname", value).apply()
+
+    var signature: String
+        get() = prefs.getString("signature", "") ?: ""
+        set(value) = prefs.edit().putString("signature", value).apply()
+
+    /** 鲸聊号：没有就按设备 id 生成一个稳定的短号。 */
+    val whaleId: String
+        get() {
+            val stored = prefs.getString("whaleId", "") ?: ""
+            if (stored.isNotEmpty()) return stored
+            val seed = (deviceId + "whale").hashCode().toLong() and 0x7FFFFFFF
+            val value = (seed % 9000000 + 1000000).toString()
+            prefs.edit().putString("whaleId", value).apply()
+            return value
+        }
+
     var theme: String
         get() = prefs.getString("theme", "light") ?: "light"
         set(value) = prefs.edit().putString("theme", value).apply()

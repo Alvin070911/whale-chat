@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,178 +123,182 @@ private fun timeAgo(ts: Long): String {
     }
 }
 
-/** 空间：说说 / 相册 / 留言 / 装扮。 */
+/** 动态流：顶部三个按钮 + 信息流。 */
 @Composable
-fun SpaceScreen(client: WhaleClient, onClose: () -> Unit) {
+fun SpaceFeed(
+    client: WhaleClient,
+    onOpenPage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = WhaleColors.current
     val space by client.space.collectAsState()
-    var tab by remember { mutableStateOf("moments") }
-    var showMoment by remember { mutableStateOf(true) }
-    var showPhoto by remember { mutableStateOf(true) }
-    var showNote by remember { mutableStateOf(true) }
-    var draft by remember { mutableStateOf("") }
-    var noteDraft by remember { mutableStateOf("") }
-    var commentDraft by remember { mutableStateOf("") }
+    var shareMoment by remember { mutableStateOf("") }
+    var commentFor by remember { mutableStateOf("") }
+    var commentText by remember { mutableStateOf("") }
+    val parsed = remember(space) { parseItems(space?.obj("payload")) }
 
-    // 打开就拉一次
     androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
 
-    val payload = space?.obj("payload")
-    val parsed = remember(payload) { parseItems(payload) }
-    val feed = remember(parsed, showMoment, showPhoto, showNote) {
-        val list = mutableListOf<FeedItem>()
-        if (showMoment) list += parsed.first
-        if (showNote) list += parsed.third
-        if (showPhoto) {
-            parsed.second.forEachIndexed { index, mediaId ->
-                list += FeedItem("photo", "photo-$index", "pc", "", listOf(mediaId), 0L, emptyList(), emptyList())
-            }
-        }
-        list.sortedByDescending { it.at }
-    }
-
-    Column(Modifier.fillMaxSize().background(colors.bg)) {
+    Column(modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("×", fontSize = 22.sp, modifier = Modifier.clickable { onClose() })
-            Spacer(Modifier.width(12.dp))
-            Text("我的空间", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            listOf("moments" to "动态", "album" to "相册", "guestbook" to "留言", "dress" to "装扮").forEach { (id, label) ->
-                val on = tab == id
+            listOf(
+                "说说" to "moments",
+                "相册" to "album",
+                "留言" to "guestbook",
+            ).forEach { (label, page) ->
                 Text(
                     label,
-                    fontSize = 12.sp,
-                    color = if (on) androidx.compose.ui.graphics.Color.White else colors.muted,
+                    fontSize = 12.5.sp,
+                    color = colors.text,
                     modifier = Modifier
-                        .padding(start = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (on) colors.accent else colors.surface2)
-                        .clickable { tab = id }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface2)
+                        .clickable { onOpenPage(page) }
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
                 )
             }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "信息",
+                fontSize = 12.sp,
+                color = colors.muted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onOpenPage("notify") }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
         }
 
-        when (tab) {
-            "moments" -> Column(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(parsed.first + parsed.third) { item ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (item.author == "dsh") "🐋" else "我", fontSize = 15.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (item.author == "dsh") "大肥鱼" else "我", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                            Text(
+                                if (item.kind == "note") "留言 · " + timeAgo(item.at) else timeAgo(item.at),
+                                fontSize = 11.sp,
+                                color = colors.muted,
+                            )
+                        }
+                    }
+                    if (item.text.isNotBlank()) {
+                        Text(item.text, fontSize = 13.5.sp, color = colors.text, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    if (item.images.isNotEmpty()) {
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item.images.take(3).forEach { mediaId ->
+                                AsyncImage(
+                                    model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                                        .data(client.mediaUrl(mediaId))
+                                        .addHeader("Authorization", client.authHeader() ?: "")
+                                        .build(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)),
+                                )
+                            }
+                        }
+                    }
+                    if (item.kind == "moment") {
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                (if (item.likes.contains("pc")) "♥ " else "♡ ") + (if (item.likes.isEmpty()) "" else item.likes.size.toString()),
+                                fontSize = 13.sp,
+                                color = if (item.likes.contains("pc")) colors.accent else colors.muted,
+                                modifier = Modifier.clickable {
+                                    client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(item.id)) })
+                                },
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(if (item.comments.isEmpty()) "评论" else item.comments.size.toString() + " 条评论", fontSize = 11.5.sp, color = colors.muted)
+                        }
+                        item.comments.forEach { (author, text) ->
+                            Text(
+                                (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
+                                fontSize = 12.sp,
+                                color = colors.text,
+                                modifier = Modifier
+                                    .padding(top = 5.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.surface2)
+                                    .padding(6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (parsed.first.isEmpty() && parsed.third.isEmpty()) {
+                item { Text("还没有动态", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(24.dp)) }
+            }
+        }
+    }
+}
+
+/** 二级页：说说 / 相册 / 留言 / 信息 / 装扮。 */
+@Composable
+fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
+    val colors = WhaleColors.current
+    val space by client.space.collectAsState()
+    var draft by remember { mutableStateOf("") }
+    var noteDraft by remember { mutableStateOf("") }
+    val parsed = remember(space) { parseItems(space?.obj("payload")) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
+
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", fontSize = 24.sp, color = colors.text, modifier = Modifier.clickable { onClose() })
+            Spacer(Modifier.width(10.dp))
+            Text(
+                when (kind) {
+                    "album" -> "相册"
+                    "guestbook" -> "留言"
+                    "notify" -> "信息"
+                    "dress" -> "装扮"
+                    else -> "说说"
+                },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+            )
+        }
+
+        when (kind) {
+            "moments" -> Column {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = { Text("说点什么…", fontSize = 13.sp) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 )
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf(
-                        Triple("说说", showMoment) { showMoment = !showMoment },
-                        Triple("相册更新", showPhoto) { showPhoto = !showPhoto },
-                        Triple("留言", showNote) { showNote = !showNote },
-                    ).forEach { (label, on, toggle) ->
-                        Text(
-                            label,
-                            fontSize = 11.5.sp,
-                            color = if (on) androidx.compose.ui.graphics.Color.White else colors.muted,
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (on) colors.accent else colors.surface2)
-                                .clickable { toggle() }
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
                     Button(onClick = {
                         if (draft.isNotBlank()) {
                             client.sendSpace("moment.add", buildJsonObject { put("text", JsonPrimitive(draft)) })
                             draft = ""
+                            onClose()
                         }
-                    }) { Text("发表", fontSize = 12.sp) }
-                }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(feed) { item ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.surface)
-                                .padding(12.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (item.author == "dsh") "🐋" else "我", fontSize = 15.sp)
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(if (item.author == "dsh") "大肥鱼" else "我", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-                                    Text(
-                                        when (item.kind) {
-                                            "photo" -> "上传了照片"
-                                            "note" -> "在留言板留言 · " + timeAgo(item.at)
-                                            else -> timeAgo(item.at)
-                                        },
-                                        fontSize = 11.sp,
-                                        color = colors.muted,
-                                    )
-                                }
-                            }
-                            if (item.text.isNotBlank()) {
-                                Text(item.text, fontSize = 13.5.sp, color = colors.text, modifier = Modifier.padding(top = 8.dp))
-                            }
-                            if (item.images.isNotEmpty()) {
-                                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    item.images.take(3).forEach { mediaId ->
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                                                .data(client.mediaUrl(mediaId))
-                                                .addHeader("Authorization", client.authHeader() ?: "")
-                                                .build(),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),
-                                        )
-                                    }
-                                }
-                            }
-                            if (item.kind == "moment") {
-                                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        (if (item.likes.contains("pc")) "♥ " else "♡ ") + (if (item.likes.isEmpty()) "" else item.likes.size.toString()),
-                                        fontSize = 13.sp,
-                                        color = if (item.likes.contains("pc")) colors.accent else colors.muted,
-                                        modifier = Modifier.clickable {
-                                            client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(item.id)) })
-                                        },
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(if (item.comments.isEmpty()) "" else item.comments.size.toString() + " 条评论", fontSize = 11.sp, color = colors.muted)
-                                }
-                                item.comments.forEach { (author, text) ->
-                                    Text(
-                                        (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
-                                        fontSize = 12.sp,
-                                        color = colors.text,
-                                        modifier = Modifier
-                                            .padding(top = 6.dp)
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(colors.surface2)
-                                            .padding(6.dp),
-                                    )
-                                }
-                                OutlinedTextField(
-                                    value = if (commentDraft.startsWith(item.id)) commentDraft.removePrefix(item.id) else "",
-                                    onValueChange = { commentDraft = item.id + it },
-                                    placeholder = { Text("评论…", fontSize = 12.sp) },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                )
-                            }
-                        }
-                    }
+                    }) { Text("发表") }
                 }
             }
 
-            "album" -> Column(Modifier.weight(1f)) {
-                val context = LocalContext.current
-                val scope = rememberCoroutineScope()
+            "album" -> Column {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                     if (uri == null) return@rememberLauncherForActivityResult
                     scope.launch {
@@ -309,31 +314,25 @@ fun SpaceScreen(client: WhaleClient, onClose: () -> Unit) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(parsed.second.size.toString() + " 张照片", fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1f))
                     Button(onClick = { picker.launch("image/*") }) { Text("添加照片", fontSize = 12.sp) }
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).padding(12.dp)) {
                     items(parsed.second) { mediaId ->
                         AsyncImage(
-                            model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                            model = ImageRequest.Builder(context)
                                 .data(client.mediaUrl(mediaId))
                                 .addHeader("Authorization", client.authHeader() ?: "")
                                 .build(),
                             contentDescription = null,
-                            modifier = Modifier
-                                .padding(3.dp)
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(10.dp)),
+                            modifier = Modifier.padding(3.dp).aspectRatio(1f).clip(RoundedCornerShape(10.dp)),
                         )
                     }
                 }
-                if (parsed.second.isEmpty()) {
-                    Text("相册还是空的", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(16.dp))
-                }
             }
 
-            "guestbook" -> Column(Modifier.weight(1f)) {
+            "guestbook" -> Column {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = noteDraft,
@@ -352,53 +351,44 @@ fun SpaceScreen(client: WhaleClient, onClose: () -> Unit) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(parsed.third) { note ->
                         Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.surface)
-                                .padding(12.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                                .clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(12.dp),
                         ) {
                             Text(note.text, fontSize = 13.sp, color = colors.text)
                             Text(
                                 (if (note.author == "dsh") "大肥鱼" else "我") + " · " + timeAgo(note.at),
-                                fontSize = 11.sp,
-                                color = colors.muted,
-                                modifier = Modifier.padding(top = 4.dp),
+                                fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
                 }
             }
 
-            "dress" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("主题", fontSize = 12.sp, color = colors.muted)
+            "help" -> Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("帮助与反馈", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                Text("· 手机和电脑要在同一个局域网\n· 连不上先在电脑端点「配对手机」重新扫码\n· 聊天记录存在手机本地，换机前先别卸载\n· 动态、相册、留言都是跟电脑同步的", fontSize = 13.sp, color = colors.muted)
+            }
+
+            "settings" -> Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("外观", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        Triple("浅色", "light", "#FB7299"),
-                        Triple("深色", "dark", "#7AA2FF"),
-                    ).forEach { (label, mode, accent) ->
+                    listOf("浅色" to "light", "深色" to "dark").forEach { (label, mode) ->
                         val on = Whale.prefs.theme == mode
                         Text(
                             label,
                             fontSize = 12.sp,
-                            color = if (on) androidx.compose.ui.graphics.Color.White else colors.muted,
+                            color = if (on) Color.White else colors.muted,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(if (on) colors.accent else colors.surface2)
                                 .clickable {
                                     Whale.prefs.theme = mode
-                                    Whale.prefs.accentColor = android.graphics.Color.parseColor(accent)
                                     Whale.darkState.value = mode == "dark"
-                                    Whale.accentState.value = androidx.compose.ui.graphics.Color(
-                                        android.graphics.Color.parseColor(accent),
-                                    )
                                 }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
                 Text("主题色", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("#FB7299", "#00A1D6", "#6FBF73", "#E06C9F", "#B48EAD").forEach { accent ->
@@ -406,15 +396,30 @@ fun SpaceScreen(client: WhaleClient, onClose: () -> Unit) {
                             Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(17.dp))
-                                .background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(accent)))
+                                .background(Color(android.graphics.Color.parseColor(accent)))
                                 .clickable {
                                     Whale.prefs.accentColor = android.graphics.Color.parseColor(accent)
-                                    Whale.accentState.value = androidx.compose.ui.graphics.Color(
-                                        android.graphics.Color.parseColor(accent),
-                                    )
+                                    Whale.accentState.value = Color(android.graphics.Color.parseColor(accent))
                                 },
                         )
                     }
+                }
+            }
+
+            "notify" -> LazyColumn(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val alerts = parsed.first.filter { it.author == "pc" }.flatMap { moment ->
+                    moment.comments.filter { it.first == "dsh" }.map { "大肥鱼评论了你：" + it.second } +
+                        (if (moment.likes.contains("dsh")) listOf("大肥鱼赞了你的说说") else emptyList())
+                }
+                if (alerts.isEmpty()) {
+                    item { Text("还没有新的互动", fontSize = 12.5.sp, color = colors.muted) }
+                }
+                items(alerts) { text ->
+                    Text(
+                        text, fontSize = 13.sp, color = colors.text,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface).padding(12.dp),
+                    )
                 }
             }
         }

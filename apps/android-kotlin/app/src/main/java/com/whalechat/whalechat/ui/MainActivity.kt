@@ -169,7 +169,7 @@ fun WhaleRoot(client: WhaleClient) {
                 onConnected = { paired = true },
             )
         } else {
-            ChatScreen(client = client, onUnpaired = { paired = false })
+            HomeScreen(client = client, onUnpaired = { paired = false })
         }
         val call = Whale.calls.ui.value
         if (call != null) {
@@ -377,20 +377,24 @@ private fun BigButton(text: String, primary: Boolean = false, onClick: () -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
+internal fun ChatScreen(
+    client: WhaleClient,
+    onUnpaired: () -> Unit,
+    initialChatId: String? = null,
+    onBack: (() -> Unit)? = null,
+) {
     val conversations by client.conversations.collectAsState()
     val allMessages by client.messages.collectAsState()
     val status by client.status.collectAsState()
     val typing by client.hostTyping.collectAsState()
     val error by client.error.collectAsState()
 
-    var chatId by remember { mutableStateOf(client.activeChatId) }
+    var chatId by remember { mutableStateOf(initialChatId ?: client.activeChatId) }
     var menuOpen by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showTheme by remember { mutableStateOf(false) }
-    var spaceOpen by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     val recorderContext = LocalContext.current
     val recorder = remember { VoiceRecorder(recorderContext) }
@@ -436,6 +440,9 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onBack != null) {
+                TextButton(onClick = onBack) { Text("‹", fontSize = 22.sp, color = WhaleColors.current.text) }
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     conversationTitle(conversations, chatId),
@@ -464,7 +471,6 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     )
                 }
             }
-            TextButton(onClick = { spaceOpen = true }) { Text("🌏", fontSize = 15.sp) }
             TextButton(onClick = {
                 searchOpen = !searchOpen
                 if (!searchOpen) searchQuery = ""
@@ -655,15 +661,6 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     }
     }
 
-    if (spaceOpen) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(WhaleColors.current.bg),
-        ) {
-            SpaceScreen(client = client, onClose = { spaceOpen = false })
-        }
-    }
 }
 
 @Composable
