@@ -434,10 +434,22 @@ function start(ctx, config = {}) {
       await sendMedia(chatId, media, 'voice');
       return true;
     }
-    const singMatch = value.match(/^\/(?:唱|唱歌)\s*(.+)$/s);
+    const singMatch = value.match(/^\/(?:唱|唱歌)(?:\s+(.+))?$/s);
     if (singMatch) {
-      let target = singMatch[1].trim();
+      let target = (singMatch[1] ?? '').trim();
       const fs = process.getBuiltinModule('node:fs');
+      if (!target) {
+        const remembered = lastAudio.get(chatId);
+        if (!remembered) {
+          await json('/reply', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ chatId, text: '先丢个音频给我，或者说 /唱 歌名。' }),
+          });
+          return true;
+        }
+        target = remembered;
+      }
       if (fs.existsSync(target)) {
         const prepared = await prepareLocalSong(target);
         if (prepared) target = prepared;
@@ -600,12 +612,54 @@ function start(ctx, config = {}) {
   }
 
   const chatMeta = new Map();
+  /** chatId -> 用户最近发来的音频文件本地路径（用于 /唱 不带参数） */
+  const lastAudio = new Map();
+
+  /** 把用户发来的音频取回本地。 */
+  async function fetchMediaFile(mediaId, name) {
+    const { writeFileSync } = process.getBuiltinModule('node:fs');
+    const { tmpdir } = process.getBuiltinModule('node:os');
+    const { join } = process.getBuiltinModule('node:path');
+    const response = await fetch(api + '/media?id=' + encodeURIComponent(mediaId));
+    if (!response.ok) throw new Error('取媒体失败 ' + response.status);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const safe = String(name || mediaId).replace(/[\\/:*?"<>|]/g, '_');
+    const file = join(tmpdir(), 'whale-in-' + Date.now() + '-' + safe);
+    writeFileSync(file, bytes);
+    return file;
+  }
 
   async function onMessage(message) {
     try {
       const chat = chatMeta.get(message.chatId);
       if (!chat || chat.kind !== 'ai') return;
-      if (message.sender === 'dsh' || message.type !== 'text') return;
+      if (message.sender === 'dsh') return;
+
+      // 用户发来的音频/文件：存下来，等他一句 /唱
+      if (message.type !== 'text') {
+        const payload = message.payload ?? {};
+        const mime = String(payload.mimeType ?? '');
+        const name = String(payload.name ?? '');
+        if (mime.startsWith('audio/') || /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(name)) {
+          try {
+            const file = await fetchMediaFile(payload.mediaId, name || 'song');
+            lastAudio.set(chat.id, file);
+            seen.set(message.id, Date.now());
+            await json('/reply', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                chatId: chat.id,
+                text: '歌收到啦，回我一句 /唱 就开始（分离 + 换声大概十几分钟）',
+              }),
+            });
+            logLine('收到音频 ' + name + ' -> ' + file);
+          } catch (error) {
+            logLine('取音频失败：' + String(error));
+          }
+        }
+        return;
+      }
       if (seen.has(message.id)) return;
       seen.set(message.id, Date.now());
       logLine('收到 ' + chat.id + ' seq=' + message.seq + ' ' + (message.payload?.text ?? '').slice(0, 40));

@@ -1,4 +1,5 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
+import path from "node:path";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { MessagePayload, WhaleMessage, messageToJson } from "@whale/protocol";
 import { HostService } from "./host.js";
@@ -306,6 +307,29 @@ export class LocalApiServer {
       const body = await this.body(request);
       this.host.deleteMessage(String(body.id ?? ""));
       this.json(response, 200, { ok: true });
+      return;
+    }
+
+    // 插件要能把用户发来的音频/视频取回去（本地回环，不对外）
+    if (request.method === "GET" && route === "/media") {
+      const id = url.searchParams.get("id") ?? "";
+      if (!/^[a-f0-9]{16,128}$/.test(id)) {
+        this.json(response, 400, { error: "bad media id" });
+        return;
+      }
+      // createReadStream / statSync / existsSync 已在文件顶部导入
+      const file = path.join(this.host.paths.mediaDir, id);
+      if (!existsSync(file)) {
+        this.json(response, 404, { error: "not found" });
+        return;
+      }
+      const size = statSync(file).size;
+      response.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-length": String(size),
+        "access-control-allow-origin": "*",
+      });
+      createReadStream(file).pipe(response);
       return;
     }
 
