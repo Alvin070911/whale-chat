@@ -254,6 +254,37 @@ function start(ctx, config = {}) {
     return existsSync(file) && statSync(file).size > 1024;
   }
 
+  /** 本地音频文件 → demucs 分离 → 写进唱歌缓存，之后按名字就能复用。 */
+  async function prepareLocalSong(file) {
+    const fs = process.getBuiltinModule('node:fs');
+    const os = process.getBuiltinModule('node:os');
+    const path = process.getBuiltinModule('node:path');
+    if (!fs.existsSync(file)) return null;
+    const name = path.basename(file).replace(/\.[^.]+$/, '');
+    const cacheRoot = path.join(os.homedir(), '.dsh', 'liuying-voice', 'out', 'sing-cache');
+    const id = 'local-' + Buffer.from(name).toString('hex').slice(0, 16);
+    const dir = path.join(cacheRoot, id);
+    if (fs.existsSync(path.join(dir, 'vocals.wav'))) return name;
+
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-sing-'));
+    const result = await runPython(['-m', 'demucs', '--two-stems=vocals', '-n', 'htdemucs', '-o', work, file]);
+    if (!result.ok) {
+      logLine('本地音频分离失败：' + (result.error || '').slice(0, 160));
+      return null;
+    }
+    const stem = path.join(work, 'htdemucs', path.basename(file).replace(/\.[^.]+$/, ''));
+    if (!fs.existsSync(path.join(stem, 'vocals.wav'))) {
+      logLine('demucs 没产出 vocals.wav：' + stem);
+      return null;
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(stem, 'vocals.wav'), path.join(dir, 'vocals.wav'));
+    fs.copyFileSync(path.join(stem, 'no_vocals.wav'), path.join(dir, 'no_vocals.wav'));
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ id, name }), 'utf8');
+    logLine('本地歌曲已缓存：' + name);
+    return name;
+  }
+
   /** 唱歌：网易云下载 → demucs 分离 → RVC 换成流萤音色。CPU 上好几分钟。 */
   async function singFile(songName) {
     try {
@@ -405,14 +436,29 @@ function start(ctx, config = {}) {
     }
     const singMatch = value.match(/^\/(?:唱|唱歌)\s*(.+)$/s);
     if (singMatch) {
-      const result = await singFile(singMatch[1].trim());
+      let target = singMatch[1].trim();
+      const fs = process.getBuiltinModule('node:fs');
+      if (fs.existsSync(target)) {
+        const prepared = await prepareLocalSong(target);
+        if (prepared) target = prepared;
+      }
+      const result = await singFile(target);
       if (result) {
         const media = await uploadFile(result);
         media.durationMs = Math.round(((media.size * 8) / 128000) * 1000);
         await sendMedia(chatId, media, 'voice');
         return true;
       }
-      return false;
+      // 唱不了要说清楚，不能掉给模型去念歌词
+      await json('/reply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          chatId,
+          text: '这首没拿到完整版（网易云只给试听）。你把音频文件丢给我，或者换个歌名。',
+        }),
+      });
+      return true;
     }
     const image = value.match(/^\/(?:画|图)\s*(.+)$/s);
     if (image) {
