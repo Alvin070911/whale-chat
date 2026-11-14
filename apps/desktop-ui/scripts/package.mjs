@@ -74,6 +74,11 @@ cpSync(pluginSrc, pluginDst, {
   filter: (source) => !/[\\/](test|node_modules)[\\/]/.test(source),
 });
 // 已经配好的桥配置（本机 API key）一起带上，装完就能用 AI
+const dshPluginSrc = path.join(repo, "plugins", "dsh-whale-chat-plugin");
+if (existsSync(dshPluginSrc)) {
+  cpSync(dshPluginSrc, path.join(outDir, "resources", "plugins", "dsh-whale-chat-plugin"), { recursive: true });
+}
+
 const envCandidates = [
   path.join(pluginSrc, "bridge.env"),
   path.join(process.env.LOCALAPPDATA ?? "", "Programs", "WhaleChat", "plugins", "dsh-whale-chat", "bridge.env"),

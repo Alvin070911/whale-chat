@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } f
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 
@@ -223,6 +224,31 @@ function registerIpc(): void {
   ipcMain.handle("app:loginItemState", () => app.getLoginItemSettings().openAtLogin);
 
   // 简单的自动更新：读一个 latest.json，比对版本，下安装包、验 sha256、静默装
+  // 装/卸 DSH 插件：把插件拷进 DSH 的 desktop profile 并登记
+  ipcMain.handle("dsh:plugin", async (_event, action: "status" | "install" | "remove") => {
+    const script = [
+      path.join(process.resourcesPath, "plugins", "dsh-whale-chat-plugin", "install.mjs"),
+      path.join(appRoot(), "plugins", "dsh-whale-chat-plugin", "install.mjs"),
+      path.join(appRoot(), "..", "..", "plugins", "dsh-whale-chat-plugin", "install.mjs"),
+    ].find((item) => existsSync(item));
+    if (!script) return { ok: false, reason: "找不到插件安装脚本" };
+    const flag = action === "install" ? null : action === "remove" ? "--remove" : "--status";
+    const args = [script].filter(Boolean);
+    if (flag) args.push(flag);
+    try {
+      const output = execFileSync(process.execPath, args, {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        encoding: "utf8",
+      });
+      if (action === "status") {
+        return { ok: true, status: JSON.parse(output) };
+      }
+      return { ok: true, output: output.trim() };
+    } catch (error) {
+      return { ok: false, reason: String(error) };
+    }
+  });
+
   ipcMain.handle("update:check", async (_event, feedUrl: string) => {
     try {
       if (!feedUrl) return { ok: false, reason: "还没填更新地址" };

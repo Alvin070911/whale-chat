@@ -12,6 +12,12 @@ declare global {
       quit(): Promise<void>;
       setLoginItem(enabled: boolean): Promise<boolean>;
       loginItemState(): Promise<boolean>;
+      dshPlugin(action: "status" | "install" | "remove"): Promise<{
+        ok: boolean;
+        status?: { installed: boolean; enabled: boolean; path: string; profile: string };
+        output?: string;
+        reason?: string;
+      }>;
       checkUpdate(feedUrl: string): Promise<{
         ok: boolean;
         upToDate?: boolean;

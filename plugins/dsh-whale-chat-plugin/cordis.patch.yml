@@ -1,0 +1,9 @@
+- insert:
+    - id: whale-chat
+      name: 'dsh-whale-chat'
+      config:
+        api: 'http://127.0.0.1:47802'
+        pollMs: 2000
+        maxBubbles: 12
+        bubbleDelayMs: 900
+        showReasoning: true

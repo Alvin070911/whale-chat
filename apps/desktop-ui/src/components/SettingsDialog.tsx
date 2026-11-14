@@ -44,9 +44,15 @@ export default function SettingsDialog({
   const [bridgeHint, setBridgeHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
 
   useEffect(() => {
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
+    window.whale?.dshPlugin("status")
+      .then((result) => {
+        if (result?.status) setDshPlugin(result.status);
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -167,7 +173,56 @@ export default function SettingsDialog({
                 <button className={"switch" + (reasoning ? " on" : "")} onClick={() => setReasoning(!reasoning)} aria-label="显示思考过程" />
               </div>
               <div className="field">
-                <label>DSH 桥</label>
+                <label>DSH 插件（聊天直接跑在 DSH 里）</label>
+                <div className="row between">
+                  <span style={{ fontSize: 12.5, color: dshPlugin?.enabled ? "#37d67a" : "var(--muted)" }}>
+                    {dshPlugin === null
+                      ? "检查中…"
+                      : dshPlugin.enabled
+                        ? "已安装（重启 DSH Desktop 后生效）"
+                        : dshPlugin.installed
+                          ? "已拷贝，未启用"
+                          : "未安装"}
+                  </span>
+                  <div className="row">
+                    <button
+                      className="btn"
+                      onClick={async () => {
+                        const result = await window.whale?.dshPlugin("install");
+                        if (result?.ok) {
+                          onToast("插件已装好，重启 DSH Desktop 生效");
+                          const next = await window.whale?.dshPlugin("status");
+                          if (next?.status) setDshPlugin(next.status);
+                        } else {
+                          onToast("安装失败：" + (result?.reason ?? ""));
+                        }
+                      }}
+                    >
+                      安装
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={async () => {
+                        const result = await window.whale?.dshPlugin("remove");
+                        if (result?.ok) {
+                          onToast("插件已卸载");
+                          const next = await window.whale?.dshPlugin("status");
+                          if (next?.status) setDshPlugin(next.status);
+                        }
+                      }}
+                    >
+                      卸载
+                    </button>
+                  </div>
+                </div>
+                <div className="hint" style={{ textAlign: "left" }}>
+                  装上之后 AI 跑在 DSH 本体里，手里有全部工具（画图、语音、浏览器、文件），
+                  不再是另起 headless 进程。和下面那个「桥」二选一，别同时开。
+                </div>
+              </div>
+
+              <div className="field">
+                <label>DSH 桥（headless 进程）</label>
                 <div className="row between">
                   <span style={{ fontSize: 12.5, color: health?.bridgeRunning ? "#37d67a" : "var(--muted)" }}>
                     {health?.bridgeRunning ? "运行中" : "未运行"}

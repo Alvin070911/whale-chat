@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("whale", {
   setLoginItem: (enabled: boolean) => ipcRenderer.invoke("app:loginItem", enabled),
   loginItemState: () => ipcRenderer.invoke("app:loginItemState"),
   checkUpdate: (feedUrl: string) => ipcRenderer.invoke("update:check", feedUrl),
+  dshPlugin: (action: "status" | "install" | "remove") => ipcRenderer.invoke("dsh:plugin", action),
   pathForFile: (file: File) => {
     try {
       return webUtils.getPathForFile(file);
