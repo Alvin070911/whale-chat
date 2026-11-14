@@ -22,6 +22,14 @@ const DEFAULT_PERSONA = [
   '不自称助手，不说「作为 AI」「有什么可以帮你」，不解释自己在扮演。',
 ].join('\n');
 
+/** 流萤参考音频（liuying 插件自带）。 */
+const DEFAULT_GPT_REF =
+  'C:\\Users\\Alvin\\.dsh\\profiles\\desktop\\node_modules\\dsh-liuying-voice\\assets\\firefly-ref-hf.wav';
+
+/** DSH 自带的 Python，edge-tts 装在这里。 */
+const DEFAULT_PYTHON =
+  'C:\\Users\\Alvin\\.dsh\\dsh-runtimes\\dsh-plugin-desktop-primary-runtime\\dependencies\\python\\python.exe';
+
 const MIME_BY_EXT = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -107,6 +115,19 @@ function start(ctx, config = {}) {
   const bubbleDelayMs = Number(config.bubbleDelayMs ?? 900);
   const showReasoning = config.showReasoning !== false;
   const turnTimeoutMs = Number(config.turnTimeoutMs ?? 120000);
+  // 语音：edge-tts（默认晓晓），失败退回系统 SAPI
+  const voiceName = String(config.voiceName ?? 'zh-CN-XiaoxiaoNeural');
+  const edgeTtsPython = String(config.edgeTtsPython ?? DEFAULT_PYTHON);
+  // 画图：默认走免费的 Pollinations，失败退回本地卡片
+  const imageWidth = Number(config.imageWidth ?? 768);
+  const imageHeight = Number(config.imageHeight ?? 768);
+  const imageSource = String(config.imageSource ?? 'pollinations');
+  // 语音引擎：gptsovits（流萤音色克隆，慢）/ edge（快）
+  const ttsEngine = String(config.ttsEngine ?? 'edge');
+  const gptApi = String(config.gptApi ?? 'http://127.0.0.1:9880').replace(/\/$/, '');
+  const gptRef = String(
+    config.gptRef ?? DEFAULT_GPT_REF,
+  );
 
   const sessions = new Map(); // chatId -> sessionId
   const seqs = new Map(); // chatId -> 已处理到的 seq
@@ -195,6 +216,122 @@ function start(ctx, config = {}) {
     });
   }
 
+  /** 跑一段 Python（edge-tts 就装在这上面）。 */
+  function runPython(args) {
+    return new Promise((resolve) => {
+      const { spawn } = process.getBuiltinModule('node:child_process');
+      const child = spawn(edgeTtsPython, args, { windowsHide: true });
+      let stderr = '';
+      child.stderr?.on('data', (chunk) => {
+        stderr += String(chunk).slice(0, 400);
+      });
+      child.on('close', (code) => resolve({ ok: code === 0, error: stderr }));
+      child.on('error', (error) => resolve({ ok: false, error: String(error) }));
+    });
+  }
+
+  /** edge-tts 合成 mp3；失败返回 false 让调用方退回 SAPI。 */
+  async function edgeTtsFile(text, file) {
+    const result = await runPython([
+      '-m',
+      'edge_tts',
+      '--voice',
+      voiceName,
+      '--text',
+      String(text),
+      '--write-media',
+      file,
+    ]);
+    if (!result.ok) {
+      logLine('edge-tts 失败：' + (result.error || '').slice(0, 120));
+      return false;
+    }
+    const { existsSync, statSync } = process.getBuiltinModule('node:fs');
+    return existsSync(file) && statSync(file).size > 1024;
+  }
+
+  /** 本地 GPT-SoVITS（流萤音色）。CPU 上很慢，一句要一两分钟。 */
+  async function gptTtsFile(text, file) {
+    const { writeFileSync } = process.getBuiltinModule('node:fs');
+    try {
+      const response = await fetch(gptApi + '/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          text: String(text),
+          text_lang: 'zh',
+          ref_audio_path: gptRef,
+          prompt_text: '',
+          prompt_lang: 'zh',
+          media_type: 'wav',
+          streaming_mode: false,
+        }),
+        signal: AbortSignal.timeout(300000),
+      });
+      if (!response.ok) {
+        logLine('GPT-SoVITS 失败：' + (await response.text()).slice(0, 120));
+        return false;
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length < 4096) return false;
+      writeFileSync(file, bytes);
+      return true;
+    } catch (error) {
+      logLine('GPT-SoVITS 连不上：' + String(error));
+      return false;
+    }
+  }
+
+  /** 统一语音入口：按配置选引擎，失败逐级退回。 */
+  async function makeVoice(text, baseName) {
+    const { tmpdir } = process.getBuiltinModule('node:os');
+    const { join } = process.getBuiltinModule('node:path');
+    if (ttsEngine === 'gptsovits') {
+      const wav = join(tmpdir(), baseName + '.wav');
+      if (await gptTtsFile(text, wav)) return { file: wav, mime: 'audio/wav', sampleRate: 48000 };
+    }
+    const mp3 = join(tmpdir(), baseName + '.mp3');
+    if (await edgeTtsFile(text, mp3)) return { file: mp3, mime: 'audio/mpeg', sampleRate: 0 };
+    return null;
+  }
+
+  /** Pollinations 免费生图（不用 key）；失败返回 false 让调用方退回本地卡片。 */
+  async function pollinationsFile(prompt, file) {
+    const { writeFileSync } = process.getBuiltinModule('node:fs');
+    const url =
+      'https://image.pollinations.ai/prompt/' +
+      encodeURIComponent(String(prompt).slice(0, 900)) +
+      '?width=' +
+      imageWidth +
+      '&height=' +
+      imageHeight +
+      '&nologo=true&seed=' +
+      Math.floor(Math.random() * 1e9);
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length < 2048) throw new Error('图片太小');
+      writeFileSync(file, bytes);
+      return true;
+    } catch (error) {
+      logLine('生图失败：' + String(error));
+      return false;
+    }
+  }
+
+  /** 统一入口：先真图，再退回卡片。 */
+  async function makeImage(prompt, file) {
+    if (imageSource !== 'off' && (await pollinationsFile(prompt, file))) return true;
+    const card = file.replace(/\.jpg$/i, '.png');
+    const ok = await renderCardFile(prompt, card);
+    if (ok && card !== file) {
+      const { renameSync } = process.getBuiltinModule('node:fs');
+      renameSync(card, file);
+    }
+    return ok;
+  }
+
   async function renderCardFile(text, file) {
     const safe = String(text).trim().replace(/'/g, "''");
     return runPowerShell(
@@ -221,13 +358,24 @@ function start(ctx, config = {}) {
     const { join } = process.getBuiltinModule('node:path');
     const voice = value.match(/^\/(?:说|语音)\s*(.+)$/s);
     if (voice) {
+      const text = voice[1].trim();
+      const made = await makeVoice(text, 'whale-tts-' + Date.now());
+      if (made) {
+        const media = await uploadFile(made.file);
+        media.durationMs =
+          made.mime === 'audio/wav'
+            ? Math.round(((media.size - 44) / 96000) * 1000)
+            : Math.round(((media.size * 8) / 48000) * 1000);
+        await sendMedia(chatId, media, 'voice');
+        return true;
+      }
       const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
       const ok = await runPowerShell(
         [
           'Add-Type -AssemblyName System.Speech',
           '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
           "$s.SetOutputToWaveFile('" + file.replace(/'/g, "''") + "')",
-          "$s.Speak('" + voice[1].trim().replace(/'/g, "''") + "')",
+          "$s.Speak('" + text.replace(/'/g, "''") + "')",
           '$s.Dispose()',
         ].join('; '),
       );
@@ -239,7 +387,12 @@ function start(ctx, config = {}) {
     }
     const image = value.match(/^\/(?:画|图)\s*(.+)$/s);
     if (image) {
-      const file = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
+      const file = join(tmpdir(), 'whale-pic-' + Date.now() + '.jpg');
+      if (await makeImage(image[1].trim(), file)) {
+        await sendMedia(chatId, await uploadFile(file), 'image');
+        return true;
+      }
+      const card = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
       const safe = image[1].trim().replace(/'/g, "''");
       const ok = await runPowerShell(
         [
@@ -314,6 +467,16 @@ function start(ctx, config = {}) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');
           const { join } = process.getBuiltinModule('node:path');
+          const made = await makeVoice(line, 'whale-tts-' + Date.now());
+          if (made) {
+            const media = await uploadFile(made.file);
+            media.durationMs =
+              made.mime === 'audio/wav'
+                ? Math.round(((media.size - 44) / 96000) * 1000)
+                : Math.round(((media.size * 8) / 48000) * 1000);
+            await sendMedia(chat.id, media, 'voice');
+            continue;
+          }
           const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
           const ok = await runPowerShell(
             [
@@ -337,8 +500,8 @@ function start(ctx, config = {}) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');
           const { join } = process.getBuiltinModule('node:path');
-          const file = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
-          const ok = await renderCardFile(line, file);
+          const file = join(tmpdir(), 'whale-pic-' + Date.now() + '.jpg');
+          const ok = await makeImage(line, file);
           if (ok) await sendMedia(chat.id, await uploadFile(file), 'image');
         } catch (error) {
           logLine('发图失败：' + String(error));

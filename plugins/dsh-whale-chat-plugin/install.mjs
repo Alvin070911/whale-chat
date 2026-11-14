@@ -19,7 +19,8 @@ const PACKAGE_NAME = 'dsh-whale-chat';
 
 function readManifest() {
   if (!existsSync(manifest)) throw new Error('找不到 DSH profile：' + manifest);
-  return JSON.parse(readFileSync(manifest, 'utf8'));
+  // DSH 自己的文件可能带 BOM，先剥掉
+  return JSON.parse(readFileSync(manifest, 'utf8').replace(/^\uFEFF/, ''));
 }
 
 function writeManifest(json) {
