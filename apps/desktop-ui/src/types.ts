@@ -76,6 +76,9 @@ export interface Prefs {
   accent?: string;
   bubbleRadius?: number;
   fontSize?: number;
+  ai?: { maxBubbles?: number; bubbleDelayMs?: number; showReasoning?: boolean };
+  quiet?: { from?: string; to?: string };
+  updateFeed?: string;
   [key: string]: unknown;
 }
 

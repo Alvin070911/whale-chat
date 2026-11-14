@@ -42,6 +42,15 @@ class AppPrefs(context: Context) {
         get() = prefs.getInt("accent", 0xFFFB7299.toInt())
         set(value) = prefs.edit().putInt("accent", value).apply()
 
+    /** 免打扰时段，HH:mm，空表示不启用。 */
+    var quietFrom: String
+        get() = prefs.getString("quietFrom", "") ?: ""
+        set(value) = prefs.edit().putString("quietFrom", value).apply()
+
+    var quietTo: String
+        get() = prefs.getString("quietTo", "") ?: ""
+        set(value) = prefs.edit().putString("quietTo", value).apply()
+
     var paired: Boolean
         get() = !deviceId.isNullOrEmpty() && !hostPublicKey.isNullOrEmpty() && host.isNotEmpty()
         set(value) {

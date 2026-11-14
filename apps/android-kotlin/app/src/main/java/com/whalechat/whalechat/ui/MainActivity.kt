@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Whale.init(applicationContext)
         Notifications.ensureChannel(applicationContext)
+        Notifications.quietFrom = Whale.prefs.quietFrom
+        Notifications.quietTo = Whale.prefs.quietTo
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -675,6 +677,36 @@ private fun ThemeDialog(onClose: () -> Unit) {
                             Whale.darkState.value = it
                             Whale.prefs.theme = if (it) "dark" else "light"
                         },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("免打扰（留空不启用）", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    var from by remember { mutableStateOf(Whale.prefs.quietFrom) }
+                    var to by remember { mutableStateOf(Whale.prefs.quietTo) }
+                    OutlinedTextField(
+                        value = from,
+                        onValueChange = {
+                            from = it
+                            Whale.prefs.quietFrom = it.trim()
+                            Notifications.quietFrom = it.trim()
+                        },
+                        singleLine = true,
+                        placeholder = { Text("23:00", fontSize = 12.sp) },
+                        modifier = Modifier.width(110.dp),
+                    )
+                    Text(" — ", fontSize = 12.sp, color = WhaleColors.current.muted)
+                    OutlinedTextField(
+                        value = to,
+                        onValueChange = {
+                            to = it
+                            Whale.prefs.quietTo = it.trim()
+                            Notifications.quietTo = it.trim()
+                        },
+                        singleLine = true,
+                        placeholder = { Text("08:00", fontSize = 12.sp) },
+                        modifier = Modifier.width(110.dp),
                     )
                 }
                 Spacer(Modifier.height(10.dp))

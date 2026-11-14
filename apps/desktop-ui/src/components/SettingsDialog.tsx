@@ -3,6 +3,15 @@ import { api } from "../api";
 import type { Health, Prefs } from "../types";
 import { CloseIcon, SettingsIcon } from "../Icons";
 
+type Tab = "look" | "ai" | "notify" | "conn";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "look", label: "外观" },
+  { id: "ai", label: "AI" },
+  { id: "notify", label: "通知" },
+  { id: "conn", label: "连接与更新" },
+];
+
 export default function SettingsDialog({
   health,
   prefs,
@@ -16,15 +25,24 @@ export default function SettingsDialog({
   onPrefs: (prefs: Prefs) => void;
   onToast: (text: string) => void;
 }) {
+  const ai = (prefs.ai ?? {}) as { maxBubbles?: number; bubbleDelayMs?: number; showReasoning?: boolean };
+  const quiet = (prefs.quiet ?? {}) as { from?: string; to?: string };
+
+  const [tab, setTab] = useState<Tab>("look");
   const [deviceName, setDeviceName] = useState(String(prefs.deviceName ?? "这台电脑"));
   const [theme, setTheme] = useState<"dark" | "light">((prefs.theme as "dark" | "light") ?? "light");
   const [accent, setAccent] = useState(String(prefs.accent ?? "#fb7299"));
   const [radius, setRadius] = useState(Number(prefs.bubbleRadius ?? 18));
   const [fontSize, setFontSize] = useState(Number(prefs.fontSize ?? 14.5));
-  const [bridgeHint, setBridgeHint] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [maxBubbles, setMaxBubbles] = useState(Number(ai.maxBubbles ?? 12));
+  const [delay, setDelay] = useState(Number(ai.bubbleDelayMs ?? 900));
+  const [reasoning, setReasoning] = useState(ai.showReasoning !== false);
+  const [quietFrom, setQuietFrom] = useState(String(quiet.from ?? ""));
+  const [quietTo, setQuietTo] = useState(String(quiet.to ?? ""));
   const [autoStart, setAutoStart] = useState(false);
   const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
+  const [bridgeHint, setBridgeHint] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -44,6 +62,8 @@ export default function SettingsDialog({
         accent,
         bubbleRadius: radius,
         fontSize,
+        ai: { maxBubbles, bubbleDelayMs: delay, showReasoning: reasoning },
+        quiet: { from: quietFrom, to: quietTo },
         updateFeed: feed.trim(),
       });
       if (window.whale) await window.whale.setLoginItem(autoStart);
@@ -66,159 +86,216 @@ export default function SettingsDialog({
           <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose}><CloseIcon size={16} /></button>
         </div>
 
-        <div className="dialog-body">
-          <div className="field">
-            <label>这台电脑的名字（手机看到的）</label>
-            <input value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
-          </div>
-
-          <div className="row between">
-            <div>
-              <div style={{ fontSize: 13 }}>界面主题</div>
-              <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>深色海洋 / 浅色</div>
-            </div>
-            <div className="row">
-              <button
-                className={"btn" + (theme === "dark" ? " primary" : "")}
-                onClick={() => setTheme("dark")}
-              >
-                深色
-              </button>
-              <button
-                className={"btn" + (theme === "light" ? " primary" : "")}
-                onClick={() => setTheme("light")}
-              >
-                浅色
-              </button>
-            </div>
-          </div>
-
-          <div className="row between">
-            <div>
-              <div style={{ fontSize: 13 }}>强调色</div>
-              <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>按钮和气泡的颜色</div>
-            </div>
-            <input
-              type="color"
-              value={accent}
-              onChange={(event) => setAccent(event.target.value)}
-              style={{ width: 52, height: 32, borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)" }}
-            />
-          </div>
-
-          <div className="field">
-            <label>气泡圆角：{radius}px</label>
-            <input type="range" min={6} max={26} value={radius} onChange={(event) => setRadius(Number(event.target.value))} />
-          </div>
-
-          <div className="field">
-            <label>字号：{fontSize}px</label>
-            <input
-              type="range"
-              min={13}
-              max={17}
-              step={0.5}
-              value={fontSize}
-              onChange={(event) => setFontSize(Number(event.target.value))}
-            />
-          </div>
-
-          <div className="field">
-            <label>DSH 桥（AI 回复）</label>
-            <div className="row between">
-              <span style={{ fontSize: 12.5, color: health?.bridgeRunning ? "#57d98f" : "var(--muted)" }}>
-                {health?.bridgeRunning ? "运行中" : "未运行"}
-                {bridgeHint ? " · " + bridgeHint : ""}
-              </span>
-              <button
-                className="btn"
-                onClick={async () => {
-                  try {
-                    const result = await api.restartBridge();
-                    setBridgeHint(result.hint);
-                    onToast(result.running ? "桥已重启" : "桥没起来：" + (result.hint ?? ""));
-                  } catch (error) {
-                    onToast(error instanceof Error ? error.message : "重启失败");
-                  }
-                }}
-              >
-                重启
-              </button>
-            </div>
-          </div>
-
-          <div className="field">
-            <label>数据目录</label>
-            <input readOnly value={health?.dataDir ?? ""} style={{ fontSize: 11.5, color: "var(--muted)" }} />
-          </div>
-
-          <div className="row between">
-            <div>
-              <div style={{ fontSize: 13 }}>开机自启</div>
-              <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>登录 Windows 后自动打开（最小化到托盘）</div>
-            </div>
+        <div className="row" style={{ padding: "10px 20px 0", gap: 6 }}>
+          {TABS.map((item) => (
             <button
-              className={"switch" + (autoStart ? " on" : "")}
-              onClick={() => setAutoStart(!autoStart)}
-              aria-label="开机自启"
-            />
-          </div>
-
-          <div className="field">
-            <label>自动更新（latest.json 地址）</label>
-            <div className="row">
-              <input
-                value={feed}
-                onChange={(event) => setFeed(event.target.value)}
-                placeholder="https://…/whalechat/latest.json"
-                style={{ flex: 1 }}
-              />
-              <button
-                className="btn"
-                disabled={updating}
-                onClick={async () => {
-                  if (!window.whale) {
-                    onToast("浏览器里没有更新能力");
-                    return;
-                  }
-                  setUpdating(true);
-                  try {
-                    const result = await window.whale.checkUpdate(feed.trim());
-                    if (!result.ok) onToast("更新失败：" + (result.reason ?? ""));
-                    else if (result.upToDate) onToast("已经是最新版本 " + (result.version ?? ""));
-                    else if (result.updated) onToast("正在安装 " + (result.version ?? "") + "…");
-                  } finally {
-                    setUpdating(false);
-                  }
-                }}
-              >
-                {updating ? "检查中…" : "检查更新"}
-              </button>
-            </div>
-          </div>
-
-          <div className="row between">
-            <div>
-              <div style={{ fontSize: 13 }}>解除手机配对</div>
-              <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>解除后手机要重新扫码</div>
-            </div>
-            <button
-              className="btn danger"
-              onClick={async () => {
-                await api.unpair();
-                onToast("已解除配对");
-                onClose();
-              }}
+              key={item.id}
+              className={"btn" + (tab === item.id ? " primary" : "")}
+              style={{ padding: "5px 12px", fontSize: 12 }}
+              onClick={() => setTab(item.id)}
             >
-              解除
+              {item.label}
             </button>
-          </div>
+          ))}
+        </div>
 
-          {health?.peer ? (
-            <div className="hint" style={{ textAlign: "left" }}>
-              当前配对的设备：<strong>{health.peer}</strong>
-            </div>
-          ) : null}
+        <div className="dialog-body">
+          {tab === "look" && (
+            <>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>界面主题</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>B 站白 / 深色</div>
+                </div>
+                <div className="row">
+                  <button className={"btn" + (theme === "light" ? " primary" : "")} onClick={() => setTheme("light")}>浅色</button>
+                  <button className={"btn" + (theme === "dark" ? " primary" : "")} onClick={() => setTheme("dark")}>深色</button>
+                </div>
+              </div>
+              <div className="row between">
+                <div style={{ fontSize: 13 }}>强调色</div>
+                <input
+                  type="color"
+                  value={accent}
+                  onChange={(event) => setAccent(event.target.value)}
+                  style={{ width: 52, height: 32, borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)" }}
+                />
+              </div>
+              <div className="field">
+                <label>气泡圆角：{radius}px</label>
+                <input type="range" min={6} max={26} value={radius} onChange={(event) => setRadius(Number(event.target.value))} />
+              </div>
+              <div className="field">
+                <label>字号：{fontSize}px</label>
+                <input type="range" min={13} max={17} step={0.5} value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} />
+              </div>
+            </>
+          )}
+
+          {tab === "ai" && (
+            <>
+              <div className="field">
+                <label>一次最多几条消息：{maxBubbles} 条</label>
+                <input
+                  type="range"
+                  min={1}
+                  max={12}
+                  value={maxBubbles}
+                  onChange={(event) => setMaxBubbles(Number(event.target.value))}
+                />
+                <div className="hint" style={{ textAlign: "left" }}>
+                  AI 每换一行就是一条消息；超过这个数会合并
+                </div>
+              </div>
+              <div className="field">
+                <label>每条之间停顿：{delay} ms</label>
+                <input
+                  type="range"
+                  min={200}
+                  max={3000}
+                  step={100}
+                  value={delay}
+                  onChange={(event) => setDelay(Number(event.target.value))}
+                />
+                <div className="hint" style={{ textAlign: "left" }}>实际间隔会在这个值附近随机浮动</div>
+              </div>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>显示思考过程</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>关掉之后 AI 回复不带 reasoning</div>
+                </div>
+                <button className={"switch" + (reasoning ? " on" : "")} onClick={() => setReasoning(!reasoning)} aria-label="显示思考过程" />
+              </div>
+              <div className="field">
+                <label>DSH 桥</label>
+                <div className="row between">
+                  <span style={{ fontSize: 12.5, color: health?.bridgeRunning ? "#37d67a" : "var(--muted)" }}>
+                    {health?.bridgeRunning ? "运行中" : "未运行"}
+                    {bridgeHint ? " · " + bridgeHint : ""}
+                  </span>
+                  <button
+                    className="btn"
+                    onClick={async () => {
+                      try {
+                        const result = await api.restartBridge();
+                        setBridgeHint(result.hint);
+                        onToast(result.running ? "桥已重启" : "桥没起来：" + (result.hint ?? ""));
+                      } catch (error) {
+                        onToast(error instanceof Error ? error.message : "重启失败");
+                      }
+                    }}
+                  >
+                    重启
+                  </button>
+                </div>
+                <div className="hint" style={{ textAlign: "left" }}>
+                  说「/说 想听的话」让它发语音，「/画 想写的话」让它发图；它自己也会决定什么时候发
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === "notify" && (
+            <>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>免打扰时段</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>这段时间手机不弹通知（留空表示不启用）</div>
+                </div>
+              </div>
+              <div className="row">
+                <input
+                  value={quietFrom}
+                  onChange={(event) => setQuietFrom(event.target.value)}
+                  placeholder="23:00"
+                  style={{ width: 90, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px" }}
+                />
+                <span style={{ color: "var(--muted)" }}>—</span>
+                <input
+                  value={quietTo}
+                  onChange={(event) => setQuietTo(event.target.value)}
+                  placeholder="08:00"
+                  style={{ width: 90, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px" }}
+                />
+              </div>
+              <div className="hint" style={{ textAlign: "left" }}>
+                这个时段只有手机端生效：不弹通知，消息照收
+              </div>
+            </>
+          )}
+
+          {tab === "conn" && (
+            <>
+              <div className="field">
+                <label>这台电脑的名字（手机看到的）</label>
+                <input value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
+              </div>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>开机自启</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>登录 Windows 后自动打开（最小化到托盘）</div>
+                </div>
+                <button className={"switch" + (autoStart ? " on" : "")} onClick={() => setAutoStart(!autoStart)} aria-label="开机自启" />
+              </div>
+              <div className="field">
+                <label>自动更新（latest.json 地址）</label>
+                <div className="row">
+                  <input
+                    value={feed}
+                    onChange={(event) => setFeed(event.target.value)}
+                    placeholder="https://…/whalechat/latest.json"
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    className="btn"
+                    disabled={updating}
+                    onClick={async () => {
+                      if (!window.whale) {
+                        onToast("浏览器里没有更新能力");
+                        return;
+                      }
+                      setUpdating(true);
+                      try {
+                        const result = await window.whale.checkUpdate(feed.trim());
+                        if (!result.ok) onToast("更新失败：" + (result.reason ?? ""));
+                        else if (result.upToDate) onToast("已经是最新版本 " + (result.version ?? ""));
+                        else if (result.updated) onToast("正在安装 " + (result.version ?? "") + "…");
+                      } finally {
+                        setUpdating(false);
+                      }
+                    }}
+                  >
+                    {updating ? "检查中…" : "检查更新"}
+                  </button>
+                </div>
+              </div>
+              <div className="field">
+                <label>数据目录</label>
+                <input readOnly value={health?.dataDir ?? ""} style={{ fontSize: 11.5, color: "var(--muted)" }} />
+              </div>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>解除手机配对</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>解除后手机要重新扫码</div>
+                </div>
+                <button
+                  className="btn danger"
+                  onClick={async () => {
+                    await api.unpair();
+                    onToast("已解除配对");
+                    onClose();
+                  }}
+                >
+                  解除
+                </button>
+              </div>
+              {health?.peer ? (
+                <div className="hint" style={{ textAlign: "left" }}>
+                  当前配对的设备：<strong>{health.peer}</strong>
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
 
         <div className="dialog-foot">

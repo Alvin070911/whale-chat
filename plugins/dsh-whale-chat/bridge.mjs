@@ -8,8 +8,16 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import {
+  extractDirectives,
+  naturalBubbleParts,
+  renderCard,
+  stripMarkdown,
+  synthesizeVoice,
+} from './media-kit.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -34,8 +42,9 @@ const DSH_BIN = process.env.DSH_BIN ?? 'dsh';
 const PROFILE = process.env.WHALE_PROFILE ?? 'headless';
 const EXTRA_ARGS = (process.env.DSH_ARGS ?? '').split(' ').filter(Boolean);
 const USE_JSON = process.env.WHALE_JSON === '1';
-const SHOW_REASONING = process.env.WHALE_SHOW_REASONING !== '0';
-const MAX_BUBBLES = Number(process.env.WHALE_MAX_BUBBLES ?? 4);
+let SHOW_REASONING = process.env.WHALE_SHOW_REASONING !== '0';
+let MAX_BUBBLES = Number(process.env.WHALE_MAX_BUBBLES ?? 12);
+let BUBBLE_DELAY = Number(process.env.WHALE_BUBBLE_DELAY ?? 900);
 const TIMEOUT_MS = Number(process.env.WHALE_TIMEOUT ?? 180000);
 
 const personaPath = process.env.WHALE_PERSONA ?? join(here, 'persona', 'dafeiyu.md');
@@ -74,48 +83,24 @@ function buildPrompt(conversation, text) {
   const parts = [PERSONA];
   if (role) parts.push('【这个会话的补充设定】\n' + role);
   parts.push('对方（主人，正在用手机鲸聊）刚刚说：\n' + text);
-  parts.push('直接回话。不要解释，不要复述，不要写「大肥鱼：」。');
+  parts.push(
+    [
+      '直接回话。不要解释，不要复述，不要写「大肥鱼：」。',
+      '换行就是分条：一行一条消息，别把一长段塞进一条。',
+      '想让对方真的听见，单独一行写 [说:要念的话]；想给一张图，单独一行写 [图:图上写什么]。不想用就别写，也别解释这些标记。',
+    ].join('\n'),
+  );
   return parts.join('\n\n');
 }
 
-/** 只留正文：去 markdown、去思考块、按空行/长度切成气泡。 */
+/** 只留正文：去 markdown、去思考块，再按 napcat 那套规则切成气泡。 */
 export function toBubbles(raw) {
-  let text = String(raw ?? '').trim();
-  text = text.replace(/```[\s\S]*?```/g, ' ');
-  text = text.replace(/^\s*#{1,6}\s*/gm, '');
-  text = text.replace(/\*\*|__|\*/g, '');
-  text = text.replace(/^\s*[-+*]\s+/gm, '');
-  text = text.replace(/^\s*\d+[.)]\s+/gm, '');
-  text = text.replace(/`/g, '');
-  text = text
+  const cleaned = stripMarkdown(String(raw ?? ''))
     .split(/\r?\n/)
     .filter((line) => !/^\s*(思考|推理|分析|thinking|reasoning)[:：]/i.test(line))
-    .join('\n');
-
-  const paras = text
-    .split(/\n\s*\n/)
-    .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
-
-  const bubbles = [];
-  for (const para of paras) {
-    let rest = para;
-    while (rest.length > 30) {
-      const window = rest.slice(0, 30);
-      let cut = Math.max(
-        window.lastIndexOf('，'),
-        window.lastIndexOf('。'),
-        window.lastIndexOf('！'),
-        window.lastIndexOf('？'),
-        window.lastIndexOf(' '),
-      );
-      if (cut < 8) cut = 29;
-      bubbles.push(rest.slice(0, cut + 1).trim());
-      rest = rest.slice(cut + 1).trim();
-    }
-    if (rest) bubbles.push(rest);
-  }
-  return bubbles.filter(Boolean).slice(0, MAX_BUBBLES);
+    .join('\n')
+    .trim();
+  return naturalBubbleParts(cleaned, { maxBubbles: MAX_BUBBLES });
 }
 
 function parseEvents(raw) {
@@ -224,8 +209,90 @@ async function ask(conversation, text) {
   return reply;
 }
 
+const MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+};
+
+/** 把本地文件传上去，返回 mediaId。 */
+async function uploadFile(filePath) {
+  const bytes = readFileSync(filePath);
+  const mime = MIME_BY_EXT['.' + (filePath.split('.').pop() ?? '').toLowerCase()] ?? 'application/octet-stream';
+  const url = API + '/upload?name=' + encodeURIComponent(basename(filePath)) + '&mime=' + encodeURIComponent(mime);
+  const response = await fetch(url, { method: 'POST', body: bytes });
+  if (!response.ok) throw new Error('上传失败 ' + response.status);
+  const record = await response.json();
+  return { id: record.id, size: record.size ?? bytes.length, mime, name: record.name ?? basename(filePath) };
+}
+
+/** 发一条媒体消息（语音/图片）。 */
+async function sendMedia(chatId, media, kind) {
+  await postJson(API + '/send-media', {
+    chatId,
+    sender: 'dsh',
+    mediaId: media.id,
+    kind,
+    size: media.size,
+    mimeType: media.mime,
+    name: media.name,
+    durationMs: media.durationMs ?? 0,
+  });
+}
+
+/** /说 xxx 和 /画 xxx：不走 DSH，直接本地生成。 */
+async function handleLocalCommand(chatId, text) {
+  const voice = text.match(/^\/(?:说|语音)\s*(.+)$/s);
+  if (voice) {
+    const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
+    const ok = await synthesizeVoice(voice[1].trim(), file);
+    if (!ok) {
+      await postJson(API + '/reply', { chatId, text: '这台机器的语音合成没成功' }).catch(() => {});
+      return true;
+    }
+    const media = await uploadFile(file);
+    // wav 做个粗略时长估算：44.1k 16bit 单声道
+    media.durationMs = Math.round((media.size - 44) / 88200 * 1000);
+    await sendMedia(chatId, media, 'voice');
+    return true;
+  }
+  const image = text.match(/^\/(?:画|图)\s*(.+)$/s);
+  if (image) {
+    const file = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
+    const ok = await renderCard(image[1].trim(), file, { title: '鲸聊 · 大肥鱼' });
+    if (!ok) {
+      await postJson(API + '/reply', { chatId, text: '画图这一步没跑起来' }).catch(() => {});
+      return true;
+    }
+    const media = await uploadFile(file);
+    await sendMedia(chatId, media, 'image');
+    return true;
+  }
+  return false;
+}
+
 async function tick() {
   if (process.env.WHALE_DEBUG) process.stderr.write('tick start\n');
+  // 每次轮询读一次设置：气泡条数、思考过程、间隔都能在界面里改
+  try {
+    const prefsResponse = await getJson(API + '/prefs');
+    const ai = (prefsResponse.prefs && prefsResponse.prefs.ai) || {};
+    if (Number.isFinite(Number(ai.maxBubbles)) && Number(ai.maxBubbles) > 0) {
+      MAX_BUBBLES = Math.min(12, Math.round(Number(ai.maxBubbles)));
+    }
+    if (Number.isFinite(Number(ai.bubbleDelayMs))) {
+      BUBBLE_DELAY = Math.max(0, Math.round(Number(ai.bubbleDelayMs)));
+    }
+    if (typeof ai.showReasoning === 'boolean') SHOW_REASONING = ai.showReasoning;
+  } catch (error) {
+    // 读不到就用默认值
+  }
   const data = await getJson(API + '/conversations');
   if (process.env.WHALE_DEBUG) process.stderr.write('chats ' + (data.conversations ?? []).length + '\n');
   const aiChats = (data.conversations ?? []).filter((c) => c.kind === 'ai');
@@ -252,19 +319,40 @@ async function tick() {
       }
       console.log('[' + conversation.title + '] 收到：' + text);
       try {
+        if (await handleLocalCommand(conversation.id, text)) continue;
+
         const reply = await ask(conversation, text);
-        const bubbles = toBubbles(reply.answer);
-        if (bubbles.length === 0) throw new Error('回复是空的');
+        const parsed = extractDirectives(stripMarkdown(reply.answer));
+        const bubbles = naturalBubbleParts(parsed.text, { maxBubbles: MAX_BUBBLES });
+        if (bubbles.length === 0 && parsed.voice.length === 0 && parsed.image.length === 0) {
+          throw new Error('回复是空的');
+        }
         console.log('[' + conversation.title + '] 回复：' + bubbles.join(' / '));
 
         await sleep(800 + Math.random() * 1500);
         for (let i = 0; i < bubbles.length; i++) {
-          if (i > 0) await sleep(600 + Math.random() * 2200);
+          if (i > 0) await sleep(BUBBLE_DELAY + Math.random() * Math.max(400, BUBBLE_DELAY));
           await postJson(API + '/reply', {
             chatId: conversation.id,
             text: bubbles[i],
             ...(i === 0 && SHOW_REASONING && reply.reasoning ? { reasoning: reply.reasoning } : {}),
           });
+        }
+
+        // AI 自己决定要发语音/发图：[说:…] / [图:…]
+        for (const line of parsed.voice) {
+          const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
+          if (await synthesizeVoice(line, file)) {
+            const media = await uploadFile(file);
+            media.durationMs = Math.round((media.size - 44) / 88200 * 1000);
+            await sendMedia(conversation.id, media, 'voice');
+          }
+        }
+        for (const line of parsed.image) {
+          const file = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
+          if (await renderCard(line, file, { title: conversation.title })) {
+            await sendMedia(conversation.id, await uploadFile(file), 'image');
+          }
         }
       } catch (error) {
         console.error('[' + conversation.title + '] 失败：' + error.message);

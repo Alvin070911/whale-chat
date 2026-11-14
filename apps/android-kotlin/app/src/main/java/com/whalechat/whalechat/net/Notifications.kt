@@ -15,6 +15,27 @@ import com.whalechat.whalechat.ui.MainActivity
 object Notifications {
     private const val CHANNEL_ID = "whalechat-messages"
 
+    /** 免打扰时段（HH:mm），留空表示不启用。 */
+    var quietFrom: String = ""
+    var quietTo: String = ""
+
+    private fun minutes(value: String): Int? {
+        val parts = value.trim().split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+
+    private fun inQuietHours(): Boolean {
+        val from = minutes(quietFrom) ?: return false
+        val to = minutes(quietTo) ?: return false
+        val now = java.util.Calendar.getInstance()
+        val current = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+        return if (from <= to) current in from..to else current >= from || current <= to
+    }
+
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
@@ -30,6 +51,7 @@ object Notifications {
     }
 
     fun show(context: Context, chatId: String, title: String, text: String) {
+        if (inQuietHours()) return
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

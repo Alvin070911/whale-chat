@@ -270,7 +270,8 @@ export class LocalApiServer {
         return;
       }
       const chatId = typeof body.chatId === "string" ? body.chatId : undefined;
-      const message = await this.host.addOutgoing(payload, { chatId });
+      const sender = typeof body.sender === "string" && body.sender ? body.sender : "pc";
+      const message = await this.host.addOutgoing(payload, { chatId, sender });
       this.json(response, 200, { message });
       return;
     }

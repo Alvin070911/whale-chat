@@ -6,6 +6,7 @@ import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
+import ConversationDialog from "./components/ConversationDialog";
 import CallOverlay, { type CallSession } from "./components/CallOverlay";
 import { CloseIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, VideoIcon } from "./Icons";
 import { previewText } from "./format";
@@ -26,6 +27,7 @@ export default function App() {
   const [failedSends, setFailedSends] = useState<{ id: string; chatId: string; text: string }[]>([]);
   const [active, setActive] = useState("chat");
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [personaFor, setPersonaFor] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -321,6 +323,9 @@ export default function App() {
               </>
             )}
             {isAI && conversation && (
+              <button className="icon-btn" title="编辑人设" onClick={() => setPersonaFor(conversation.id)}>✎</button>
+            )}
+            {isAI && conversation && (
               <button
                 className="icon-btn"
                 title="删除这个会话"
@@ -466,6 +471,22 @@ export default function App() {
         </div>
       )}
 
+      {personaFor && (
+        <ConversationDialog
+          conversation={conversations.find((item) => item.id === personaFor) ?? {
+            id: personaFor,
+            title: "AI 会话",
+            kind: "ai",
+            role: "",
+            updatedAt: 0,
+          }}
+          onClose={() => setPersonaFor(null)}
+          onSaved={(next) =>
+            setConversations((current) => current.map((item) => (item.id === next.id ? next : item)))
+          }
+          onToast={showToast}
+        />
+      )}
       {call && <CallOverlay session={call} onEnd={() => setCall(null)} onToast={showToast} />}
       {pairing && !dialog && health?.phoneOnline ? null : null}
       {toast && <div className="toast">{toast}</div>}
