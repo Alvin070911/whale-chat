@@ -23,8 +23,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -284,6 +292,27 @@ fun SpaceScreen(client: WhaleClient, onClose: () -> Unit) {
             }
 
             "album" -> Column(Modifier.weight(1f)) {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    if (uri == null) return@rememberLauncherForActivityResult
+                    scope.launch {
+                        try {
+                            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                            val bytes = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            } ?: return@launch
+                            val mediaId = client.upload(bytes, "photo-" + System.currentTimeMillis() + ".jpg", mime)
+                            client.sendSpace("photo.add", buildJsonObject { put("mediaId", JsonPrimitive(mediaId)) })
+                        } catch (error: Exception) {
+                            client.reportError("上传照片失败：" + (error.message ?: ""))
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(parsed.second.size.toString() + " 张照片", fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1f))
+                    Button(onClick = { picker.launch("image/*") }) { Text("添加照片", fontSize = 12.sp) }
+                }
                 LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).padding(12.dp)) {
                     items(parsed.second) { mediaId ->
                         AsyncImage(

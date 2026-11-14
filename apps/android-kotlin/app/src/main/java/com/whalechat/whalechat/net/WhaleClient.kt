@@ -90,6 +90,11 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     /** 空间的最近一次回包（op + payload）。 */
     val space: StateFlow<Frame?> = _space
 
+    /** 让界面显示一条错误。 */
+    fun reportError(message: String) {
+        _error.value = message
+    }
+
     /** 发一条空间请求。 */
     fun sendSpace(op: String, payload: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())) {
         send(Wire.space(op, payload))
