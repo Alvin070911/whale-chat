@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, mediaUrl } from "../api";
 import type { ConversationInfo, SpaceMoment, SpaceNote, SpacePhoto, WhaleMessage } from "../types";
 import { PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
+import { useSpringScroller } from "../spring";
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
@@ -191,15 +192,21 @@ export function MomentList({
   const [moments, setMoments] = useState<SpaceMoment[]>([]);
   const [notes, setNotes] = useState<SpaceNote[]>([]);
   const [photos, setPhotos] = useState<SpacePhoto[]>([]);
+  const spring = useSpringScroller();
 
   useEffect(() => {
+    let alive = true;
     Promise.all([api.moments(), api.guestbook(), api.photos()])
       .then(([m, g, p]) => {
+        if (!alive) return;
         setMoments(m.moments);
         setNotes(g.notes);
         setPhotos(p.photos);
       })
       .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, [refreshKey]);
 
   const feed = useMemo(() => {
@@ -232,11 +239,13 @@ export function MomentList({
         <span style={{ flex: 1 }} />
         <button className="pill-btn ghost" onClick={() => onOpenPage("notify")}>信息</button>
       </div>
-      <div className="pane-list">
-        {feed.map((item) => (
+      <div className="pane-list spring" ref={spring.containerRef}>
+        <div className="pane-list-inner" ref={spring.contentRef}>
+        {feed.map((item, index) => (
           <button
             key={item.id}
-            className={"conv-row column" + (item.id === selected ? " on" : "")}
+            className={"conv-row column feed-row" + (item.id === selected ? " on" : "")}
+            style={{ ["--i" as string]: index }}
             onClick={() => onSelect(item.id)}
           >
             <div className="conv-title">
@@ -254,6 +263,8 @@ export function MomentList({
           </button>
         ))}
         {feed.length === 0 && <div className="empty-hint">还没有动态</div>}
+        </div>
+        <div className="scroll-thumb" ref={spring.barRef} />
       </div>
     </div>
   );

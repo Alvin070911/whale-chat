@@ -41,6 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.launch
+
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,17 +141,52 @@ fun SpaceFeed(
     var commentFor by remember { mutableStateOf("") }
     var commentText by remember { mutableStateOf("") }
     val parsed = remember(space) { parseItems(space?.obj("payload")) }
+    val feedItems = remember(parsed) { parsed.first + parsed.third }
 
     androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val overscroll = androidx.compose.animation.core.Animatable(0f)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val bounceConnection = androidx.compose.runtime.remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.Drag && available.y != 0f) {
+                    val next = (overscroll.value + available.y * 0.45f).coerceIn(-150f, 150f)
+                    scope.launch { overscroll.snapTo(next) }
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                // 临界阻尼：阻尼比 1，松手后带着速度弹回
+                overscroll.animateTo(
+                    targetValue = 0f,
+                    initialVelocity = available.y * 0.6f,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 1f,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow,
+                        visibilityThreshold = 0.5f,
+                    ),
+                )
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
     val atTop by remember {
         androidx.compose.runtime.derivedStateOf {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
         }
     }
 
-    Column(modifier.fillMaxSize()) {
+    Column(
+        modifier.fillMaxSize()
+            .nestedScroll(bounceConnection),
+    ) {
         androidx.compose.animation.AnimatedVisibility(visible = atTop) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -183,10 +222,17 @@ fun SpaceFeed(
         }
         }
 
-        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(parsed.first + parsed.third) { item ->
+        LazyColumn(
+            Modifier
+                .weight(1f)
+                .graphicsLayer { translationY = overscroll.value },
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(feedItems, key = { it.id }) { item ->
                 Column(
                     Modifier
+                        .animateItem()
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(14.dp))
