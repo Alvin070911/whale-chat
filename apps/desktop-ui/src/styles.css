@@ -1657,16 +1657,7 @@ button:not(:disabled):active {
 .rail-tab.on {
   color: var(--accent);
 }
-.rail-tab.on::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-}
+/* 高亮条由 .rail-indicator 统一绘制并滑动 */
 .rail-icon {
   font-size: 17px;
   line-height: 1;
@@ -1999,21 +1990,24 @@ button:not(:disabled):active {
   background: transparent;
   color: var(--text);
 
-/* 动态流：弹簧滚动 + 逐条入场 */
-.pane-list.spring {
-  overflow: hidden;
+.rail-tabs {
   position: relative;
-  touch-action: none;
-  overscroll-behavior: contain;
 }
-.pane-list-inner {
+.rail-indicator {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 3px;
+  height: 32px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(251, 114, 153, 0.55);
+  transition: transform 460ms var(--ease-spring), background 200ms ease;
   will-change: transform;
-  backface-visibility: hidden;
-  padding-bottom: 12px;
+  pointer-events: none;
 }
-.feed-row {
-  content-visibility: auto;
-  contain-intrinsic-size: 96px;
-  animation: bubble-in 420ms var(--ease-spring) both;
-  animation-delay: calc(var(--i, 0) * 26ms);
+.rail-tab.on .rail-icon {
+  transform: scale(1.06);
+  transition: transform 420ms var(--ease-spring);
+  display: inline-block;
 }

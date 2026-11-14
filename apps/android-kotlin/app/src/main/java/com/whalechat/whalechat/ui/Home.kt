@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -93,14 +94,40 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
 private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
     val colors = WhaleColors.current
     val items = listOf("💬" to "聊天", "👥" to "联系人", "🌏" to "动态", "👤" to "我的")
-    Row(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .background(colors.panel)
             .navigationBarsPadding()
             .height(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+    val slot = maxWidth / items.size
+    val indicatorX by androidx.compose.animation.core.animateDpAsState(
+        targetValue = slot * current,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 1f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
+        label = "tabIndicator",
+    )
+    // 临界阻尼滑动的下划线
+    Box(
+        Modifier
+            .offset(x = indicatorX)
+            .width(slot)
+            .align(Alignment.TopStart),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            Modifier
+                .padding(top = 4.dp)
+                .width(22.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(colors.accent),
+        )
+    }
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         items.forEachIndexed { index, (icon, label) ->
             val on = current == index
             Column(
@@ -117,6 +144,7 @@ private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
                 )
             }
         }
+    }
     }
 }
 

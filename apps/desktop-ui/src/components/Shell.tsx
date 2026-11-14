@@ -61,12 +61,19 @@ export function NavRail({
   onPair: () => void;
   onSettings: () => void;
 }) {
+  const activeIndex = Math.max(0, TABS.findIndex((item) => item.id === tab));
+
   return (
     <nav className="rail">
       <button className="rail-avatar" onClick={onAvatar} title="我的">
         🐋
       </button>
       <div className="rail-tabs">
+        {/* 临界阻尼弹簧滑动的高亮条 */}
+        <span
+          className="rail-indicator"
+          style={{ transform: "translate3d(0," + activeIndex * 54 + "px,0)" }}
+        />
         {TABS.map((item) => (
           <button
             key={item.id}
