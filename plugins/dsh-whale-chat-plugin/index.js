@@ -451,25 +451,10 @@ function start(ctx, config = {}) {
         target = remembered;
       }
       if (fs.existsSync(target)) {
-        const prepared = await prepareLocalSong(target);
-        if (prepared) target = prepared;
-      }
-      const result = await singFile(target);
-      if (result) {
-        const media = await uploadFile(result);
-        media.durationMs = Math.round(((media.size * 8) / 128000) * 1000);
-        await sendMedia(chatId, media, 'voice');
+        enqueueSing({ chatId, file: target });
         return true;
       }
-      // 唱不了要说清楚，不能掉给模型去念歌词
-      await json('/reply', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          chatId,
-          text: '这首没拿到完整版（网易云只给试听）。你把音频文件丢给我，或者换个歌名。',
-        }),
-      });
+      enqueueSing({ chatId, name: target });
       return true;
     }
     const image = value.match(/^\/(?:画|图)\s*(.+)$/s);
@@ -615,6 +600,53 @@ function start(ctx, config = {}) {
   /** chatId -> 用户最近发来的音频文件本地路径（用于 /唱 不带参数） */
   const lastAudio = new Map();
 
+  /** 待唱队列：一次只跑一首，不挡住聊天 */
+  const singQueue = [];
+  let singRunning = false;
+
+  function enqueueSing(job) {
+    singQueue.push(job);
+    void drainSing();
+  }
+
+  async function replyText(chatId, text) {
+    return json('/reply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chatId, text }),
+    });
+  }
+
+  async function drainSing() {
+    if (singRunning) return;
+    singRunning = true;
+    try {
+      while (singQueue.length > 0) {
+        const job = singQueue.shift();
+        try {
+          let target = job.name ?? '';
+          if (job.file) target = (await prepareLocalSong(job.file)) ?? target;
+          if (!target) throw new Error('没有可唱的歌');
+          await replyText(job.chatId, '开始唱《' + target + '》，分离加换声大概十几分钟，唱好了我发过来。');
+          const result = await singFile(target);
+          if (!result) {
+            await replyText(job.chatId, '这首没唱成，可能没下到完整版或者分离失败。');
+            continue;
+          }
+          const media = await uploadFile(result);
+          media.durationMs = Math.round(((media.size * 8) / 128000) * 1000);
+          await sendMedia(job.chatId, media, 'voice');
+          logLine('唱完了：' + target);
+        } catch (error) {
+          logLine('唱歌任务失败：' + String(error));
+          await replyText(job.chatId, '唱到一半出错了：' + String(error).slice(0, 80)).catch(() => undefined);
+        }
+      }
+    } finally {
+      singRunning = false;
+    }
+  }
+
   /** 把用户发来的音频取回本地。 */
   async function fetchMediaFile(mediaId, name) {
     const { writeFileSync } = process.getBuiltinModule('node:fs');
@@ -635,27 +667,22 @@ function start(ctx, config = {}) {
       if (!chat || chat.kind !== 'ai') return;
       if (message.sender === 'dsh') return;
 
-      // 用户发来的音频/文件：存下来，等他一句 /唱
+      // 用户发来的音频：直接开唱，不用再回 /唱
       if (message.type !== 'text') {
         const payload = message.payload ?? {};
         const mime = String(payload.mimeType ?? '');
         const name = String(payload.name ?? '');
-        if (mime.startsWith('audio/') || /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(name)) {
+        const isAudio = mime.startsWith('audio/') || /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(name);
+        if (isAudio && !seen.has(message.id)) {
+          seen.set(message.id, Date.now());
           try {
             const file = await fetchMediaFile(payload.mediaId, name || 'song');
             lastAudio.set(chat.id, file);
-            seen.set(message.id, Date.now());
-            await json('/reply', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                chatId: chat.id,
-                text: '歌收到啦，回我一句 /唱 就开始（分离 + 换声大概十几分钟）',
-              }),
-            });
             logLine('收到音频 ' + name + ' -> ' + file);
+            enqueueSing({ chatId: chat.id, file });
           } catch (error) {
             logLine('取音频失败：' + String(error));
+            await replyText(chat.id, '这首歌我没取下来，再发一次试试？').catch(() => undefined);
           }
         }
         return;
