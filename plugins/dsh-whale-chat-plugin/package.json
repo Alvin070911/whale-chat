@@ -11,5 +11,16 @@
     "index.js",
     "cordis.patch.yml",
     "README.md"
-  ]
+  ],
+  "engines": {
+    "dsh": ">=0.2.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
 }

@@ -62,6 +62,14 @@ function runPowerShell(script) {
 }
 
 export function apply(ctx, config = {}) {
+  try {
+    start(ctx, config);
+  } catch (error) {
+    logLine('插件启动失败：' + String(error));
+  }
+}
+
+function start(ctx, config = {}) {
   const api = String(config.api ?? 'http://127.0.0.1:47802').replace(/\/$/, '');
   const pollMs = Number(config.pollMs ?? 2000);
   const maxBubbles = Number(config.maxBubbles ?? 12);

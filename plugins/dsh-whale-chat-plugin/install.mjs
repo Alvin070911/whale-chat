@@ -23,7 +23,21 @@ function readManifest() {
 }
 
 function writeManifest(json) {
+  // 改 profile 之前先备份，出事能原样放回去
+  try {
+    writeFileSync(manifest + '.whale-bak', readFileSync(manifest, 'utf8'));
+  } catch {
+    // 备份失败也继续
+  }
   writeFileSync(manifest, JSON.stringify(json, null, 2) + '\n');
+}
+
+/** DSH 要求插件包里有 dsh.bundle.patch，少了会直接进恢复模式。 */
+function assertPackaged() {
+  const local = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
+  const patch = local?.dsh?.bundle?.patch;
+  if (!patch) throw new Error('插件 package.json 缺少 dsh.bundle.patch，装了会让 DSH 进恢复模式');
+  if (!existsSync(join(here, patch))) throw new Error('找不到 patch 文件：' + patch);
 }
 
 function isEnabled(json) {
@@ -67,6 +81,7 @@ if (action === 'remove') {
 }
 
 // install
+assertPackaged();
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 for (const file of ['package.json', 'index.js', 'cordis.patch.yml', 'README.md']) {
