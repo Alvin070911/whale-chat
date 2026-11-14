@@ -7,7 +7,7 @@
  * - 思考过程单独放 reasoning 字段（聊天里折叠显示），绝不当消息发出去
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +30,8 @@ if (existsSync(envFile)) {
 const API = process.env.WHALE_API ?? 'http://127.0.0.1:47802';
 const STATE_FILE = process.env.WHALE_STATE ?? './whale-bridge-state.json';
 const DSH_BIN = process.env.DSH_BIN ?? 'dsh';
-const PROFILE = process.env.DSH_PROFILE ?? 'headless';
+// 不认 DSH_PROFILE：那是 DSH 自己的变量，从 DSH 里启动桥时会污染成 desktop
+const PROFILE = process.env.WHALE_PROFILE ?? 'headless';
 const EXTRA_ARGS = (process.env.DSH_ARGS ?? '').split(' ').filter(Boolean);
 const USE_JSON = process.env.WHALE_JSON === '1';
 const SHOW_REASONING = process.env.WHALE_SHOW_REASONING !== '0';
@@ -43,7 +44,7 @@ const PERSONA = existsSync(personaPath)
   : '你是大肥鱼，说话短、口语，别像助手。';
 
 const state = existsSync(STATE_FILE)
-  ? JSON.parse(readFileSync(STATE_FILE, 'utf8'))
+  ? JSON.parse(readFileSync(STATE_FILE, 'utf8').replace(/^\uFEFF/, ''))
   : {};
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -120,6 +121,7 @@ export function toBubbles(raw) {
 function parseEvents(raw) {
   let reasoning = '';
   let answer = '';
+  let sessionId = '';
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed.startsWith('{')) continue;
@@ -130,19 +132,29 @@ function parseEvents(raw) {
       continue;
     }
     const type = String(event.type ?? event.kind ?? '');
+    if (type === 'session' && typeof event.sessionId === 'string') {
+      sessionId = event.sessionId;
+      continue;
+    }
     const payload = event.delta ?? event.text ?? event.content ?? event.message ?? '';
     if (typeof payload !== 'string') continue;
     if (/reason|think/i.test(type)) reasoning += payload;
     else if (/final|answer|assistant|message|result/i.test(type)) answer += payload;
   }
-  return { reasoning: reasoning.trim(), answer: answer.trim() };
+  return { reasoning: reasoning.trim(), answer: answer.trim(), sessionId };
 }
 
-function runDsh(prompt) {
+function runDsh(prompt, sessionId) {
   return new Promise((resolve, reject) => {
     const args = ['--profile', PROFILE];
     if (USE_JSON) args.push('--json');
+    if (sessionId) args.push('--session-id', sessionId);
     args.push(...EXTRA_ARGS, prompt);
+    if (process.env.WHALE_DEBUG) {
+      try {
+        appendFileSync(process.env.WHALE_DEBUG, 'ARGS ' + JSON.stringify(args.slice(0, 4)) + ' promptLen=' + prompt.length + '\n');
+      } catch {}
+    }
     const child = spawn(DSH_BIN, args, { shell: true, windowsHide: true });
     let out = '';
     let err = '';
@@ -165,38 +177,82 @@ function runDsh(prompt) {
           resolve(parsed);
           return;
         }
+        reject(new Error(err.trim() || 'dsh 没有输出'));
+        return;
       }
       const text = out.trim();
       if (!text) {
         reject(new Error(err.trim() || 'dsh 没有输出'));
         return;
       }
-      resolve({ reasoning: '', answer: text });
+      resolve({ reasoning: '', answer: text, sessionId: '' });
     });
   });
 }
 
+/** 老版本状态文件里存的是数字（seq），这里兼容迁移。 */
+function chatState(id) {
+  const current = state[id];
+  if (typeof current === 'number') {
+    state[id] = { seq: current, session: '' };
+    return state[id];
+  }
+  if (!current || typeof current !== 'object') {
+    state[id] = { seq: 0, session: '' };
+  }
+  return state[id];
+}
+
+/** 带会话记忆地问一句：session 失效就退回新会话。 */
+async function ask(conversation, text) {
+  const entry = chatState(conversation.id);
+  const prompt = buildPrompt(conversation, text);
+  let reply;
+  if (entry.session) {
+    try {
+      reply = await runDsh(prompt, entry.session);
+    } catch (error) {
+      console.warn('[' + conversation.title + '] 会话失效，重开：' + error.message);
+      entry.session = '';
+      reply = await runDsh(prompt);
+    }
+  } else {
+    reply = await runDsh(prompt);
+  }
+  if (reply.sessionId) entry.session = reply.sessionId;
+  saveState();
+  return reply;
+}
+
 async function tick() {
+  if (process.env.WHALE_DEBUG) process.stderr.write('tick start\n');
   const data = await getJson(API + '/conversations');
+  if (process.env.WHALE_DEBUG) process.stderr.write('chats ' + (data.conversations ?? []).length + '\n');
   const aiChats = (data.conversations ?? []).filter((c) => c.kind === 'ai');
 
   for (const conversation of aiChats) {
-    const after = state[conversation.id] ?? 0;
+    const entry = chatState(conversation.id);
     const url = API + '/messages?chatId=' + encodeURIComponent(conversation.id) +
-      '&from=mobile&after=' + after + '&wait=0';
+      '&after=' + entry.seq + '&wait=0';
     const result = await getJson(url);
     const messages = result.messages ?? [];
+    if (process.env.WHALE_DEBUG) process.stderr.write('poll ' + url + ' -> ' + messages.length + '\n');
 
     for (const message of messages) {
-      state[conversation.id] = message.seq;
+      entry.seq = message.seq;
       saveState();
+      // 自己发的不回，系统提示也不回
+      if (message.sender === 'dsh' || message.type === 'system') continue;
       if (message.type !== 'text') continue;
       const text = message.payload && message.payload.text;
       if (!text) continue;
 
+      if (process.env.WHALE_DEBUG) {
+        try { appendFileSync(process.env.WHALE_DEBUG, 'DBG ' + message.seq + ' ' + message.sender + ' ' + message.type + '\n'); } catch {}
+      }
       console.log('[' + conversation.title + '] 收到：' + text);
       try {
-        const reply = await runDsh(buildPrompt(conversation, text));
+        const reply = await ask(conversation, text);
         const bubbles = toBubbles(reply.answer);
         if (bubbles.length === 0) throw new Error('回复是空的');
         console.log('[' + conversation.title + '] 回复：' + bubbles.join(' / '));

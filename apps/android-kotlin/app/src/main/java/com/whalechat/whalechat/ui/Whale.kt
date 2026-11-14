@@ -18,6 +18,10 @@ object Whale {
     /** 从链接（whale://pair?...）进来的待配对信息。 */
     val pendingPair = MutableStateFlow<String?>(null)
 
+    /** 界面是否在前台（决定要不要发通知）。 */
+    @Volatile
+    var inForeground: Boolean = false
+
     @Synchronized
     fun init(context: Context) {
         if (::client.isInitialized) return

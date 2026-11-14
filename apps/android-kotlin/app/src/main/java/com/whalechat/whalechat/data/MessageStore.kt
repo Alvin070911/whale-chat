@@ -80,6 +80,11 @@ class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db",
         arrayOf(chatId),
     )
 
+    fun search(query: String, limit: Int = 100): List<ChatMessage> {
+        val like = "%" + query.replace("%", "\\%").replace("_", "\\_") + "%"
+        return query("SELECT * FROM messages WHERE payload LIKE ? ORDER BY seq DESC LIMIT $limit", arrayOf(like))
+    }
+
     fun maxSeq(): Long {
         readableDatabase.rawQuery("SELECT MAX(seq) AS m FROM messages", null).use { cursor ->
             if (cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getLong(0)

@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { MessagePayload, WhaleMessage } from "@whale/protocol";
+import { MessagePayload, WhaleMessage, messageToJson } from "@whale/protocol";
 import { HostService } from "./host.js";
 import { readBody } from "./media-server.js";
 
@@ -161,7 +161,7 @@ export class LocalApiServer {
       const messages = chatId
         ? this.host.store.messagesOf(chatId, limit)
         : this.host.store.recent(limit);
-      this.json(response, 200, { messages });
+      this.json(response, 200, { messages: messages.map(messageToJson) });
       return;
     }
 
@@ -177,7 +177,7 @@ export class LocalApiServer {
         found = this.messagesAfter(after, from, chatId);
       }
       this.json(response, 200, {
-        messages: found,
+        messages: found.map(messageToJson),
         cursor: found.length ? found[found.length - 1]!.seq : after,
       });
       return;

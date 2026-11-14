@@ -66,6 +66,7 @@ import coil.request.ImageRequest
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.whalechat.whalechat.net.ClientStatus
+import com.whalechat.whalechat.net.Notifications
 import com.whalechat.whalechat.net.WhaleClient
 import com.whalechat.whalechat.protocol.ChatMessage
 import com.whalechat.whalechat.protocol.ConversationInfo
@@ -85,9 +86,41 @@ class MainActivity : ComponentActivity() {
         Whale.pendingPair.value = intent.dataString
     }
 
+    override fun onResume() {
+        super.onResume()
+        Whale.inForeground = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Whale.inForeground = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Whale.init(applicationContext)
+        Notifications.ensureChannel(applicationContext)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
+        Whale.client.onIncoming = { message ->
+            if (!Whale.inForeground) {
+                val title = Whale.client.conversations.value
+                    .firstOrNull { it.id == message.chatId }?.title ?: "鲸聊"
+                val body = when (message.type) {
+                    "text" -> message.text()
+                    "image" -> "[图片]"
+                    "video" -> "[视频]"
+                    "voice" -> "[语音]"
+                    "file" -> "[文件] " + message.fileName()
+                    "sticker" -> "[表情]"
+                    else -> "新消息"
+                }
+                Notifications.show(applicationContext, message.chatId, title, body)
+            }
+        }
         Whale.pendingPair.value = intent?.dataString
         setContent {
             WhaleTheme {
@@ -262,8 +295,14 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     var chatId by remember { mutableStateOf(client.activeChatId) }
     var menuOpen by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val messages = remember(allMessages, chatId) { allMessages.filter { it.chatId == chatId } }
+    val searchResults = remember(searchQuery, allMessages) {
+        if (searchQuery.isBlank()) emptyList() else client.search(searchQuery)
+    }
+    val shown = if (searchOpen && searchQuery.isNotBlank()) searchResults else messages
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -326,6 +365,10 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     )
                 }
             }
+            TextButton(onClick = {
+                searchOpen = !searchOpen
+                if (!searchOpen) searchQuery = ""
+            }) { Text("🔍", fontSize = 15.sp) }
             Box {
                 TextButton(onClick = { menuOpen = true }) { Text("⋯", fontSize = 20.sp, color = WhaleMuted) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -368,6 +411,19 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
             }
         }
 
+        if (searchOpen) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                singleLine = true,
+                placeholder = { Text("搜索聊天记录", fontSize = 12.sp) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+
         if (!error.isNullOrEmpty()) {
             Text(
                 error ?: "",
@@ -389,7 +445,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
         ) {
-            items(messages, key = { it.id }) { message ->
+            items(shown, key = { it.id }) { message ->
                 MessageRow(context, client, message)
             }
             if (typing) {
@@ -539,12 +595,29 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                     }
                 }
             }
-            Text(
-                timeText(message.ts),
-                fontSize = 9.sp,
-                color = WhaleMuted,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
-            )
+            ) {
+                Text(timeText(message.ts), fontSize = 9.sp, color = WhaleMuted)
+                if (mine) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        statusGlyph(message.status),
+                        fontSize = 9.sp,
+                        color = if (message.status == "failed") WhaleDanger else WhaleMuted,
+                    )
+                }
+                if (mine && message.status == "failed") {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "重发",
+                        fontSize = 9.sp,
+                        color = WhaleTeal,
+                        modifier = Modifier.clickable { client.retry(message) },
+                    )
+                }
+            }
         }
     }
 }
@@ -695,6 +768,14 @@ private fun openFile(context: Context, file: File, mime: String) {
     } catch (error: Exception) {
         Toast.makeText(context, "没有能打开这个文件的应用", Toast.LENGTH_LONG).show()
     }
+}
+
+private fun statusGlyph(status: String): String = when (status) {
+    "sending" -> "···"
+    "sent" -> "✓"
+    "delivered", "read" -> "✓✓"
+    "failed" -> "发送失败"
+    else -> ""
 }
 
 private fun timeText(ts: Long): String {

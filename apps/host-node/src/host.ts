@@ -23,6 +23,7 @@ import {
   frameFromJson,
   frameToJson,
   fromB64,
+  messageToJson,
   pairingUri,
 } from "@whale/protocol";
 
@@ -795,7 +796,7 @@ export class HostService extends EventEmitter {
     return {
       health: this.health(),
       conversations: this.sortedConversations(),
-      messages: this.messages,
+      messages: this.messages.map(messageToJson),
       unread: this.unread,
       unreadByChat: this.unreadByChat,
       typing: this.peerTyping,
@@ -812,7 +813,7 @@ export class HostService extends EventEmitter {
   }
 
   private publish(type: string, data?: unknown): void {
-    let payload = data;
+    let payload = type === "message" && data ? messageToJson(data as WhaleMessage) : data;
     if (payload === undefined) {
       switch (type) {
         case "status":

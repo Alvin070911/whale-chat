@@ -22,6 +22,7 @@ export default function App() {
   const [typing, setTyping] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({});
   const [pairing, setPairing] = useState<PairingState | null>(null);
+  const [unreadByChat, setUnreadByChat] = useState<Record<string, number>>({});
   const [active, setActive] = useState("chat");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -45,6 +46,7 @@ export default function App() {
     setConversations(snapshot.conversations);
     setPrefs(snapshot.prefs ?? {});
     setPairing(snapshot.pairing);
+    setUnreadByChat(snapshot.unreadByChat ?? {});
     setTyping(snapshot.typing);
     const map: Record<string, WhaleMessage> = {};
     for (const message of snapshot.messages) map[message.chatId] = message;
@@ -101,6 +103,12 @@ export default function App() {
             if (previous && previous.seq > message.seq) return current;
             return { ...current, [message.chatId]: message };
           });
+          if (message.chatId !== activeRef.current && message.sender !== "pc") {
+            setUnreadByChat((current) => ({
+              ...current,
+              [message.chatId]: (current[message.chatId] ?? 0) + 1,
+            }));
+          }
           if (message.chatId === activeRef.current) {
             setMessages((current) => {
               const index = current.findIndex((item) => item.id === message.id);
@@ -219,6 +227,7 @@ export default function App() {
     setActive(id);
     activeRef.current = id;
     localStorage.setItem("whale.active", id);
+    setUnreadByChat((current) => ({ ...current, [id]: 0 }));
     setSearchQuery("");
     try {
       await loadChat(id);
@@ -276,7 +285,7 @@ export default function App() {
         conversations={conversations}
         active={active}
         health={health}
-        unreadByChat={{}}
+        unreadByChat={unreadByChat}
         latest={latest}
         onSelect={(id) => void selectChat(id)}
         onNew={() => setDialog("new")}

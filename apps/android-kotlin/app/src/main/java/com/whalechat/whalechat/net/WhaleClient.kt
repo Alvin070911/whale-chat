@@ -80,6 +80,9 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     var activeChatId: String = "chat"
         private set
 
+    /** 收到别人发的消息时回调（通知用）。 */
+    var onIncoming: ((ChatMessage) -> Unit)? = null
+
     val connected: Boolean get() = _status.value == ClientStatus.Connected
     val paired: Boolean get() = prefs.paired
 
@@ -314,6 +317,9 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         maxSeq = maxOf(maxSeq, message.seq)
         val current = _messages.value
         val index = current.indexOfFirst { it.id == message.id }
+        if (index < 0 && message.sender != "mobile") {
+            if (message.type != "system") onIncoming?.invoke(message)
+        }
         val next = if (index >= 0) {
             current.toMutableList().also { it[index] = message }
         } else {
@@ -324,15 +330,19 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     }
 
     private fun send(text: String) {
-        val current = channel
-        val ws = socket
-        if (ws == null) return
-        if (current == null) {
-            ws.send(text)
-            return
+        sendOrFalse(text)
+    }
+
+    /** 发帧，返回是否真的发出去了（断线时返回 false）。 */
+    private fun sendOrFalse(text: String): Boolean {
+        val ws = socket ?: return false
+        return try {
+            val current = channel
+            if (current == null) ws.send(text) else ws.send(current.seal(text).toString())
+            true
+        } catch (error: Exception) {
+            false
         }
-        val sealed = current.seal(text)
-        ws.send(sealed.toString())
     }
 
     // ---------------- 发送 ----------------
@@ -360,9 +370,39 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     }
 
     private fun persistOutgoing(message: ChatMessage) {
-        store.upsert(message)
-        _messages.value = _messages.value + message
-        send(Wire.message(message).toString())
+        val ok = sendOrFalse(Wire.message(message).toString())
+        val stored = if (ok) message else message.copy(status = "failed")
+        store.upsert(stored)
+        _messages.value = _messages.value + stored
+        if (ok) watchAck(message.id)
+    }
+
+    /** 10 秒还没收到回执就当失败，让用户能点重发。 */
+    private fun watchAck(messageId: String) {
+        scope.launch {
+            delay(10_000)
+            val current = _messages.value.firstOrNull { it.id == messageId } ?: return@launch
+            if (current.status == "sending") update(messageId, current.copy(status = "failed"))
+        }
+    }
+
+    /** 失败的消息重发一次。 */
+    fun retry(message: ChatMessage) {
+        val sending = message.copy(status = "sending")
+        update(message.id, sending)
+        if (!sendOrFalse(Wire.message(sending).toString())) {
+            update(message.id, sending.copy(status = "failed"))
+        }
+    }
+
+    private fun update(id: String, next: ChatMessage) {
+        store.upsert(next)
+        _messages.value = _messages.value.map { if (it.id == id) next else it }
+    }
+
+    fun search(query: String): List<ChatMessage> {
+        if (query.isBlank()) return emptyList()
+        return store.search(query.trim())
     }
 
     fun sendImage(bytes: ByteArray, name: String, mime: String) {
