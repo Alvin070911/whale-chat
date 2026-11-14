@@ -109,6 +109,11 @@ export class HostService extends EventEmitter {
   lastError: string | null = null;
   lanIp: string | null = null;
 
+  /** DSH 插件是否在线（它连着 /plugin/events 就算在线）。 */
+  pluginOnline = false;
+  pluginName = "";
+  private pluginClients = 0;
+
   peer: Peer | null = null;
   phoneOnline = false;
   peerTyping = false;
@@ -767,6 +772,24 @@ export class HostService extends EventEmitter {
     return false;
   }
 
+  /** DSH 插件接入 / 断开。 */
+  attachPlugin(name: string): void {
+    this.pluginClients += 1;
+    this.pluginOnline = true;
+    this.pluginName = name || "dsh-whale-chat";
+    log(this.paths, "DSH 插件已接入：" + this.pluginName);
+    this.publish("status");
+  }
+
+  detachPlugin(): void {
+    this.pluginClients = Math.max(0, this.pluginClients - 1);
+    if (this.pluginClients === 0) {
+      this.pluginOnline = false;
+      log(this.paths, "DSH 插件已断开");
+      this.publish("status");
+    }
+  }
+
   authorizeMediaRequest(request: IncomingMessage): boolean {
     const url = new URL(request.url ?? "/", "http://localhost");
     return this.authorizeMedia(request.headers, url.searchParams.get("token") ?? undefined);
@@ -784,6 +807,8 @@ export class HostService extends EventEmitter {
       protocol: 1,
       // AI 现在只走 DSH 插件（插件跑在 DSH 进程里），主机不再拉起任何桥
       aiMode: "dsh-plugin",
+      pluginOnline: this.pluginOnline,
+      pluginName: this.pluginName,
       lanIp: this.lanIp,
       wsPort: this.wsPort,
       mediaPort: this.mediaPort,

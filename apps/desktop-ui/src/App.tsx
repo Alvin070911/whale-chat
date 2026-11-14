@@ -317,8 +317,8 @@ export default function App() {
             <div className="chat-sub">
               <span>{subtitle}</span>
               {isAI && (
-                <span className={"pill" + (dshPlugin?.enabled ? " ok" : " warn")}>
-                  {dshPlugin?.enabled ? "DSH 插件" : "缺 DSH 插件"}
+                <span className={"pill" + (health?.pluginOnline ? " ok" : " warn")}>
+                  {health?.pluginOnline ? "插件在线" : dshPlugin?.enabled ? "插件离线" : "缺 DSH 插件"}
                 </span>
               )}
               {!isAI && !health?.phoneOnline && <span className="pill warn">离线</span>}

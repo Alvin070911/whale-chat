@@ -54,6 +54,8 @@ export interface Health {
   peer: string | null;
   protocol: number;
   aiMode?: string;
+  pluginOnline?: boolean;
+  pluginName?: string;
   lanIp: string | null;
   dataDir: string;
   wsPort: number;

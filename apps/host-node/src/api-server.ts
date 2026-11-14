@@ -8,6 +8,8 @@ import { readBody } from "./media-server.js";
 export class LocalApiServer {
   private server: Server | null = null;
   private readonly clients = new Set<ServerResponse>();
+  /** DSH 插件单独一条流，和界面那条分开。 */
+  private readonly pluginClients = new Set<ServerResponse>();
   private heartbeat: NodeJS.Timeout | null = null;
 
   constructor(private readonly host: HostService) {}
@@ -53,6 +55,14 @@ export class LocalApiServer {
       }
     }
     this.clients.clear();
+    for (const client of this.pluginClients) {
+      try {
+        client.end();
+      } catch {
+        // 已断开
+      }
+    }
+    this.pluginClients.clear();
     await new Promise<void>((resolve) => {
       if (!this.server) return resolve();
       this.server.close(() => resolve());
@@ -67,6 +77,16 @@ export class LocalApiServer {
         client.write(payload);
       } catch {
         this.clients.delete(client);
+      }
+    }
+    // 新消息也推给 DSH 插件，插件不用轮询
+    if (event.type === "message") {
+      for (const client of this.pluginClients) {
+        try {
+          client.write(payload);
+        } catch {
+          this.pluginClients.delete(client);
+        }
       }
     }
   };
@@ -103,6 +123,42 @@ export class LocalApiServer {
 
     if (request.method === "GET" && route === "/state") {
       this.json(response, 200, this.host.snapshot());
+      return;
+    }
+
+    // ---- 给 DSH 插件用的接口：47802 就是「插件端口」 ----
+
+    if (request.method === "POST" && route === "/plugin/hello") {
+      const body = await this.body(request);
+      const name = typeof body.name === "string" ? body.name : "dsh-whale-chat";
+      this.host.attachPlugin(name);
+      this.json(response, 200, {
+        ok: true,
+        app: "鲸聊",
+        protocol: 1,
+        ai: (this.host.prefs.ai as Record<string, unknown>) ?? {},
+        capabilities: { text: true, voice: true, image: true, files: true },
+      });
+      return;
+    }
+
+    if (request.method === "GET" && route === "/plugin/events") {
+      response.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+        "access-control-allow-origin": "*",
+      });
+      response.write("retry: 1000\n\n");
+      response.write(
+        "data: " + JSON.stringify({ type: "ready", ai: (this.host.prefs.ai as Record<string, unknown>) ?? {} }) + "\n\n",
+      );
+      this.pluginClients.add(response);
+      this.host.attachPlugin("dsh-whale-chat");
+      request.on("close", () => {
+        this.pluginClients.delete(response);
+        this.host.detachPlugin();
+      });
       return;
     }
 

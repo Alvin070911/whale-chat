@@ -177,8 +177,10 @@ export default function SettingsDialog({
                       ? "检查中…"
                       : dshPlugin.error
                         ? "检测不到：" + dshPlugin.error
-                        : dshPlugin.enabled
-                          ? "已安装（重启 DSH Desktop 后生效）"
+                        : health?.pluginOnline
+                          ? "已安装 · 在线"
+                          : dshPlugin.enabled
+                            ? "已安装（等 DSH 重启 / 插件未连上）"
                           : dshPlugin.installed
                             ? "已拷贝，未启用"
                             : "未安装"}

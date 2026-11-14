@@ -350,47 +350,78 @@ function start(ctx, config = {}) {
     }
   }
 
-  async function tick() {
-    if (running) return;
-    running = true;
+  /** 跟主机打招呼，拿到它的配置；顺便让界面知道插件在线。 */
+  async function hello() {
+    const response = await fetch(api + '/plugin/hello', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'dsh-whale-chat', version: '0.1.0' }),
+    });
+    if (!response.ok) throw new Error('hello ' + response.status);
+    return response.json();
+  }
+
+  const chatMeta = new Map();
+
+  async function onMessage(message) {
     try {
-      const { conversations } = await json('/conversations');
-      const aiChats = (conversations ?? []).filter((c) => c.kind === 'ai');
-      for (const chat of aiChats) {
-        // 第一次见到这个会话：跳到最新，绝不回放历史
-        if (!seqs.has(chat.id)) {
-          const latest = await json('/messages?chatId=' + encodeURIComponent(chat.id) + '&after=0&wait=0');
-          const list = latest.messages ?? [];
-          seqs.set(chat.id, list.length ? list[list.length - 1].seq : 0);
-          continue;
-        }
-        const after = seqs.get(chat.id) ?? 0;
-        const result = await json(
-          '/messages?chatId=' + encodeURIComponent(chat.id) + '&after=' + after + '&wait=0',
-        );
-        for (const message of result.messages ?? []) {
-          seqs.set(chat.id, Math.max(after, message.seq));
-          if (seen.has(message.id)) continue;
-          seen.set(message.id, Date.now());
-          if (message.sender === 'dsh' || message.type === 'system' || message.type !== 'text') continue;
-          logLine('收到 ' + chat.id + ' seq=' + message.seq + ' ' + (message.payload?.text ?? '').slice(0, 40));
-          await handle(chat, message);
-        }
-      }
-      // 只留最近 500 条去重记录
-      if (seen.size > 500) {
-        const cutoff = Date.now() - 10 * 60 * 1000;
-        for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
-      }
+      const chat = chatMeta.get(message.chatId);
+      if (!chat || chat.kind !== 'ai') return;
+      if (message.sender === 'dsh' || message.type !== 'text') return;
+      if (seen.has(message.id)) return;
+      seen.set(message.id, Date.now());
+      logLine('收到 ' + chat.id + ' seq=' + message.seq + ' ' + (message.payload?.text ?? '').slice(0, 40));
+      await handle(chat, message);
     } catch (error) {
-      logLine('轮询失败：' + String(error));
-    } finally {
-      running = false;
+      logLine('处理消息失败：' + String(error));
     }
   }
 
-  const timer = setInterval(() => void tick(), pollMs);
-  tick();
-  ctx.effect(() => () => clearInterval(timer));
-  logLine('鲸聊插件已启动，API=' + api);
+  /** 订阅主机的 /plugin/events：新消息主动推过来，不用轮询。 */
+  async function streamOnce() {
+    const meta = await json('/conversations');
+    chatMeta.clear();
+    for (const chat of meta.conversations ?? []) chatMeta.set(chat.id, chat);
+    await hello();
+    const response = await fetch(api + '/plugin/events', { headers: { accept: 'text/event-stream' } });
+    if (!response.ok || !response.body) throw new Error('events ' + response.status);
+    logLine('已连上主机事件流 ' + api + '/plugin/events');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n\n')) >= 0) {
+        const chunk = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        for (const line of chunk.split('\n')) {
+          if (!line.startsWith('data: ')) continue;
+          let event;
+          try {
+            event = JSON.parse(line.slice(6));
+          } catch {
+            continue;
+          }
+          if (event.type === 'message') await onMessage(event.data);
+        }
+      }
+    }
+  }
+
+  async function streamLoop() {
+    for (;;) {
+      try {
+        await streamOnce();
+      } catch (error) {
+        logLine('事件流断开（' + String(error) + '），2 秒后重连');
+      }
+      await sleep(2000);
+    }
+  }
+
+  void streamLoop();
+  logLine('鲸聊插件已启动，插件端口=' + api + '（SSE /plugin/events）');
 }
