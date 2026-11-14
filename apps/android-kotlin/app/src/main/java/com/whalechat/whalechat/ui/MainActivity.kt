@@ -421,6 +421,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
         if (uri != null) sendPicked(context, client, uri, "file")
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -651,14 +652,16 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
             ThemeDialog(onClose = { showTheme = false })
         }
 
-        if (spaceOpen) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(WhaleColors.current.bg),
-            ) {
-                SpaceScreen(client = client, onClose = { spaceOpen = false })
-            }
+    }
+    }
+
+    if (spaceOpen) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(WhaleColors.current.bg),
+        ) {
+            SpaceScreen(client = client, onClose = { spaceOpen = false })
         }
     }
 }
