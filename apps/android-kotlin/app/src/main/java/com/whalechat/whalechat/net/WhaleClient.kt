@@ -86,6 +86,15 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     /** 收到通话信令时回调。 */
     var onCall: ((Frame) -> Unit)? = null
 
+    private val _space = MutableStateFlow<Frame?>(null)
+    /** 空间的最近一次回包（op + payload）。 */
+    val space: StateFlow<Frame?> = _space
+
+    /** 发一条空间请求。 */
+    fun sendSpace(op: String, payload: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())) {
+        send(Wire.space(op, payload))
+    }
+
     val connected: Boolean get() = _status.value == ClientStatus.Connected
     val paired: Boolean get() = prefs.paired
 
@@ -287,6 +296,10 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                 val status = frame.str("status") ?: "delivered"
                 store.updateStatus(id, status)
                 _messages.value = _messages.value.map { if (it.id == id) it.copy(status = status) else it }
+            }
+
+            "space" -> {
+                _space.value = frame
             }
 
             "conversations" -> {

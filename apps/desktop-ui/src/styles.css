@@ -1518,3 +1518,24 @@ button:not(:disabled):active {
   border-radius: 12px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
 }
+
+/* 空间动态的筛选条 */
+.feed-filters {
+  display: flex;
+  gap: 8px;
+}
+.feed-chip {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.feed-chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}

@@ -390,6 +390,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showTheme by remember { mutableStateOf(false) }
+    var spaceOpen by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     val recorderContext = LocalContext.current
     val recorder = remember { VoiceRecorder(recorderContext) }
@@ -462,6 +463,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     )
                 }
             }
+            TextButton(onClick = { spaceOpen = true }) { Text("🌏", fontSize = 15.sp) }
             TextButton(onClick = {
                 searchOpen = !searchOpen
                 if (!searchOpen) searchQuery = ""
@@ -647,6 +649,16 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
 
         if (showTheme) {
             ThemeDialog(onClose = { showTheme = false })
+        }
+
+        if (spaceOpen) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(WhaleColors.current.bg),
+            ) {
+                SpaceScreen(client = client, onClose = { spaceOpen = false })
+            }
         }
     }
 }

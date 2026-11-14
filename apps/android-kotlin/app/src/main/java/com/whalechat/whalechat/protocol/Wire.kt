@@ -75,6 +75,16 @@ object Wire {
             },
         ).toString()
 
+    /** 空间：一条帧带 op + 任意 payload。 */
+    fun space(op: String, payload: JsonObject = JsonObject(emptyMap())): String =
+        frame(
+            "space",
+            buildJsonObject {
+                put("op", JsonPrimitive(op))
+                put("payload", payload)
+            },
+        ).toString()
+
     fun message(message: ChatMessage): JsonObject = frame("msg", message.toJson())
 
     fun ack(messageId: String, status: String): String =

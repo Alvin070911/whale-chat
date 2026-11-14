@@ -469,6 +469,9 @@ export class HostService extends EventEmitter {
         });
         return;
       }
+      case "space":
+        await this.onSpace(frame.op, frame.payload);
+        return;
       case "ping":
         this.send({ type: "pong" });
         return;
@@ -478,6 +481,70 @@ export class HostService extends EventEmitter {
         return;
       default:
         log(this.paths, "主机不认识这个帧: " + frame.type);
+    }
+  }
+
+  /** 手机上的空间：一条 space 帧处理所有读写。 */
+  private async onSpace(op: string, payload: Record<string, unknown>): Promise<void> {
+    const text = (value: unknown) => (typeof value === "string" ? value : "");
+    const reply = (data: Record<string, unknown>) => this.send({ type: "space", op, payload: data });
+    try {
+      switch (op) {
+        case "list":
+          reply({
+            moments: this.store.listMoments(60),
+            photos: this.store.listPhotos(""),
+            notes: this.store.listGuestbook(100),
+          });
+          return;
+        case "moment.add": {
+          const moment = this.store.addMoment({
+            author: text(payload.author) === "dsh" ? "dsh" : "pc",
+            text: text(payload.text),
+            images: Array.isArray(payload.images) ? (payload.images as string[]) : [],
+          });
+          reply({ moment });
+          return;
+        }
+        case "moment.like":
+          this.store.toggleLike(text(payload.id), "pc");
+          reply({ moments: this.store.listMoments(60) });
+          return;
+        case "moment.comment":
+          this.store.addComment(text(payload.id), "pc", text(payload.text));
+          reply({ moments: this.store.listMoments(60) });
+          return;
+        case "moment.delete":
+          this.store.deleteMoment(text(payload.id));
+          reply({ moments: this.store.listMoments(60) });
+          return;
+        case "photo.add": {
+          const photo = this.store.addPhoto({
+            mediaId: text(payload.mediaId),
+            caption: text(payload.caption),
+            album: text(payload.album) || "默认",
+          });
+          reply({ photo });
+          return;
+        }
+        case "photo.delete":
+          this.store.deletePhoto(text(payload.id));
+          reply({ photos: this.store.listPhotos("") });
+          return;
+        case "note.add": {
+          const note = this.store.addGuestbookNote("pc", text(payload.text));
+          reply({ note });
+          return;
+        }
+        case "note.delete":
+          this.store.deleteGuestbookNote(text(payload.id));
+          reply({ notes: this.store.listGuestbook(100) });
+          return;
+        default:
+          reply({ error: "unknown op" });
+      }
+    } catch (error) {
+      reply({ error: String(error) });
     }
   }
 

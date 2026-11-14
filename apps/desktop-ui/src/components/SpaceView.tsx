@@ -4,6 +4,7 @@ import type { Prefs, SpaceMoment, SpaceNote, SpacePhoto } from "../types";
 import { CloseIcon, PaperclipIcon, PlusIcon, TrashIcon } from "../Icons";
 
 type Tab = "moments" | "album" | "guestbook" | "dress";
+type FeedKind = "moment" | "photo" | "note";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "moments", label: "动态" },
@@ -50,6 +51,20 @@ export default function SpaceView({
   const [noteDraft, setNoteDraft] = useState("");
   const [viewing, setViewing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filters, setFilters] = useState<Record<FeedKind, boolean>>({ moment: true, photo: true, note: true });
+
+  /** 把说说、相册更新、留言揉成一条时间线。 */
+  const feed = useMemo(() => {
+    type Item =
+      | { kind: "moment"; at: number; moment: SpaceMoment }
+      | { kind: "photo"; at: number; photo: SpacePhoto }
+      | { kind: "note"; at: number; note: SpaceNote };
+    const items: Item[] = [];
+    if (filters.moment) for (const moment of moments) items.push({ kind: "moment", at: moment.createdAt, moment });
+    if (filters.photo) for (const photo of photos) items.push({ kind: "photo", at: photo.createdAt, photo });
+    if (filters.note) for (const note of notes) items.push({ kind: "note", at: note.createdAt, note });
+    return items.sort((a, b) => b.at - a.at);
+  }, [moments, photos, notes, filters]);
 
   const load = useCallback(async () => {
     try {
@@ -154,76 +169,130 @@ export default function SpaceView({
               </div>
             </div>
 
-            {moments.map((moment) => (
-              <div className="moment" key={moment.id}>
-                <div className="moment-head">
-                  <div className={"avatar tiny " + (moment.author === "dsh" ? "ai" : "")}>
-                    {moment.author === "dsh" ? "🐋" : "我"}
+            <div className="feed-filters">
+              {[
+                { id: "moment", label: "说说" },
+                { id: "photo", label: "相册更新" },
+                { id: "note", label: "留言" },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  className={"feed-chip" + (filters[item.id as FeedKind] ? " on" : "")}
+                  onClick={() => setFilters((current) => ({ ...current, [item.id]: !current[item.id as FeedKind] }))}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {feed.map((item) => {
+              if (item.kind === "photo") {
+                const photo = item.photo;
+                return (
+                  <div className="moment" key={photo.id}>
+                    <div className="moment-head">
+                      <div className="avatar tiny">我</div>
+                      <div style={{ flex: 1 }}>
+                        <div className="moment-name">我</div>
+                        <div className="moment-time">上传了照片 · {timeAgo(photo.createdAt)}</div>
+                      </div>
+                    </div>
+                    <div className="moment-images single">
+                      <img src={mediaUrl(photo.mediaId)} alt="" onClick={() => setViewing(photo.mediaId)} />
+                    </div>
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div className="moment-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
-                    <div className="moment-time">{timeAgo(moment.createdAt)}</div>
+                );
+              }
+              if (item.kind === "note") {
+                const note = item.note;
+                return (
+                  <div className="moment" key={note.id}>
+                    <div className="moment-head">
+                      <div className={"avatar tiny " + (note.author === "dsh" ? "ai" : "")}>
+                        {note.author === "dsh" ? "🐋" : "我"}
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div className="moment-name">{note.author === "dsh" ? "大肥鱼" : "我"}</div>
+                        <div className="moment-time">在留言板留言 · {timeAgo(note.createdAt)}</div>
+                      </div>
+                    </div>
+                    <div className="moment-text">{note.text}</div>
                   </div>
-                  <button
-                    className="icon-btn"
-                    title="删除"
-                    onClick={async () => {
-                      await api.deleteMoment(moment.id);
-                      await load();
-                    }}
-                  >
-                    <TrashIcon size={14} />
-                  </button>
+                );
+              }
+              const moment = item.moment;
+              return (
+                <div className="moment" key={moment.id}>
+                  <div className="moment-head">
+                    <div className={"avatar tiny " + (moment.author === "dsh" ? "ai" : "")}>
+                      {moment.author === "dsh" ? "🐋" : "我"}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div className="moment-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
+                      <div className="moment-time">{timeAgo(moment.createdAt)}</div>
+                    </div>
+                    <button
+                      className="icon-btn"
+                      title="删除"
+                      onClick={async () => {
+                        await api.deleteMoment(moment.id);
+                        await load();
+                      }}
+                    >
+                      <TrashIcon size={14} />
+                    </button>
+                  </div>
+                  {moment.text && <div className="moment-text">{moment.text}</div>}
+                  {moment.images.length > 0 && (
+                    <div className={"moment-images" + (moment.images.length === 1 ? " single" : "")}>
+                      {moment.images.map((id) => (
+                        <img key={id} src={mediaUrl(id)} alt="" onClick={() => setViewing(id)} />
+                      ))}
+                    </div>
+                  )}
+                  <div className="moment-foot">
+                    <button
+                      className={"like-btn" + (moment.likes.includes("pc") ? " on" : "")}
+                      onClick={async () => {
+                        const result = await api.likeMoment(moment.id);
+                        setMoments(result.moments);
+                      }}
+                    >
+                      {moment.likes.includes("pc") ? "♥" : "♡"} {moment.likes.length || ""}
+                    </button>
+                    <span className="moment-count">
+                      {moment.comments.length ? moment.comments.length + " 条评论" : ""}
+                    </span>
+                  </div>
+                  {moment.comments.map((comment) => (
+                    <div className="moment-comment" key={comment.id}>
+                      <strong>{comment.author === "dsh" ? "大肥鱼" : "我"}</strong>：{comment.text}
+                    </div>
+                  ))}
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <input
+                      className="space-input"
+                      value={commentDraft[moment.id] ?? ""}
+                      placeholder="评论…"
+                      onChange={(event) =>
+                        setCommentDraft((current) => ({ ...current, [moment.id]: event.target.value }))
+                      }
+                      onKeyDown={async (event) => {
+                        if (event.key !== "Enter") return;
+                        const text = (commentDraft[moment.id] ?? "").trim();
+                        if (!text) return;
+                        const result = await api.commentMoment(moment.id, text);
+                        setMoments(result.moments);
+                        setCommentDraft((current) => ({ ...current, [moment.id]: "" }));
+                      }}
+                    />
+                  </div>
                 </div>
-                {moment.text && <div className="moment-text">{moment.text}</div>}
-                {moment.images.length > 0 && (
-                  <div className={"moment-images" + (moment.images.length === 1 ? " single" : "")}>
-                    {moment.images.map((id) => (
-                      <img key={id} src={mediaUrl(id)} alt="" onClick={() => setViewing(id)} />
-                    ))}
-                  </div>
-                )}
-                <div className="moment-foot">
-                  <button
-                    className={"like-btn" + (moment.likes.includes("pc") ? " on" : "")}
-                    onClick={async () => {
-                      const result = await api.likeMoment(moment.id);
-                      setMoments(result.moments);
-                    }}
-                  >
-                    {moment.likes.includes("pc") ? "♥" : "♡"} {moment.likes.length || ""}
-                  </button>
-                  <span className="moment-count">{moment.comments.length ? moment.comments.length + " 条评论" : ""}</span>
-                </div>
-                {moment.comments.map((comment) => (
-                  <div className="moment-comment" key={comment.id}>
-                    <strong>{comment.author === "dsh" ? "大肥鱼" : "我"}</strong>：{comment.text}
-                  </div>
-                ))}
-                <div className="row" style={{ marginTop: 6 }}>
-                  <input
-                    className="space-input"
-                    value={commentDraft[moment.id] ?? ""}
-                    placeholder="评论…"
-                    onChange={(event) =>
-                      setCommentDraft((current) => ({ ...current, [moment.id]: event.target.value }))
-                    }
-                    onKeyDown={async (event) => {
-                      if (event.key !== "Enter") return;
-                      const text = (commentDraft[moment.id] ?? "").trim();
-                      if (!text) return;
-                      const result = await api.commentMoment(moment.id, text);
-                      setMoments(result.moments);
-                      setCommentDraft((current) => ({ ...current, [moment.id]: "" }));
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-            {moments.length === 0 && <div className="empty-hint">还没有动态，发一条试试</div>}
+              );
+            })}
+            {feed.length === 0 && <div className="empty-hint">这里还空着，发第一条试试</div>}
           </>
         )}
-
         {tab === "album" && (
           <>
             <div className="row between" style={{ marginBottom: 10 }}>
