@@ -78,7 +78,7 @@ function start(ctx, config = {}) {
 
   /** chatId -> { sessionId, seq } */
   const chats = new Map();
-  /** sessionId -> { text, reasoning } */
+  /** sessionId -> { text, reasoning, raw } */
   const turns = new Map();
   let running = false;
 
@@ -109,6 +109,13 @@ function start(ctx, config = {}) {
       const bucket = turns.get(sessionId);
       const type = String(event?.type ?? event?.kind ?? '');
       const payload = event?.delta ?? event?.text ?? event?.content ?? '';
+      if (bucket.raw.length < 6) {
+        try {
+          bucket.raw.push({ type, keys: Object.keys(event ?? {}).slice(0, 8) });
+        } catch {
+          // 忽略
+        }
+      }
       if (typeof payload !== 'string' || !payload) return;
       if (/reason|think/i.test(type)) bucket.reasoning += payload;
       else if (/final|text|assistant|message|result/i.test(type)) bucket.text += payload;
@@ -118,7 +125,8 @@ function start(ctx, config = {}) {
   });
 
   async function uploadFile(filePath) {
-    const { readFileSync, basename } = process.getBuiltinModule('node:fs');
+    const { readFileSync } = process.getBuiltinModule('node:fs');
+    const { basename } = process.getBuiltinModule('node:path');
     const bytes = readFileSync(filePath);
     const ext = '.' + String(filePath).split('.').pop().toLowerCase();
     const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream';
@@ -207,14 +215,19 @@ function start(ctx, config = {}) {
 
     const created = !chats.get(chat.id)?.sessionId;
     const sessionId = await ensureSession(chat);
-    turns.set(sessionId, { text: '', reasoning: '' });
+    turns.set(sessionId, { text: '', reasoning: '', raw: [] });
     try {
       await ctx.sessionController.prompt(
         {
           requestId: 'whale-' + Date.now().toString(36),
           sessionId,
           mode: 'queue',
-          content: created ? (config.persona || DEFAULT_PERSONA) + '\n\n主人说：\n' + content : content,
+          content: [
+            {
+              type: 'text',
+              text: created ? (config.persona || DEFAULT_PERSONA) + '\n\n主人说：\n' + content : content,
+            },
+          ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         new AbortController().signal,
@@ -227,7 +240,7 @@ function start(ctx, config = {}) {
       }
       const bucket = turns.get(sessionId) ?? { text: '', reasoning: '' };
       if (!bucket.text.trim()) {
-        logLine('这一轮没有收到文本：' + sessionId);
+        logLine('这一轮没有收到文本：' + sessionId + ' 原始事件=' + JSON.stringify(bucket.raw).slice(0, 400));
         return;
       }
       await reply(chat.id, bucket.text, bucket);
