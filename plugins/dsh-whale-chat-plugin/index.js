@@ -42,6 +42,25 @@ function toBubbles(raw, maxBubbles) {
   return [...parts.slice(0, cap - 1), parts.slice(cap - 1).join('\n')];
 }
 
+const DEFAULT_PERSONA = [
+  '你叫大肥鱼，住在鲸聊里。跟你说话的是主人。',
+  '一条 5~20 字，多数只发 1 条；不用句号，不用 Markdown，不列点。',
+  '不自称助手，不说「作为 AI」「有什么可以帮你」。',
+].join('\n');
+
+const MIME_BY_EXT = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
+};
+
+function runPowerShell(script) {
+  return new Promise((resolve) => {
+    const { spawn } = process.getBuiltinModule('node:child_process');
+    const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+    child.on('close', (code) => resolve(code === 0));
+    child.on('error', () => resolve(false));
+  });
+}
+
 export function apply(ctx, config = {}) {
   const api = String(config.api ?? 'http://127.0.0.1:47802').replace(/\/$/, '');
   const pollMs = Number(config.pollMs ?? 2000);
@@ -90,6 +109,73 @@ export function apply(ctx, config = {}) {
     }
   });
 
+  async function uploadFile(filePath) {
+    const { readFileSync, basename } = process.getBuiltinModule('node:fs');
+    const bytes = readFileSync(filePath);
+    const ext = '.' + String(filePath).split('.').pop().toLowerCase();
+    const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream';
+    const response = await fetch(api + '/upload?name=' + encodeURIComponent(basename(filePath)) + '&mime=' + encodeURIComponent(mime), {
+      method: 'POST',
+      body: bytes,
+    });
+    if (!response.ok) throw new Error('上传失败 ' + response.status);
+    const record = await response.json();
+    return { id: record.id, size: record.size ?? bytes.length, mime, name: record.name ?? basename(filePath) };
+  }
+
+  async function sendMedia(chatId, media, kind) {
+    await json('/send-media', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chatId, sender: 'dsh', mediaId: media.id, kind, size: media.size, mimeType: media.mime, name: media.name, durationMs: media.durationMs ?? 0 }),
+    });
+  }
+
+  /** /说 xxx、/画 xxx：不走模型，本地生成 */
+  async function handleCommand(chatId, value) {
+    const { tmpdir } = process.getBuiltinModule('node:os');
+    const { join } = process.getBuiltinModule('node:path');
+    const voice = value.match(/^\/(?:说|语音)\s*(.+)$/s);
+    if (voice) {
+      const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
+      const ok = await runPowerShell([
+        'Add-Type -AssemblyName System.Speech',
+        '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+        "$s.SetOutputToWaveFile('" + file.replace(/'/g, "''") + "')",
+        "$s.Speak('" + voice[1].trim().replace(/'/g, "''") + "')",
+        '$s.Dispose()',
+      ].join('; '));
+      if (!ok) return false;
+      const media = await uploadFile(file);
+      media.durationMs = Math.round((media.size - 44) / 88200 * 1000);
+      await sendMedia(chatId, media, 'voice');
+      return true;
+    }
+    const image = value.match(/^\/(?:画|图)\s*(.+)$/s);
+    if (image) {
+      const file = join(tmpdir(), 'whale-card-' + Date.now() + '.png');
+      const safe = image[1].trim().replace(/'/g, "''");
+      const ok = await runPowerShell([
+        'Add-Type -AssemblyName System.Drawing',
+        '$bmp = New-Object System.Drawing.Bitmap 800,600',
+        '$g = [System.Drawing.Graphics]::FromImage($bmp)',
+        '$rect = New-Object System.Drawing.Rectangle 0,0,800,600',
+        '$brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::FromArgb(251,114,153)), ([System.Drawing.Color]::FromArgb(0,161,214)), 45',
+        '$g.FillRectangle($brush, $rect)',
+        "$font = New-Object System.Drawing.Font('Microsoft YaHei', 28, [System.Drawing.FontStyle]::Bold)",
+        '$fmt = New-Object System.Drawing.StringFormat',
+        '$fmt.Alignment = "Center"; $fmt.LineAlignment = "Center"',
+        "$g.DrawString('" + safe + "', $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 60,180,680,240), $fmt)",
+        "$bmp.Save('" + file.replace(/'/g, "''") + "', [System.Drawing.Imaging.ImageFormat]::Png)",
+        '$g.Dispose(); $bmp.Dispose()',
+      ].join('; '));
+      if (!ok) return false;
+      await sendMedia(chatId, await uploadFile(file), 'image');
+      return true;
+    }
+    return false;
+  }
+
   async function reply(chatId, text, media) {
     const bubbles = toBubbles(text, maxBubbles);
     for (let index = 0; index < bubbles.length; index += 1) {
@@ -109,6 +195,9 @@ export function apply(ctx, config = {}) {
   async function handle(chat, message) {
     const content = message?.payload?.text;
     if (!content) return;
+    if (await handleCommand(chat.id, content)) return;
+
+    const created = !chats.get(chat.id)?.sessionId;
     const sessionId = await ensureSession(chat);
     turns.set(sessionId, { text: '', reasoning: '' });
     try {
@@ -117,7 +206,7 @@ export function apply(ctx, config = {}) {
           requestId: 'whale-' + Date.now().toString(36),
           sessionId,
           mode: 'queue',
-          content,
+          content: created ? (config.persona || DEFAULT_PERSONA) + '\n\n主人说：\n' + content : content,
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         new AbortController().signal,

@@ -334,8 +334,8 @@ export class LocalApiServer {
     }
 
     if (request.method === "POST" && route === "/bridge/restart") {
-      (this.host as unknown as { bridge?: { restart(): void } }).bridge?.restart();
-      this.json(response, 200, { ok: true, running: this.host.bridgeRunning, hint: this.host.bridgeHint });
+      // AI 已经只走 DSH 插件（跑在 DSH 进程里），主机不再代管任何桥
+      this.json(response, 410, { error: "已改为 DSH 插件模式，主机不再拉起桥" });
       return;
     }
 

@@ -32,7 +32,6 @@ import { MessageStore, MediaRecord, Peer } from "./store.js";
 import { loadIdentity } from "./identity.js";
 import { MediaHttpServer } from "./media-server.js";
 import { LocalApiServer } from "./api-server.js";
-import { BridgeRunner } from "./bridge.js";
 
 export type HostState = "stopped" | "starting" | "running" | "failed";
 
@@ -135,7 +134,6 @@ export class HostService extends EventEmitter {
   private wss: WebSocketServer | null = null;
   private mediaServer: MediaHttpServer | null = null;
   private apiServer: LocalApiServer | null = null;
-  private bridge: BridgeRunner | null = null;
 
   constructor(paths: HostPaths) {
     super();
@@ -177,14 +175,6 @@ export class HostService extends EventEmitter {
       publicKeyBase64: this.pairing.publicKeyBase64,
       name: this.pairing.deviceName,
     });
-  }
-
-  get bridgeRunning(): boolean {
-    return this.bridge?.running ?? false;
-  }
-
-  get bridgeHint(): string | null {
-    return this.bridge?.hint ?? null;
   }
 
   // ---------------- 初始化 ----------------
@@ -291,8 +281,6 @@ export class HostService extends EventEmitter {
       this.apiPort = this.apiServer.port;
       this.state = "running";
       log(this.paths, "服务已启动 ws=" + this.wsPort + " media=" + this.mediaPort + " api=" + this.apiPort + " lan=" + this.lanIp);
-      this.bridge = new BridgeRunner(this.paths, () => this.publish("status"));
-      this.bridge.start();
     } catch (error) {
       this.state = "failed";
       this.lastError = String(error);
@@ -303,8 +291,6 @@ export class HostService extends EventEmitter {
   }
 
   async stop(): Promise<void> {
-    this.bridge?.stop();
-    this.bridge = null;
     try {
       this.socket?.close();
     } catch {
@@ -332,7 +318,6 @@ export class HostService extends EventEmitter {
   }
 
   dispose(): void {
-    this.bridge?.stop();
     this.apiServer?.stop();
     this.mediaServer?.stop();
     this.wss?.close();
@@ -797,8 +782,8 @@ export class HostService extends EventEmitter {
       phoneOnline: this.phoneOnline,
       peer: this.peer?.name ?? null,
       protocol: 1,
-      bridgeRunning: this.bridgeRunning,
-      bridgeHint: this.bridgeHint,
+      // AI 现在只走 DSH 插件（插件跑在 DSH 进程里），主机不再拉起任何桥
+      aiMode: "dsh-plugin",
       lanIp: this.lanIp,
       wsPort: this.wsPort,
       mediaPort: this.mediaPort,

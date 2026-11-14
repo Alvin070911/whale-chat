@@ -41,7 +41,6 @@ export default function SettingsDialog({
   const [quietTo, setQuietTo] = useState(String(quiet.to ?? ""));
   const [autoStart, setAutoStart] = useState(false);
   const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
-  const [bridgeHint, setBridgeHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
@@ -55,9 +54,6 @@ export default function SettingsDialog({
       .catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    setBridgeHint(health?.bridgeHint ?? null);
-  }, [health?.bridgeHint]);
 
   const save = async () => {
     setBusy(true);
@@ -216,37 +212,11 @@ export default function SettingsDialog({
                   </div>
                 </div>
                 <div className="hint" style={{ textAlign: "left" }}>
-                  装上之后 AI 跑在 DSH 本体里，手里有全部工具（画图、语音、浏览器、文件），
-                  不再是另起 headless 进程。和下面那个「桥」二选一，别同时开。
+                  现在 AI 只走这条路：插件跑在 DSH 本体里，手里有全部工具（画图、语音、浏览器、文件）。
+                  主机不再另起 headless 进程，没装插件时 AI 会话不会回复。
                 </div>
               </div>
 
-              <div className="field">
-                <label>DSH 桥（headless 进程）</label>
-                <div className="row between">
-                  <span style={{ fontSize: 12.5, color: health?.bridgeRunning ? "#37d67a" : "var(--muted)" }}>
-                    {health?.bridgeRunning ? "运行中" : "未运行"}
-                    {bridgeHint ? " · " + bridgeHint : ""}
-                  </span>
-                  <button
-                    className="btn"
-                    onClick={async () => {
-                      try {
-                        const result = await api.restartBridge();
-                        setBridgeHint(result.hint);
-                        onToast(result.running ? "桥已重启" : "桥没起来：" + (result.hint ?? ""));
-                      } catch (error) {
-                        onToast(error instanceof Error ? error.message : "重启失败");
-                      }
-                    }}
-                  >
-                    重启
-                  </button>
-                </div>
-                <div className="hint" style={{ textAlign: "left" }}>
-                  说「/说 想听的话」让它发语音，「/画 想写的话」让它发图；它自己也会决定什么时候发
-                </div>
-              </div>
             </>
           )}
 

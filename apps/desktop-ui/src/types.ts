@@ -53,8 +53,7 @@ export interface Health {
   phoneOnline: boolean;
   peer: string | null;
   protocol: number;
-  bridgeRunning: boolean;
-  bridgeHint: string | null;
+  aiMode?: string;
   lanIp: string | null;
   dataDir: string;
   wsPort: number;

@@ -25,6 +25,7 @@ export default function App() {
   const [pairing, setPairing] = useState<PairingState | null>(null);
   const [unreadByChat, setUnreadByChat] = useState<Record<string, number>>({});
   const [failedSends, setFailedSends] = useState<{ id: string; chatId: string; text: string }[]>([]);
+  const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
   const [active, setActive] = useState("chat");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
@@ -63,6 +64,14 @@ export default function App() {
       const maxSeq = history.messages.reduce((max, item) => Math.max(max, item.seq), 0);
       if (maxSeq > 0) api.read(maxSeq).catch(() => undefined);
     }
+  }, []);
+
+  useEffect(() => {
+    window.whale?.dshPlugin("status")
+      .then((result) => {
+        if (result?.status) setDshPlugin(result.status);
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -308,8 +317,8 @@ export default function App() {
             <div className="chat-sub">
               <span>{subtitle}</span>
               {isAI && (
-                <span className={"pill" + (health?.bridgeRunning ? " ok" : " warn")}>
-                  {health?.bridgeRunning ? "桥在线" : "桥未运行"}
+                <span className={"pill" + (dshPlugin?.enabled ? " ok" : " warn")}>
+                  {dshPlugin?.enabled ? "DSH 插件" : "缺 DSH 插件"}
                 </span>
               )}
               {!isAI && !health?.phoneOnline && <span className="pill warn">离线</span>}

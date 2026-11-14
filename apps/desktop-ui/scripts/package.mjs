@@ -67,30 +67,6 @@ writeFileSync(
 );
 cpSync(path.join(appDir, "assets", "icon.ico"), path.join(outDir, "resources", "tray.ico"));
 
-const pluginSrc = path.join(repo, "plugins", "dsh-whale-chat");
-const pluginDst = path.join(outDir, "resources", "plugins", "dsh-whale-chat");
-cpSync(pluginSrc, pluginDst, {
-  recursive: true,
-  filter: (source) => !/[\\/](test|node_modules)[\\/]/.test(source),
-});
-// 已经配好的桥配置（本机 API key）一起带上，装完就能用 AI
-const dshPluginSrc = path.join(repo, "plugins", "dsh-whale-chat-plugin");
-if (existsSync(dshPluginSrc)) {
-  cpSync(dshPluginSrc, path.join(outDir, "resources", "plugins", "dsh-whale-chat-plugin"), { recursive: true });
-}
-
-const envCandidates = [
-  path.join(pluginSrc, "bridge.env"),
-  path.join(process.env.LOCALAPPDATA ?? "", "Programs", "WhaleChat", "plugins", "dsh-whale-chat", "bridge.env"),
-];
-const envSource = envCandidates.find((item) => item && existsSync(item));
-if (envSource) {
-  cpSync(envSource, path.join(pluginDst, "bridge.env"));
-  console.log("   带上已有的 bridge.env");
-} else {
-  console.log("   没有 bridge.env，AI 需要手动配置");
-}
-
 console.log("5/6 生成安装包…");
 const iscc = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Inno Setup 6", "ISCC.exe");
 if (process.env.WHALE_SKIP_ISCC === "1") {
