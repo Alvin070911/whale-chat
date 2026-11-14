@@ -274,9 +274,11 @@ export function MomentList({
 export function MeEntries({
   onHelp,
   onSettings,
+  onProfile,
 }: {
   onHelp: () => void;
   onSettings: () => void;
+  onProfile?: () => void;
 }) {
   return (
     <div className="pane">
@@ -284,6 +286,11 @@ export function MeEntries({
         <div className="pane-title">我的</div>
       </div>
       <div className="pane-list">
+        {onProfile && (
+          <button className="entry-row" onClick={onProfile}>
+            我的主页<span>›</span>
+          </button>
+        )}
         <button className="entry-row" onClick={onHelp}>
           帮助与反馈<span>›</span>
         </button>

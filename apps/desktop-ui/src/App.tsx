@@ -55,6 +55,9 @@ export default function App() {
   });
   const [menu, setMenu] = useState<{ x: number; y: number; chatId: string } | null>(null);
   const [myQr, setMyQr] = useState<string | null>(null);
+  const [nickname, setNickname] = useState(() => localStorage.getItem("whale.nickname") ?? "我");
+  const [signature, setSignature] = useState(() => localStorage.getItem("whale.signature") ?? "");
+  const [profileEditing, setProfileEditing] = useState(false);
   const [trayMuted, setTrayMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [call, setCall] = useState<CallSession | null>(null);
@@ -378,7 +381,7 @@ export default function App() {
         health={health}
         unread={unreadTotal}
         version={version}
-        onAvatar={() => setTab("me")}
+        onAvatar={() => setTab("profile")}
         onPair={() => setDialog("pair")}
         onSettings={() => setDialog("settings")}
         list={
@@ -416,7 +419,11 @@ export default function App() {
               refreshKey={refreshKey}
             />
           ) : (
-            <MeEntries onHelp={() => showToast("有问题就在聊天里说")} onSettings={() => setDialog("settings")} />
+            <MeEntries
+              onHelp={() => showToast("有问题就在聊天里说")}
+              onSettings={() => setDialog("settings")}
+              onProfile={() => setTab("profile")}
+            />
           )
         }
       >
@@ -570,26 +577,89 @@ export default function App() {
           )
         )}
 
-        {tab === "me" && (
+        {tab === "profile" && (
           <div className="profile-pane">
-            <div className="profile-head">
-              <div className="avatar big ai">🐋</div>
-              <div style={{ flex: 1 }}>
-                <div className="profile-name">我</div>
+            <div className="profile-hero">
+              <div className="avatar huge ai">🐋</div>
+              <div className="profile-hero-main">
+                <div className="profile-name big">{nickname || "我"}</div>
                 <div className="profile-sub">鲸聊号：whale_local</div>
-                <div className="profile-sub">{String(prefs.deviceName ?? "这台电脑")}</div>
+                <div className="profile-sub">{signature || "还没有签名"}</div>
               </div>
               {myQr && (
                 <div className="me-qr">
                   <img src={myQr} alt="我的二维码" />
-                  <div className="profile-sub" style={{ textAlign: "center" }}>扫我</div>
+                  <div className="profile-sub" style={{ textAlign: "center" }}>扫我加好友</div>
                 </div>
               )}
             </div>
-            <div className="profile-actions">
-              <button className="btn primary" onClick={() => setDialog("settings")}>打开设置</button>
-              <button className="btn" onClick={() => setDialog("pair")}>配对手机</button>
-              <button className="btn" onClick={() => showToast("有问题就在聊天里说")}>帮助与反馈</button>
+
+            {profileEditing ? (
+              <div className="profile-edit">
+                <div className="field">
+                  <label>昵称</label>
+                  <input value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="起个名字" />
+                </div>
+                <div className="field">
+                  <label>个性签名</label>
+                  <input value={signature} onChange={(event) => setSignature(event.target.value)} placeholder="说一句" />
+                </div>
+                <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      localStorage.setItem("whale.nickname", nickname);
+                      localStorage.setItem("whale.signature", signature);
+                      setProfileEditing(false);
+                      showToast("已保存");
+                    }}
+                  >
+                    保存
+                  </button>
+                  <button className="btn" onClick={() => setProfileEditing(false)}>取消</button>
+                </div>
+              </div>
+            ) : (
+              <div className="profile-actions">
+                <button className="btn primary" onClick={() => setProfileEditing(true)}>编辑资料</button>
+                <button className="btn" onClick={() => setDialog("pair")}>配对手机</button>
+                <button className="btn" onClick={() => setDialog("settings")}>设置</button>
+              </div>
+            )}
+
+            <div className="profile-rows">
+              <div><span>设备</span><strong>{String(prefs.deviceName ?? "这台电脑")}</strong></div>
+              <div><span>手机</span><strong>{health?.phoneOnline ? "已连接" : "未连接"}</strong></div>
+            </div>
+          </div>
+        )}
+
+        {tab === "me" && (
+          <div className="profile-pane">
+            <div className="settings-title">设置</div>
+            <div className="settings-group">
+              <div className="settings-group-title">通用</div>
+              <div className="settings-row" onClick={() => setDialog("settings")}>
+                <span>外观与主题</span><em>›</em>
+              </div>
+              <div className="settings-row" onClick={() => setDialog("settings")}>
+                <span>开机自启 / 托盘</span><em>›</em>
+              </div>
+              <div className="settings-row" onClick={() => setDialog("settings")}>
+                <span>通知与免打扰</span><em>›</em>
+              </div>
+            </div>
+            <div className="settings-group">
+              <div className="settings-group-title">账号</div>
+              <div className="settings-row" onClick={() => setTab("profile")}>
+                <span>我的资料</span><em>›</em>
+              </div>
+              <div className="settings-row" onClick={() => setDialog("pair")}>
+                <span>配对手机</span><em>›</em>
+              </div>
+              <div className="settings-row" onClick={() => setDialog("settings")}>
+                <span>解除配对</span><em>›</em>
+              </div>
             </div>
           </div>
         )}

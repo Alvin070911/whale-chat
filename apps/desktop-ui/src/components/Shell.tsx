@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Health } from "../types";
 import { SettingsIcon } from "../Icons";
 
-export type Tab = "chat" | "contacts" | "moments" | "me";
+export type Tab = "chat" | "contacts" | "moments" | "me" | "profile";
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: "chat", icon: "💬", label: "聊天" },
@@ -61,7 +61,9 @@ export function NavRail({
   onPair: () => void;
   onSettings: () => void;
 }) {
-  const activeIndex = Math.max(0, TABS.findIndex((item) => item.id === tab));
+  const foundIndex = TABS.findIndex((item) => item.id === tab);
+  const activeIndex = foundIndex < 0 ? 0 : foundIndex;
+  const showIndicator = foundIndex >= 0;
 
   return (
     <nav className="rail">
@@ -72,7 +74,10 @@ export function NavRail({
         {/* 临界阻尼弹簧滑动的高亮条 */}
         <span
           className="rail-indicator"
-          style={{ transform: "translate3d(0," + activeIndex * 54 + "px,0)" }}
+          style={{
+            transform: "translate3d(0," + activeIndex * 54 + "px,0)",
+            opacity: showIndicator ? 1 : 0,
+          }}
         />
         {TABS.map((item) => (
           <button
