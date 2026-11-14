@@ -70,6 +70,9 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.whalechat.whalechat.net.CallUi
 import com.whalechat.whalechat.net.ClientStatus
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import com.whalechat.whalechat.R
 import com.whalechat.whalechat.net.Notifications
 import com.whalechat.whalechat.net.WhaleClient
 import com.whalechat.whalechat.protocol.ChatMessage
@@ -224,29 +227,62 @@ private fun CallOverlay(controller: com.whalechat.whalechat.net.CallController, 
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (call.incoming) {
-                CallButton("接听", Color(0xFF37D67A)) { controller.accept() }
-                CallButton("挂断", Color(0xFFFF5F70)) { controller.decline() }
+                CallButton(
+                    label = "接听",
+                    background = Color(0xFF37D67A),
+                    icon = R.drawable.ic_phone,
+                    onClick = { controller.accept() },
+                )
+                CallButton(
+                    label = "挂断",
+                    background = Color(0xFFFF3B4E),
+                    icon = R.drawable.ic_phone_off,
+                    onClick = { controller.decline() },
+                )
             } else {
-                CallButton(if (muted) "取消静音" else "静音", Color(0xFF2A2D36)) {
-                    muted = controller.toggleMute()
-                }
-                CallButton("挂断", Color(0xFFFF5F70)) { controller.hangup() }
+                CallButton(
+                    label = if (muted) "取消静音" else "静音",
+                    background = Color(0xFF2A2D36),
+                    icon = if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic,
+                    onClick = { muted = controller.toggleMute() },
+                )
+                // 红底圆形，点一下就挂断
+                CallButton(
+                    label = "挂断",
+                    background = Color(0xFFFF3B4E),
+                    icon = R.drawable.ic_phone_off,
+                    onClick = { controller.hangup() },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CallButton(label: String, color: Color, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(width = 84.dp, height = 44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(color)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = Color.White, fontSize = 13.sp)
+private fun CallButton(
+    label: String,
+    background: Color,
+    icon: Int,
+    onClick: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(60.dp)
+                .clip(CircleShape)
+                .background(background)
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
     }
 }
 
@@ -441,7 +477,14 @@ internal fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                TextButton(onClick = onBack) { Text("‹", fontSize = 22.sp, color = WhaleColors.current.text) }
+                TextButton(onClick = onBack) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_left),
+                        contentDescription = "返回",
+                        tint = WhaleColors.current.text,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -474,9 +517,23 @@ internal fun ChatScreen(
             TextButton(onClick = {
                 searchOpen = !searchOpen
                 if (!searchOpen) searchQuery = ""
-            }) { Text("🔍", fontSize = 15.sp) }
+            }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = "搜索",
+                    tint = WhaleColors.current.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Box {
-                TextButton(onClick = { menuOpen = true }) { Text("⋯", fontSize = 20.sp, color = WhaleColors.current.muted) }
+                TextButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_menu),
+                        contentDescription = "更多",
+                        tint = WhaleColors.current.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("重新连接") }, onClick = {
                         menuOpen = false
@@ -586,7 +643,14 @@ internal fun ChatScreen(
         ) {
             var attachOpen by remember { mutableStateOf(false) }
             Box {
-                TextButton(onClick = { attachOpen = true }) { Text("＋", fontSize = 22.sp, color = WhaleColors.current.muted) }
+                TextButton(onClick = { attachOpen = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plus),
+                        contentDescription = "附件",
+                        tint = WhaleColors.current.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
                     DropdownMenuItem(text = { Text("图片") }, onClick = {
                         attachOpen = false
@@ -632,7 +696,12 @@ internal fun ChatScreen(
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(if (recording) "■" else "🎤", color = if (recording) Color.White else WhaleColors.current.muted, fontSize = 15.sp)
+                    Icon(
+                    painter = painterResource(if (recording) R.drawable.ic_pause else R.drawable.ic_mic),
+                    contentDescription = if (recording) "停止录音" else "录音",
+                    tint = if (recording) Color.White else WhaleColors.current.muted,
+                    modifier = Modifier.size(20.dp),
+                )
                 }
             }
             Spacer(Modifier.width(6.dp))
@@ -649,7 +718,12 @@ internal fun ChatScreen(
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("➤", color = if (input.isBlank()) WhaleColors.current.muted else Color.White, fontSize = 16.sp)
+                    Icon(
+                    painter = painterResource(R.drawable.ic_send),
+                    contentDescription = "发送",
+                    tint = if (input.isBlank()) WhaleColors.current.muted else Color.White,
+                    modifier = Modifier.size(19.dp),
+                )
                 }
             }
         }
@@ -980,7 +1054,12 @@ private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMess
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (playing) "⏸" else "▶", color = voiceColor, fontSize = 14.sp)
+        Icon(
+            painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+            contentDescription = if (playing) "暂停" else "播放",
+            tint = voiceColor,
+            modifier = Modifier.size(15.dp),
+        )
         Spacer(Modifier.width(8.dp))
         Text(
             (message.durationMs() / 1000).toString() + "\"",

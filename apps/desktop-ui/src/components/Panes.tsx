@@ -3,6 +3,7 @@ import { api, mediaUrl } from "../api";
 import type { ConversationInfo, SpaceMoment, SpaceNote, SpacePhoto, WhaleMessage } from "../types";
 import { PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
 import { useSpringScroller } from "../spring";
+import { ChatIcon, ChevronRight, UserIcon, WhaleLogo } from "../Icons";
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
@@ -89,7 +90,7 @@ export function ConversationList({
               onContextMenu={(event) => onContextMenu(event, item.id)}
             >
               <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
-                {item.kind === "ai" ? "🐋" : "💬"}
+                {item.kind === "ai" ? <WhaleLogo size={16} /> : <ChatIcon size={15} />}
               </div>
               <div className="conv-main">
                 <div className="conv-title">
@@ -159,7 +160,7 @@ export function ContactList({
                 onDoubleClick={() => onOpenChat(item.id)}
               >
                 <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
-                  {item.kind === "ai" ? "🐋" : "💬"}
+                  {item.kind === "ai" ? <WhaleLogo size={16} /> : <ChatIcon size={15} />}
                 </div>
                 <div className="conv-main">
                   <div className="conv-title">
@@ -288,14 +289,14 @@ export function MeEntries({
       <div className="pane-list">
         {onProfile && (
           <button className="entry-row" onClick={onProfile}>
-            我的主页<span>›</span>
+            我的主页<ChevronRight size={13} />
           </button>
         )}
         <button className="entry-row" onClick={onHelp}>
-          帮助与反馈<span>›</span>
+          帮助与反馈<ChevronRight size={13} />
         </button>
         <button className="entry-row" onClick={onSettings}>
-          <SettingsIcon size={15} /> 设置<span>›</span>
+          <SettingsIcon size={15} /> 设置<ChevronRight size={13} />
         </button>
       </div>
     </div>
@@ -365,7 +366,7 @@ export function MomentDetail({ momentId, onChanged }: { momentId: string; onChan
   return (
     <div className="moment-detail">
       <div className="moment-detail-head">
-        <div className={"avatar" + (moment.author === "dsh" ? " ai" : "")}>{moment.author === "dsh" ? "🐋" : "我"}</div>
+        <div className={"avatar" + (moment.author === "dsh" ? " ai" : "")}>{moment.author === "dsh" ? <WhaleLogo size={20} /> : <UserIcon size={18} />}</div>
         <div>
           <div className="profile-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
           <div className="profile-sub">{timeAgo(moment.createdAt)}</div>

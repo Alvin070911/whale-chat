@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Health } from "../types";
-import { SettingsIcon } from "../Icons";
+import {
+  ChatIcon,
+  CloseIcon,
+  ContactsIcon,
+  GlobeIcon,
+  MaximizeIcon,
+  MenuIcon,
+  MinimizeIcon,
+  SettingsIcon,
+  SmartphoneIcon,
+  UserIcon,
+  WhaleLogo,
+} from "../Icons";
 
 export type Tab = "chat" | "contacts" | "moments" | "me" | "profile";
 
-const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: "chat", icon: "💬", label: "聊天" },
-  { id: "contacts", icon: "👥", label: "通讯" },
-  { id: "moments", icon: "🌏", label: "动态" },
-  { id: "me", icon: "👤", label: "我的" },
+const TABS: { id: Tab; Icon: (props: { size?: number }) => JSX.Element; label: string }[] = [
+  { id: "chat", Icon: ChatIcon, label: "聊天" },
+  { id: "contacts", Icon: ContactsIcon, label: "通讯" },
+  { id: "moments", Icon: GlobeIcon, label: "动态" },
+  { id: "me", Icon: UserIcon, label: "我的" },
 ];
 
 /** 自绘标题栏：可拖动，右侧三个窗口按钮。 */
@@ -25,20 +37,20 @@ export function TitleBar({
     <div className="titlebar">
       {onToggleList && (
         <button className="win-btn side" onClick={onToggleList} title="收起/展开列表">
-          ☰
+          <MenuIcon size={14} />
         </button>
       )}
       <div className="titlebar-drag">
-        <div className="titlebar-logo">🐋</div>
+        <div className="titlebar-logo"><WhaleLogo size={16} /></div>
         <div className="titlebar-title">
           鲸聊
           {subtitle ? <span className="titlebar-sub"> · {subtitle}</span> : null}
         </div>
       </div>
       <div className="titlebar-buttons">
-        <button className="win-btn" onClick={() => void window.whale?.winMinimize()} title="最小化">—</button>
-        <button className="win-btn" onClick={() => void window.whale?.winToggleMaximize()} title="最大化">□</button>
-        <button className="win-btn close" onClick={() => void window.whale?.winClose()} title="关闭">×</button>
+        <button className="win-btn" onClick={() => void window.whale?.winMinimize()} title="最小化"><MinimizeIcon size={12} /></button>
+        <button className="win-btn" onClick={() => void window.whale?.winToggleMaximize()} title="最大化"><MaximizeIcon size={12} /></button>
+        <button className="win-btn close" onClick={() => void window.whale?.winClose()} title="关闭"><CloseIcon size={13} /></button>
       </div>
     </div>
   );
@@ -67,8 +79,8 @@ export function NavRail({
 
   return (
     <nav className="rail">
-      <button className="rail-avatar" onClick={onAvatar} title="我的">
-        🐋
+      <button className="rail-avatar" onClick={onAvatar} title="我的主页">
+        <WhaleLogo size={26} />
       </button>
       <div className="rail-tabs">
         {/* 临界阻尼弹簧滑动的高亮条 */}
@@ -86,7 +98,7 @@ export function NavRail({
             onClick={() => onChange(item.id)}
             title={item.label}
           >
-            <span className="rail-icon">{item.icon}</span>
+            <span className="rail-icon"><item.Icon size={18} /></span>
             <span className="rail-label">{item.label}</span>
             {item.id === "chat" && unread > 0 && <span className="rail-badge">{unread > 99 ? "99+" : unread}</span>}
           </button>
@@ -98,7 +110,7 @@ export function NavRail({
           onClick={onPair}
           title={health?.phoneOnline ? "手机已连接" : "配对手机"}
         >
-          <span className="rail-icon">📱</span>
+          <span className="rail-icon"><SmartphoneIcon size={18} /></span>
           <span className="rail-label">设备</span>
         </button>
         <button className="rail-tab small" onClick={onSettings} title="设置">

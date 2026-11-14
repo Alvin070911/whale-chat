@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, mediaUrl } from "../api";
 import type { Prefs, SpaceMoment, SpaceNote, SpacePhoto } from "../types";
-import { CloseIcon, PaperclipIcon, PlusIcon, TrashIcon } from "../Icons";
+import { CloseIcon, PaperclipIcon, PlusIcon, TrashIcon, UserIcon, WhaleLogo } from "../Icons";
 
 type Tab = "moments" | "album" | "guestbook" | "dress";
 type FeedKind = "moment" | "photo" | "note";
@@ -215,7 +215,7 @@ export default function SpaceView({
                   <div className="moment" key={note.id}>
                     <div className="moment-head">
                       <div className={"avatar tiny " + (note.author === "dsh" ? "ai" : "")}>
-                        {note.author === "dsh" ? "🐋" : "我"}
+                        {note.author === "dsh" ? <WhaleLogo size={14} /> : <UserIcon size={13} />}
                       </div>
                       <div style={{ flex: 1 }}>
                         <div className="moment-name">{note.author === "dsh" ? "大肥鱼" : "我"}</div>
@@ -231,7 +231,7 @@ export default function SpaceView({
                 <div className="moment" key={moment.id}>
                   <div className="moment-head">
                     <div className={"avatar tiny " + (moment.author === "dsh" ? "ai" : "")}>
-                      {moment.author === "dsh" ? "🐋" : "我"}
+                      {moment.author === "dsh" ? <WhaleLogo size={14} /> : <UserIcon size={13} />}
                     </div>
                     <div style={{ flex: 1 }}>
                       <div className="moment-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
@@ -354,7 +354,7 @@ export default function SpaceView({
             {notes.map((note) => (
               <div className="note" key={note.id}>
                 <div className={"avatar tiny " + (note.author === "dsh" ? "ai" : "")}>
-                  {note.author === "dsh" ? "🐋" : "我"}
+                  {note.author === "dsh" ? <WhaleLogo size={14} /> : <UserIcon size={13} />}
                 </div>
                 <div style={{ flex: 1 }}>
                   <div className="note-text">{note.text}</div>
@@ -477,7 +477,7 @@ export function NotifyPanel({ refreshKey }: { refreshKey: number }) {
     <div className="notify-list">
       {alerts.map((item) => (
         <div className="note" key={item.id}>
-          <div className="avatar tiny ai">🐋</div>
+          <div className="avatar tiny ai"><WhaleLogo size={13} /></div>
           <div style={{ flex: 1 }}>
             <div className="note-text">{item.text}</div>
             <div className="moment-time">{timeAgo(item.at)}</div>

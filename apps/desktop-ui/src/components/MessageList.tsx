@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WhaleMessage } from "../types";
 import { mediaUrl } from "../api";
 import { bytes, dayLabel, duration, hourMinute } from "../format";
-import { ChevronRight, DownloadIcon, PauseIcon, PlayIcon, TrashIcon } from "../Icons";
+import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
 import { useSpringScroller } from "../spring";
 
 function reasoningTitle(text: string): string {
@@ -247,7 +247,7 @@ export default function MessageList({
                     className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
                     style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
                   >
-                    {message.sender === "dsh" ? "🐋" : mine ? "💻" : "📱"}
+                    {message.sender === "dsh" ? <WhaleLogo size={17} /> : mine ? <LaptopIcon size={16} /> : <SmartphoneIcon size={16} />}
                   </div>
                   <div className="msg-col">
                     {message.reasoning ? <Reasoning text={message.reasoning} /> : null}

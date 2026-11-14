@@ -11,7 +11,8 @@ import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
 import CallOverlay, { type CallSession } from "./components/CallOverlay";
-import { CloseIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, VideoIcon } from "./Icons";
+import { ChatIcon, ChevronLeft, CloseIcon, PencilIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon, VideoIcon } from "./Icons";
+import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
 
 type Dialog = "pair" | "settings" | "new" | null;
@@ -430,7 +431,7 @@ export default function App() {
         {tab === "chat" && (
           <>
             <header className="chat-header">
-              <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? "🐋" : "💬"}</div>
+              <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? <WhaleLogo size={20} /> : <ChatIcon size={18} />}</div>
               <div>
                 <div className="chat-title">{conversation?.title ?? "聊天"}</div>
                 <div className="chat-sub">
@@ -451,7 +452,7 @@ export default function App() {
                   </>
                 )}
                 {isAI && conversation && (
-                  <button className="icon-btn" title="编辑人设" onClick={() => setPersonaFor(conversation.id)}>✎</button>
+                  <button className="icon-btn" title="编辑人设" onClick={() => setPersonaFor(conversation.id)}><PencilIcon size={16} /></button>
                 )}
                 {isAI && conversation && (
                   <button
@@ -509,7 +510,7 @@ export default function App() {
                 <>
                   <div className="profile-head">
                     <div className={"avatar big" + (target.kind === "ai" ? " ai" : "")}>
-                      {target.kind === "ai" ? "🐋" : "💬"}
+                      {target.kind === "ai" ? <WhaleLogo size={26} /> : <ChatIcon size={24} />}
                     </div>
                     <div>
                       <div className="profile-name">
@@ -546,7 +547,7 @@ export default function App() {
           spacePage ? (
             <div className="space-page">
               <div className="space-page-head">
-                <button className="icon-btn" title="返回" onClick={() => setSpacePage(null)}>‹</button>
+                <button className="icon-btn" title="返回" onClick={() => setSpacePage(null)}><ChevronLeft size={16} /></button>
                 <span>
                   {spacePage === "moments" ? "说说" : spacePage === "album" ? "相册" : spacePage === "guestbook" ? "留言" : "信息"}
                 </span>
@@ -580,7 +581,7 @@ export default function App() {
         {tab === "profile" && (
           <div className="profile-pane">
             <div className="profile-hero">
-              <div className="avatar huge ai">🐋</div>
+              <div className="avatar huge ai"><WhaleLogo size={44} /></div>
               <div className="profile-hero-main">
                 <div className="profile-name big">{nickname || "我"}</div>
                 <div className="profile-sub">鲸聊号：whale_local</div>

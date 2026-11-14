@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.whalechat.whalechat.R
 import com.whalechat.whalechat.net.WhaleClient
 import com.whalechat.whalechat.protocol.ConversationInfo
 
@@ -93,7 +95,12 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
 @Composable
 private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
     val colors = WhaleColors.current
-    val items = listOf("💬" to "聊天", "👥" to "联系人", "🌏" to "动态", "👤" to "我的")
+    val items = listOf(
+        R.drawable.ic_chat to "聊天",
+        R.drawable.ic_contacts to "联系人",
+        R.drawable.ic_globe to "动态",
+        R.drawable.ic_user to "我的",
+    )
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxWidth()
@@ -135,7 +142,12 @@ private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(icon, fontSize = 18.sp)
+                Icon(
+                    painter = androidx.compose.ui.res.painterResource(icon),
+                    contentDescription = label,
+                    tint = if (on) colors.accent else colors.muted,
+                    modifier = Modifier.size(21.dp),
+                )
                 Text(
                     label,
                     fontSize = 10.5.sp,
@@ -177,7 +189,14 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                             .background(if (conversation.kind == "ai") colors.ai else colors.surface2),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(if (conversation.kind == "ai") "🐋" else "💬", fontSize = 18.sp)
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(
+                                if (conversation.kind == "ai") R.drawable.ic_whale else R.drawable.ic_chat,
+                            ),
+                            contentDescription = null,
+                            tint = if (conversation.kind == "ai") colors.accent else colors.muted,
+                            modifier = Modifier.size(19.dp),
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
