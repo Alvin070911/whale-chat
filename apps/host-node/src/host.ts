@@ -812,7 +812,33 @@ export class HostService extends EventEmitter {
   }
 
   private publish(type: string, data?: unknown): void {
-    this.emit("event", { type, data });
+    let payload = data;
+    if (payload === undefined) {
+      switch (type) {
+        case "status":
+          payload = this.health();
+          break;
+        case "typing":
+          payload = { typing: this.peerTyping };
+          break;
+        case "pairing":
+          payload = {
+            pairing: this.pairing
+              ? { code: this.pairingCode, expiresAt: this.pairing.expiresAt, host: this.pairing.hostAddress }
+              : null,
+          };
+          break;
+        case "peer":
+          payload = { peer: this.peer, phoneOnline: this.phoneOnline };
+          break;
+        case "conversations":
+          payload = { conversations: this.sortedConversations() };
+          break;
+        default:
+          payload = undefined;
+      }
+    }
+    this.emit("event", { type, data: payload });
   }
 }
 

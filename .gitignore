@@ -44,3 +44,8 @@ node_modules/
 dist-electron/
 packages/*/dist/
 *.tsbuildinfo
+
+# --- Android (Kotlin 工程) ---
+.gradle/
+apps/android-kotlin/local.properties
+apps/android-kotlin/app/build/

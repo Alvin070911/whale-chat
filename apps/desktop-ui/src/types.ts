@@ -1,0 +1,107 @@
+export type MessageType =
+  | "text" | "image" | "video" | "voice" | "file" | "sticker"
+  | "system" | "call-offer" | "call-answer" | "call-ice";
+
+export type MessageStatus = "sending" | "sent" | "delivered" | "read" | "failed";
+
+export interface Payload {
+  type: MessageType;
+  text?: string;
+  mediaId?: string;
+  width?: number;
+  height?: number;
+  size?: number;
+  mimeType?: string;
+  caption?: string;
+  durationMs?: number;
+  thumbMediaId?: string;
+  name?: string;
+  stickerId?: string;
+  packId?: string;
+  code?: string;
+  callId?: string;
+  phase?: "offer" | "answer" | "ice";
+  sdp?: string;
+  candidate?: string;
+}
+
+export interface WhaleMessage {
+  id: string;
+  chatId: string;
+  sender: "pc" | "mobile" | "dsh" | string;
+  ts: number;
+  seq: number;
+  replyTo?: string;
+  status: MessageStatus;
+  reasoning?: string;
+  type: MessageType;
+  payload: Payload;
+}
+
+export interface ConversationInfo {
+  id: string;
+  title: string;
+  kind: "chat" | "ai";
+  role: string;
+  updatedAt: number;
+}
+
+export interface Health {
+  ok: boolean;
+  device: string;
+  cursor: number;
+  phoneOnline: boolean;
+  peer: string | null;
+  protocol: number;
+  bridgeRunning: boolean;
+  bridgeHint: string | null;
+  lanIp: string | null;
+  dataDir: string;
+  wsPort: number;
+  mediaPort: number;
+  apiPort: number;
+}
+
+export interface PairingState {
+  code: string;
+  expiresAt: number;
+  host: string;
+  port: number;
+}
+
+export interface Prefs {
+  deviceName?: string;
+  closeToTray?: boolean;
+  theme?: "dark" | "light";
+  accent?: string;
+  bubbleRadius?: number;
+  fontSize?: number;
+  [key: string]: unknown;
+}
+
+export interface State {
+  health: Health;
+  conversations: ConversationInfo[];
+  messages: WhaleMessage[];
+  unread: number;
+  unreadByChat: Record<string, number>;
+  typing: boolean;
+  pairing: PairingState | null;
+  prefs: Prefs;
+}
+
+export interface IncomingFile {
+  name: string;
+  size: number;
+  mimeType: string;
+  bytes: Uint8Array;
+  kind: "image" | "video" | "voice" | "file";
+  durationMs?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface HostEvent {
+  type: string;
+  data?: unknown;
+}

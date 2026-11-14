@@ -1,0 +1,477 @@
+package com.whalechat.whalechat.net
+
+import android.content.Context
+import com.whalechat.whalechat.data.AppPrefs
+import com.whalechat.whalechat.data.MessageStore
+import com.whalechat.whalechat.protocol.Base64
+import com.whalechat.whalechat.protocol.ChatMessage
+import com.whalechat.whalechat.protocol.ConversationInfo
+import com.whalechat.whalechat.protocol.Crypto
+import com.whalechat.whalechat.protocol.Frame
+import com.whalechat.whalechat.protocol.PairingPayload
+import com.whalechat.whalechat.protocol.ProtocolException
+import com.whalechat.whalechat.protocol.SecureChannel
+import com.whalechat.whalechat.protocol.Wire
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.io.File
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+enum class ClientStatus { Idle, Connecting, Pairing, Connected, Error }
+
+/** 手机端连接：配对、加密收发、断线重连、媒体上传下载。 */
+class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageStore) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val http = OkHttpClient.Builder()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private var socket: WebSocket? = null
+    private var channel: SecureChannel? = null
+    private var master: ByteArray? = null
+    private var pendingPairToken: String? = null
+    private var reconnectJob: Job? = null
+    private var retry = 0
+    private var closing = false
+    private var maxSeq = 0L
+    private val frameLock = Mutex()
+
+    private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val messages: StateFlow<List<ChatMessage>> = _messages
+
+    private val _conversations = MutableStateFlow<List<ConversationInfo>>(emptyList())
+    val conversations: StateFlow<List<ConversationInfo>> = _conversations
+
+    private val _status = MutableStateFlow(ClientStatus.Idle)
+    val status: StateFlow<ClientStatus> = _status
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    private val _hostTyping = MutableStateFlow(false)
+    val hostTyping: StateFlow<Boolean> = _hostTyping
+
+    private val _hostName = MutableStateFlow(prefs.host.ifEmpty { "这台电脑" })
+    val hostName: StateFlow<String> = _hostName
+
+    var activeChatId: String = "chat"
+        private set
+
+    val connected: Boolean get() = _status.value == ClientStatus.Connected
+    val paired: Boolean get() = prefs.paired
+
+    fun init() {
+        val stored = store.recent(500)
+        _messages.value = stored
+        maxSeq = store.maxSeq()
+        val conversations = store.conversations().ifEmpty {
+            listOf(ConversationInfo("chat", "聊天", "chat"))
+        }
+        _conversations.value = conversations
+        scope.launch {
+            runCatching {
+                val saved = prefs.master()
+                if (saved != null) {
+                    master = saved
+                    channel = SecureChannel(saved, hostSide = false)
+                }
+            }
+        }
+    }
+
+    fun selectChat(chatId: String) {
+        activeChatId = chatId
+    }
+
+    fun messagesOf(chatId: String): List<ChatMessage> = _messages.value.filter { it.chatId == chatId }
+
+    // ---------------- 配对 ----------------
+
+    fun pair(payload: PairingPayload) {
+        prefs.host = payload.host
+        prefs.port = payload.port
+        prefs.hostPublicKey = payload.publicKeyBase64
+        if (payload.name.isNotEmpty()) _hostName.value = payload.name
+        pendingPairToken = payload.token
+        _status.value = ClientStatus.Pairing
+        _error.value = null
+        openSocket()
+    }
+
+    fun unpair() {
+        disconnect()
+        prefs.clearPairing()
+        master = null
+        channel = null
+        _status.value = ClientStatus.Idle
+    }
+
+    // ---------------- 连接 ----------------
+
+    fun connect() {
+        if (!prefs.paired) return
+        if (_status.value == ClientStatus.Connecting || _status.value == ClientStatus.Connected) return
+        pendingPairToken = null
+        closing = false
+        _status.value = ClientStatus.Connecting
+        _error.value = null
+        openSocket()
+    }
+
+    private fun openSocket() {
+        val host = prefs.host
+        if (host.isEmpty()) {
+            _error.value = "还没填电脑地址"
+            _status.value = ClientStatus.Error
+            return
+        }
+        socket?.close(1000, null)
+        val request = Request.Builder().url("ws://" + host + ":" + prefs.port).build()
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                val token = pendingPairToken
+                if (token != null) {
+                    webSocket.send(
+                        Wire.pairRequest(token, prefs.deviceName, prefs.publicKeyBase64()),
+                    )
+                    return
+                }
+                webSocket.send(
+                    Wire.hello(
+                        deviceId = prefs.deviceId ?: "",
+                        name = prefs.deviceName,
+                        platform = "android",
+                        appVersion = "0.3.0",
+                        since = maxSeq,
+                    ),
+                )
+                val saved = master ?: prefs.master()
+                if (saved != null) {
+                    master = saved
+                    channel = SecureChannel(saved, hostSide = false)
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                scope.launch {
+                    frameLock.withLock {
+                        try {
+                            handleRaw(text)
+                        } catch (error: Exception) {
+                            _error.value = error.message
+                        }
+                    }
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                _status.value = ClientStatus.Idle
+                _error.value = "连不上电脑：" + (t.message ?: "网络错误")
+                scheduleReconnect()
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                _status.value = ClientStatus.Idle
+                scheduleReconnect()
+            }
+        })
+    }
+
+    private fun scheduleReconnect() {
+        if (closing || !prefs.paired) return
+        reconnectJob?.cancel()
+        val wait = minOf(15000L, 2000L + retry * 2000L)
+        retry += 1
+        reconnectJob = scope.launch {
+            delay(wait)
+            if (!closing && _status.value != ClientStatus.Connected) connect()
+        }
+    }
+
+    fun disconnect() {
+        closing = true
+        reconnectJob?.cancel()
+        socket?.close(1000, "bye")
+        socket = null
+        channel = null
+        _status.value = ClientStatus.Idle
+    }
+
+    // ---------------- 帧处理 ----------------
+
+    private fun handleRaw(text: String) {
+        val element = Wire.json.parseToJsonElement(text) as? JsonObject ?: return
+        if (SecureChannel.isEncrypted(element)) {
+            val current = channel ?: return
+            val clear = current.open(element)
+            handleFrame(Wire.parse(clear))
+            return
+        }
+        handleFrame(Wire.parse(text))
+    }
+
+    private fun handleFrame(frame: Frame) {
+        when (frame.type) {
+            "pair.ok" -> {
+                val serverKey = frame.str("serverPublicKey") ?: return
+                val deviceId = frame.str("deviceId") ?: return
+                val derived = Crypto.deriveSessionSecret(
+                    prefs.privateKey(),
+                    Base64.decode(serverKey),
+                )
+                master = derived
+                channel = SecureChannel(derived, hostSide = false)
+                prefs.saveMaster(derived)
+                prefs.deviceId = deviceId
+                prefs.hostPublicKey = serverKey
+                pendingPairToken = null
+                _status.value = ClientStatus.Connected
+                _error.value = null
+            }
+
+            "welcome" -> {
+                _status.value = ClientStatus.Connected
+                _error.value = null
+                retry = 0
+                frame.str("serverName")?.let { _hostName.value = it }
+                val cursor = frame.long("cursor") ?: 0L
+                if (cursor > maxSeq) send(Wire.syncRequest(maxSeq))
+            }
+
+            "msg" -> {
+                val message = frame.obj("message") ?: return
+                applyIncoming(ChatMessage.fromJson(message))
+            }
+
+            "ack" -> {
+                val id = frame.str("messageId") ?: return
+                val status = frame.str("status") ?: "delivered"
+                store.updateStatus(id, status)
+                _messages.value = _messages.value.map { if (it.id == id) it.copy(status = status) else it }
+            }
+
+            "conversations" -> {
+                val list = frame.array("conversations")?.map { ConversationInfo.fromJson(it) } ?: return
+                _conversations.value = list
+                store.clearConversations()
+                list.forEach { store.saveConversation(it) }
+            }
+
+            "typing" -> {
+                _hostTyping.value = frame.bool("typing") ?: false
+            }
+
+            "sync.res" -> {
+                val list = frame.array("messages") ?: return
+                list.forEach { applyIncoming(ChatMessage.fromJson(it)) }
+                if (frame.bool("hasMore") == true) send(Wire.syncRequest(maxSeq))
+            }
+
+            "ping" -> send(Wire.pong())
+
+            "error" -> {
+                _error.value = frame.str("message") ?: "出错了"
+                if (frame.str("code") == "unpaired") _status.value = ClientStatus.Error
+            }
+        }
+    }
+
+    private fun applyIncoming(message: ChatMessage) {
+        store.upsert(message)
+        maxSeq = maxOf(maxSeq, message.seq)
+        val current = _messages.value
+        val index = current.indexOfFirst { it.id == message.id }
+        val next = if (index >= 0) {
+            current.toMutableList().also { it[index] = message }
+        } else {
+            (current + message).toMutableList()
+        }
+        next.sortWith(compareBy({ if (it.seq == 0L) Long.MAX_VALUE else it.seq }, { it.ts }))
+        _messages.value = next.toList()
+    }
+
+    private fun send(text: String) {
+        val current = channel
+        val ws = socket
+        if (ws == null) return
+        if (current == null) {
+            ws.send(text)
+            return
+        }
+        val sealed = current.seal(text)
+        ws.send(sealed.toString())
+    }
+
+    // ---------------- 发送 ----------------
+
+    fun sendText(text: String) {
+        val value = text.trim()
+        if (value.isEmpty()) return
+        persistOutgoing(ChatMessage.text(activeChatId, value))
+    }
+
+    fun sendSticker(stickerId: String) {
+        val message = ChatMessage(
+            id = "m_" + System.currentTimeMillis().toString(36),
+            chatId = activeChatId,
+            sender = "mobile",
+            ts = System.currentTimeMillis(),
+            seq = 0L,
+            type = "sticker",
+            payload = kotlinx.serialization.json.buildJsonObject {
+                put("stickerId", kotlinx.serialization.json.JsonPrimitive(stickerId))
+            },
+            status = "sending",
+        )
+        persistOutgoing(message)
+    }
+
+    private fun persistOutgoing(message: ChatMessage) {
+        store.upsert(message)
+        _messages.value = _messages.value + message
+        send(Wire.message(message).toString())
+    }
+
+    fun sendImage(bytes: ByteArray, name: String, mime: String) {
+        scope.launch {
+            try {
+                val id = upload(bytes, name, mime)
+                persistOutgoing(
+                    ChatMessage.media(activeChatId, "image", id, name, bytes.size.toLong(), mime),
+                )
+            } catch (error: Exception) {
+                _error.value = "发送图片失败：" + (error.message ?: "")
+            }
+        }
+    }
+
+    fun sendFile(bytes: ByteArray, name: String, mime: String) {
+        scope.launch {
+            try {
+                val id = upload(bytes, name, mime)
+                persistOutgoing(ChatMessage.media(activeChatId, "file", id, name, bytes.size.toLong(), mime))
+            } catch (error: Exception) {
+                _error.value = "发送文件失败：" + (error.message ?: "")
+            }
+        }
+    }
+
+    fun sendVideo(bytes: ByteArray, name: String, mime: String, durationMs: Long) {
+        scope.launch {
+            try {
+                val id = upload(bytes, name, mime)
+                persistOutgoing(
+                    ChatMessage.media(activeChatId, "video", id, name, bytes.size.toLong(), mime, durationMs = durationMs),
+                )
+            } catch (error: Exception) {
+                _error.value = "发送视频失败：" + (error.message ?: "")
+            }
+        }
+    }
+
+    fun sendVoice(bytes: ByteArray, durationMs: Long, mime: String = "audio/mp4") {
+        scope.launch {
+            try {
+                val id = upload(bytes, "voice.m4a", mime)
+                persistOutgoing(
+                    ChatMessage.media(activeChatId, "voice", id, "voice.m4a", bytes.size.toLong(), mime, durationMs = durationMs),
+                )
+            } catch (error: Exception) {
+                _error.value = "发送语音失败：" + (error.message ?: "")
+            }
+        }
+    }
+
+    // ---------------- 媒体 ----------------
+
+    fun authHeader(): String? {
+        val current = master ?: prefs.master() ?: return null
+        return "Bearer " + Base64.encode(current)
+    }
+
+    fun mediaUrl(mediaId: String): String = "http://" + prefs.host + ":" + prefs.mediaPort + "/media/" + mediaId
+
+    suspend fun upload(bytes: ByteArray, name: String, mime: String): String = withContext(Dispatchers.IO) {
+        val token = authHeader() ?: throw IllegalStateException("还没有和电脑配对")
+        val url = "http://" + prefs.host + ":" + prefs.mediaPort +
+            "/upload?name=" + URLEncoder.encode(name, "UTF-8") +
+            "&mime=" + URLEncoder.encode(mime, "UTF-8")
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", token)
+            .post(bytes.toRequestBody(mime.toMediaTypeOrNull()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("上传失败 " + response.code)
+            val body = response.body?.string() ?: throw IllegalStateException("上传没有返回")
+            val json = Wire.json.parseToJsonElement(body).jsonObject
+            json["id"].toString().trim('"')
+        }
+    }
+
+    /** 下载到缓存目录，返回本地文件。 */
+    suspend fun download(mediaId: String, name: String): File = withContext(Dispatchers.IO) {
+        val target = File(context.cacheDir, mediaId + "_" + name.replace('/', '_'))
+        if (target.exists() && target.length() > 0) return@withContext target
+        val token = authHeader() ?: throw IllegalStateException("还没有和电脑配对")
+        val request = Request.Builder().url(mediaUrl(mediaId)).header("Authorization", token).build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("下载失败 " + response.code)
+            target.outputStream().use { output -> response.body?.byteStream()?.copyTo(output) }
+        }
+        target
+    }
+
+    fun markRead() {
+        val mine = _messages.value.filter { it.sender != "mobile" && it.status != "read" }
+        if (mine.isEmpty()) return
+        mine.forEach { message ->
+            store.updateStatus(message.id, "read")
+            send(Wire.ack(message.id, "read"))
+        }
+        _messages.value = _messages.value.map {
+            if (it.sender != "mobile") it.copy(status = "read") else it
+        }
+    }
+
+    fun sendTyping(typing: Boolean) {
+        if (!connected) return
+        send(Wire.typing(activeChatId, typing))
+    }
+
+    fun deleteMessage(id: String) {
+        store.delete(id)
+        _messages.value = _messages.value.filterNot { it.id == id }
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    fun dispose() {
+        disconnect()
+    }
+}

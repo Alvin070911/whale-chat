@@ -1,0 +1,123 @@
+import type { ConversationInfo, Health, HostEvent, Payload, Prefs, State, WhaleMessage } from "./types";
+
+declare global {
+  interface Window {
+    whale?: {
+      info(): Promise<{ apiBase: string; version: string; platform: string; dataDir: string; dev: boolean }>;
+      openFiles(): Promise<{ name: string; path: string; size: number; data: Uint8Array }[]>;
+      readFile(filePath: string): Promise<Uint8Array>;
+      saveFile(payload: { name: string; data: Uint8Array }): Promise<boolean>;
+      openExternal(url: string): Promise<void>;
+      reveal(target: string): Promise<void>;
+      quit(): Promise<void>;
+      pathForFile(file: File): string;
+      onHostState(handler: (payload: { running: boolean; code?: number }) => void): () => void;
+    };
+  }
+}
+
+let apiBase = "http://127.0.0.1:47802";
+
+export function setApiBase(base: string): void {
+  apiBase = base;
+}
+
+export function getApiBase(): string {
+  return apiBase;
+}
+
+async function request<T>(route: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(apiBase + route, {
+    ...init,
+    headers: {
+      ...(init?.body && !(init.body instanceof Uint8Array) ? { "content-type": "application/json" } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      detail = (await response.json()).error ?? "";
+    } catch {
+      detail = await response.text();
+    }
+    throw new Error(detail || "请求失败 " + response.status);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  state: () => request<State>("/state"),
+  health: () => request<Health>("/health"),
+  history: (chatId: string, limit = 400) =>
+    request<{ messages: WhaleMessage[] }>("/history?chatId=" + encodeURIComponent(chatId) + "&limit=" + limit),
+  send: (text: string, chatId: string) =>
+    request<{ message: WhaleMessage }>("/send", { method: "POST", body: JSON.stringify({ text, chatId }) }),
+  reply: (chatId: string, text: string, reasoning?: string) =>
+    request<{ message: WhaleMessage }>("/reply", {
+      method: "POST",
+      body: JSON.stringify({ chatId, text, reasoning }),
+    }),
+  read: (seq: number) => request("/read", { method: "POST", body: JSON.stringify({ seq }) }),
+  typing: (typing: boolean) => request("/typing", { method: "POST", body: JSON.stringify({ typing }) }),
+  createConversation: (title: string, role: string) =>
+    request<{ conversation: ConversationInfo }>("/conversations", {
+      method: "POST",
+      body: JSON.stringify({ title, role }),
+    }),
+  updateConversation: (id: string, patch: { title?: string; role?: string }) =>
+    request<{ conversation: ConversationInfo }>("/conversations", {
+      method: "PATCH",
+      body: JSON.stringify({ id, ...patch }),
+    }),
+  deleteConversation: (id: string) =>
+    request("/conversations?id=" + encodeURIComponent(id), { method: "DELETE" }),
+  deleteMessage: (id: string) =>
+    request("/message/delete", { method: "POST", body: JSON.stringify({ id }) }),
+  search: (query: string) =>
+    request<{ messages: WhaleMessage[] }>("/search?q=" + encodeURIComponent(query)),
+  upload: (bytes: Uint8Array, name: string, mime: string) =>
+    fetch(apiBase + "/upload?name=" + encodeURIComponent(name) + "&mime=" + encodeURIComponent(mime), {
+      method: "POST",
+      body: bytes as unknown as BodyInit,
+    }).then((response) => {
+      if (!response.ok) throw new Error("上传失败 " + response.status);
+      return response.json() as Promise<{ id: string; name: string; size: number; mime: string }>;
+    }),
+  sendMedia: (payload: Record<string, unknown>) =>
+    request<{ message: WhaleMessage }>("/send-media", { method: "POST", body: JSON.stringify(payload) }),
+  pairBegin: () =>
+    request<{ code: string; token: string; host: string; port: number; expiresAt: number }>("/pair/begin", {
+      method: "POST",
+    }),
+  pairCancel: () => request("/pair/cancel", { method: "POST" }),
+  unpair: () => request("/unpair", { method: "POST" }),
+  prefs: () => request<{ prefs: Prefs }>("/prefs"),
+  savePrefs: (patch: Prefs) =>
+    request<{ prefs: Prefs }>("/prefs", { method: "PUT", body: JSON.stringify(patch) }),
+  restartBridge: () => request<{ running: boolean; hint: string | null }>("/bridge/restart", { method: "POST" }),
+  call: (body: { callId: string; signal: string; media: string; sdp?: string; candidate?: string }) =>
+    request("/call", { method: "POST", body: JSON.stringify(body) }),
+};
+
+export function mediaUrl(mediaId: string): string {
+  return apiBase + "/media/" + mediaId;
+}
+
+export function subscribe(handler: (event: HostEvent) => void): () => void {
+  const source = new EventSource(apiBase + "/events");
+  source.onmessage = (message) => {
+    try {
+      handler(JSON.parse(message.data) as HostEvent);
+    } catch {
+      // 坏事件忽略
+    }
+  };
+  return () => source.close();
+}
+
+export function isPayloadType(value: string): value is Payload["type"] {
+  return (
+    ["text", "image", "video", "voice", "file", "sticker", "system", "call-offer", "call-answer", "call-ice"] as string[]
+  ).includes(value);
+}

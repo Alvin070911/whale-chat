@@ -12,5 +12,13 @@
   "scripts": {
     "build:host": "npm run build --workspace @whale/host",
     "build:ui": "npm run build --workspace @whale/desktop"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "esbuild@0.24.2": true,
+    "esbuild@0.21.5": true
+  },
+  "devDependencies": {
+    "electron": "^45.3.2"
   }
 }

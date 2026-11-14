@@ -1,0 +1,253 @@
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
+import { spawn, ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import path from "node:path";
+
+declare const __dirname: string;
+
+app.setName("WhaleChat");
+
+const API_PORT = Number(process.env.WHALE_API_PORT ?? 47802);
+const apiBase = "http://127.0.0.1:" + API_PORT;
+const isDev = process.env.WHALE_DEV === "1";
+
+let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let hostProcess: ChildProcess | null = null;
+let quitting = false;
+let hostReady = false;
+
+function appRoot(): string {
+  return path.join(__dirname, "..");
+}
+
+function iconPath(): string {
+  const candidates = [
+    path.join(process.resourcesPath, "tray.ico"),
+    path.join(appRoot(), "assets", "tray.ico"),
+    path.join(appRoot(), "..", "desktop", "assets", "tray.ico"),
+  ];
+  return candidates.find((item) => existsSync(item)) ?? "";
+}
+
+function hostEntry(): string {
+  const candidates = [
+    path.join(process.resourcesPath, "host.mjs"),
+    path.join(appRoot(), "resources", "host.mjs"),
+    path.join(appRoot(), "..", "host-node", "dist", "bin.js"),
+  ];
+  return candidates.find((item) => existsSync(item)) ?? candidates[0]!;
+}
+
+function startHost(): void {
+  if (hostProcess) return;
+  const entry = hostEntry();
+  const logDir = path.join(app.getPath("userData"), "logs");
+  mkdirSync(logDir, { recursive: true });
+  const logFile = path.join(logDir, "electron-host.log");
+  const env: NodeJS.ProcessEnv = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+  try {
+    hostProcess = spawn(process.execPath, [entry], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    const record = (chunk: Buffer): void => {
+      try {
+        writeFileSync(logFile, chunk.toString(), { flag: "a" });
+      } catch {
+        // 日志写不进去不影响运行
+      }
+    };
+    hostProcess.stdout?.on("data", record);
+    hostProcess.stderr?.on("data", record);
+    hostProcess.on("exit", (code) => {
+      hostProcess = null;
+      hostReady = false;
+      win?.webContents.send("host:state", { running: false, code });
+      if (!quitting) setTimeout(() => startHost(), 1500);
+    });
+  } catch (error) {
+    writeFileSync(logFile, "主机启动失败: " + String(error) + "\n", { flag: "a" });
+  }
+}
+
+function stopHost(): void {
+  try {
+    hostProcess?.kill();
+  } catch {
+    // 已退出
+  }
+  hostProcess = null;
+}
+
+function healthCheck(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const request = http.get(apiBase + "/health", { timeout: 1000 }, (response) => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    request.on("error", () => resolve(false));
+    request.on("timeout", () => {
+      request.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function waitForHost(timeoutMs = 20000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await healthCheck()) {
+      hostReady = true;
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
+function createWindow(): void {
+  const icon = iconPath();
+  win = new BrowserWindow({
+    width: 1180,
+    height: 780,
+    minWidth: 940,
+    minHeight: 600,
+    show: false,
+    backgroundColor: "#0a1020",
+    title: "鲸聊 WhaleChat",
+    icon: icon || undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  if (isDev) {
+    win.loadURL("http://localhost:5174").catch(() => undefined);
+  } else {
+    win.loadFile(path.join(appRoot(), "dist", "index.html")).catch(() => undefined);
+  }
+
+  win.once("ready-to-show", () => win?.show());
+  win.on("close", (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    win?.hide();
+  });
+  win.on("closed", () => {
+    win = null;
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url).catch(() => undefined);
+    return { action: "deny" };
+  });
+}
+
+function buildTray(): void {
+  const icon = iconPath();
+  if (!icon) return;
+  tray = new Tray(nativeImage.createFromPath(icon));
+  tray.setToolTip("鲸聊 WhaleChat");
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "显示鲸聊", click: () => { win?.show(); win?.focus(); } },
+      { type: "separator" },
+      { label: "退出", click: () => quitApp() },
+    ]),
+  );
+  tray.on("double-click", () => { win?.show(); win?.focus(); });
+}
+
+function quitApp(): void {
+  quitting = true;
+  stopHost();
+  app.quit();
+}
+
+function registerIpc(): void {
+  ipcMain.handle("app:info", () => ({
+    apiBase,
+    version: app.getVersion(),
+    platform: process.platform,
+    dataDir: app.getPath("userData"),
+    dev: isDev,
+  }));
+
+  ipcMain.handle("app:quit", () => {
+    quitting = true;
+    stopHost();
+    app.quit();
+  });
+
+  ipcMain.handle("file:open", async () => {
+    if (!win) return [];
+    const result = await dialog.showOpenDialog(win, {
+      title: "选择要发送的文件",
+      properties: ["openFile", "multiSelections"],
+    });
+    if (result.canceled) return [];
+    return result.filePaths.map((file) => {
+      const bytes = readFileSync(file);
+      return { name: path.basename(file), path: file, size: bytes.length, data: bytes };
+    });
+  });
+
+  ipcMain.handle("file:read", (_event, filePath: string) => readFileSync(filePath));
+
+  ipcMain.handle("file:save", async (_event, payload: { name: string; data: Uint8Array }) => {
+    if (!win) return false;
+    const result = await dialog.showSaveDialog(win, {
+      title: "保存文件",
+      defaultPath: path.join(app.getPath("downloads"), payload.name),
+    });
+    if (result.canceled || !result.filePath) return false;
+    writeFileSync(result.filePath, Buffer.from(payload.data));
+    shell.showItemInFolder(result.filePath);
+    return true;
+  });
+
+  ipcMain.handle("shell:openExternal", (_event, url: string) => shell.openExternal(url));
+
+  ipcMain.handle("shell:showItem", (_event, target: string) => shell.showItemInFolder(target));
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    app.setAppUserModelId("com.whalechat.desktop");
+    registerIpc();
+    startHost();
+    await waitForHost();
+    createWindow();
+    buildTray();
+    app.on("activate", () => {
+      if (win) win.show();
+      else createWindow();
+    });
+  });
+
+  app.on("before-quit", () => {
+    quitting = true;
+    stopHost();
+  });
+
+  app.on("window-all-closed", () => {
+    // 常驻托盘，不退出
+  });
+}

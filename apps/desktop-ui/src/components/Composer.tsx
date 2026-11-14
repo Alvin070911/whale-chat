@@ -1,0 +1,331 @@
+import { useEffect, useRef, useState } from "react";
+import type { IncomingFile } from "../types";
+import { api } from "../api";
+import { bytes } from "../format";
+import { CloseIcon, PaperclipIcon, SendIcon } from "../Icons";
+
+interface PendingAttachment extends IncomingFile {
+  localId: string;
+  previewUrl?: string;
+}
+
+function kindOf(mime: string, name: string): IncomingFile["kind"] {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "voice";
+  if (/\.(png|jpe?g|gif|webp|heic)$/i.test(name)) return "image";
+  if (/\.(mp4|mov|webm|mkv)$/i.test(name)) return "video";
+  if (/\.(m4a|aac|mp3|wav|ogg|opus)$/i.test(name)) return "voice";
+  return "file";
+}
+
+async function probeImage(bytesValue: Uint8Array): Promise<{ width: number; height: number }> {
+  try {
+    const blob = new Blob([bytesValue as unknown as BlobPart]);
+    const bitmap = await createImageBitmap(blob);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size;
+  } catch {
+    return { width: 0, height: 0 };
+  }
+}
+
+async function probeVideo(bytesValue: Uint8Array): Promise<number> {
+  return new Promise((resolve) => {
+    try {
+      const blob = new Blob([bytesValue as unknown as BlobPart], { type: "video/mp4" });
+      const url = URL.createObjectURL(blob);
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.onloadedmetadata = () => {
+        const ms = Math.round((video.duration || 0) * 1000);
+        URL.revokeObjectURL(url);
+        resolve(ms);
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(0);
+      };
+      video.src = url;
+    } catch {
+      resolve(0);
+    }
+  });
+}
+
+export default function Composer({
+  chatId,
+  onSent,
+  onToast,
+}: {
+  chatId: string;
+  onSent: () => void;
+  onToast: (text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const typingTimer = useRef<number | null>(null);
+  const enterWasTyping = useRef(false);
+
+  useEffect(() => {
+    setText("");
+    setAttachments((current) => {
+      current.forEach((item) => item.previewUrl && URL.revokeObjectURL(item.previewUrl));
+      return [];
+    });
+  }, [chatId]);
+
+  useEffect(() => {
+    const node = areaRef.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = Math.min(168, node.scrollHeight) + "px";
+  }, [text]);
+
+  useEffect(() => {
+    const onDragOver = (event: DragEvent) => {
+      if (!event.dataTransfer) return;
+      event.preventDefault();
+      setDragging(true);
+    };
+    const onDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      event.preventDefault();
+      setDragging(false);
+      if (event.dataTransfer?.files?.length) void addBrowserFiles(Array.from(event.dataTransfer.files));
+    };
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
+
+  const addBrowserFiles = async (files: File[]) => {
+    const added: PendingAttachment[] = [];
+    for (const file of files) {
+      const buffer = new Uint8Array(await file.arrayBuffer());
+      const kind = kindOf(file.type || "", file.name);
+      added.push({
+        localId: Math.random().toString(36).slice(2),
+        name: file.name || "file",
+        size: buffer.length,
+        mimeType: file.type || "application/octet-stream",
+        bytes: buffer,
+        kind,
+        previewUrl: kind === "image" ? URL.createObjectURL(file) : undefined,
+      });
+    }
+    setAttachments((current) => [...current, ...added]);
+  };
+
+  const addFromDialog = async () => {
+    if (!window.whale) {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      input.onchange = () => {
+        if (input.files) void addBrowserFiles(Array.from(input.files));
+      };
+      input.click();
+      return;
+    }
+    const picked = await window.whale.openFiles();
+    const added: PendingAttachment[] = [];
+    for (const item of picked) {
+      const copied = new Uint8Array(item.data);
+      const kind = kindOf("", item.name);
+      let durationMs = 0;
+      let width = 0;
+      let height = 0;
+      if (kind === "image") {
+        const size = await probeImage(copied);
+        width = size.width;
+        height = size.height;
+      } else if (kind === "video") {
+        durationMs = await probeVideo(copied);
+      }
+      added.push({
+        localId: Math.random().toString(36).slice(2),
+        name: item.name,
+        size: copied.length,
+        mimeType: guessMime(item.name),
+        bytes: copied,
+        kind,
+        durationMs,
+        width,
+        height,
+      });
+    }
+    if (added.length) setAttachments((current) => [...current, ...added]);
+  };
+
+  const removeAttachment = (localId: string) => {
+    setAttachments((current) => {
+      const target = current.find((item) => item.localId === localId);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return current.filter((item) => item.localId !== localId);
+    });
+  };
+
+  const notifyTyping = () => {
+    if (typingTimer.current) window.clearTimeout(typingTimer.current);
+    if (!enterWasTyping.current) {
+      enterWasTyping.current = true;
+      api.typing(true).catch(() => undefined);
+    }
+    typingTimer.current = window.setTimeout(() => {
+      enterWasTyping.current = false;
+      api.typing(false).catch(() => undefined);
+    }, 1600);
+  };
+
+  const submit = async () => {
+    const value = text.trim();
+    if (busy) return;
+    if (!value && attachments.length === 0) return;
+    setBusy(true);
+    try {
+      for (const item of attachments) {
+        const uploaded = await api.upload(item.bytes, item.name, item.mimeType);
+        await api.sendMedia({
+          mediaId: uploaded.id,
+          kind: item.kind,
+          name: item.name,
+          size: uploaded.size,
+          mimeType: item.mimeType,
+          durationMs: item.durationMs ?? 0,
+          width: item.width ?? 0,
+          height: item.height ?? 0,
+          chatId,
+        });
+      }
+      if (value) await api.send(value, chatId);
+      setAttachments((current) => {
+        current.forEach((item) => item.previewUrl && URL.revokeObjectURL(item.previewUrl));
+        return [];
+      });
+      setText("");
+      if (typingTimer.current) window.clearTimeout(typingTimer.current);
+      enterWasTyping.current = false;
+      api.typing(false).catch(() => undefined);
+      onSent();
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "发送失败");
+    } finally {
+      setBusy(false);
+      areaRef.current?.focus();
+    }
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit();
+    }
+  };
+
+  return (
+    <div className="composer-wrap">
+      {dragging && (
+        <div className="drop-overlay">
+          <div className="drop-card">
+            <strong>松手就放进对话框</strong>
+            图片、视频、文件都能拖，不会立刻发出去
+          </div>
+        </div>
+      )}
+      <div className={"composer" + (focused ? " focused" : "")}>
+        {attachments.length > 0 && (
+          <div className="attachments">
+            {attachments.map((item) => (
+              <div className="attachment" key={item.localId}>
+                {item.kind === "image" && item.previewUrl ? (
+                  <img className="attachment-thumb" src={item.previewUrl} alt="" />
+                ) : (
+                  <span className="attachment-thumb">{item.kind === "video" ? "🎬" : item.kind === "voice" ? "🎤" : "📄"}</span>
+                )}
+                <span className="attachment-name" title={item.name}>{item.name}</span>
+                <span style={{ color: "var(--muted)" }}>{bytes(item.size)}</span>
+                <button className="attachment-x" onClick={() => removeAttachment(item.localId)}>
+                  <CloseIcon size={11} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="composer-row">
+          <button className="icon-btn" title="添加文件（拖进来也行）" onClick={() => void addFromDialog()}>
+            <PaperclipIcon size={17} />
+          </button>
+          <textarea
+            ref={areaRef}
+            rows={1}
+            value={text}
+            placeholder={chatId === "chat" ? "发消息…（Enter 发送，Shift+Enter 换行）" : "和 AI 说点什么…"}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onChange={(event) => {
+              setText(event.target.value);
+              notifyTyping();
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData.files);
+              if (files.length) {
+                event.preventDefault();
+                void addBrowserFiles(files);
+              }
+            }}
+          />
+          <button
+            className="send-btn"
+            disabled={busy || (!text.trim() && attachments.length === 0)}
+            onClick={() => void submit()}
+            title="发送（Enter）"
+          >
+            {busy ? <span className="spinner" /> : <SendIcon size={17} />}
+          </button>
+        </div>
+      </div>
+      <div className="composer-hint">
+        <span>Enter 发送 · Shift+Enter 换行</span>
+        <span>文件拖进来先待在对话框，写完一起发</span>
+      </div>
+    </div>
+  );
+}
+
+function guessMime(name: string): string {
+  const ext = name.slice(name.lastIndexOf(".")).toLowerCase();
+  const table: Record<string, string> = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".heic": "image/heic",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".pdf": "application/pdf",
+    ".txt": "text/plain",
+    ".zip": "application/zip",
+  };
+  return table[ext] ?? "application/octet-stream";
+}

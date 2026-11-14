@@ -1,0 +1,693 @@
+package com.whalechat.whalechat.ui
+
+import android.content.Context
+import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.whalechat.whalechat.net.ClientStatus
+import com.whalechat.whalechat.net.WhaleClient
+import com.whalechat.whalechat.protocol.ChatMessage
+import com.whalechat.whalechat.protocol.ConversationInfo
+import com.whalechat.whalechat.protocol.PairingPayload
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Whale.init(applicationContext)
+        setContent {
+            WhaleTheme {
+                Surface(color = WhaleBg, modifier = Modifier.fillMaxSize()) {
+                    WhaleRoot(Whale.client)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WhaleRoot(client: WhaleClient) {
+    var paired by remember { mutableStateOf(client.paired) }
+    val status by client.status.collectAsState()
+
+    LaunchedEffect(status) {
+        if (status == ClientStatus.Connected) paired = true
+    }
+
+    if (!paired) {
+        ConnectScreen(
+            client = client,
+            onConnected = { paired = true },
+        )
+    } else {
+        ChatScreen(client = client, onUnpaired = { paired = false })
+    }
+}
+
+// ---------------- 连接 / 配对 ----------------
+
+@Composable
+private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
+    val status by client.status.collectAsState()
+    val error by client.error.collectAsState()
+    var manual by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf(client.prefs.host) }
+    val context = LocalContext.current
+
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val contents = result.contents
+        if (contents.isNullOrEmpty()) return@rememberLauncherForActivityResult
+        try {
+            client.pair(PairingPayload.parse(contents))
+        } catch (exception: Exception) {
+            Toast.makeText(context, exception.message ?: "二维码不对", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LaunchedEffect(status) {
+        if (status == ClientStatus.Connected) onConnected()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 26.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(WhaleAccent, WhaleTeal))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("🐋", fontSize = 30.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("鲸聊", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = WhaleText)
+        Text(
+            "局域网 · 加密直连",
+            fontSize = 12.sp,
+            color = WhaleMuted,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+
+        Spacer(Modifier.height(34.dp))
+
+        BigButton(text = "扫码配对", primary = true) {
+            val options = ScanOptions().apply {
+                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                setPrompt("对准电脑上的配对二维码")
+                setBeepEnabled(false)
+                setOrientationLocked(false)
+            }
+            scanner.launch(options)
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Text("或者手动连同一 Wi-Fi 下的电脑", fontSize = 12.sp, color = WhaleMuted)
+        Spacer(Modifier.height(8.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = host,
+                onValueChange = { host = it },
+                singleLine = true,
+                label = { Text("电脑 IP", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = manual,
+            onValueChange = { manual = it },
+            singleLine = true,
+            label = { Text("配对码 whale://pair?...", fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+
+        BigButton(text = if (status == ClientStatus.Pairing) "配对中…" else "连接") {
+            if (host.isNotBlank()) client.prefs.host = host.trim()
+            if (manual.isNotBlank()) {
+                try {
+                    client.pair(PairingPayload.parse(manual))
+                } catch (exception: Exception) {
+                    Toast.makeText(context, exception.message ?: "配对码不对", Toast.LENGTH_LONG).show()
+                }
+            } else if (client.prefs.paired) {
+                client.connect()
+            } else {
+                Toast.makeText(context, "先扫码，或者粘贴完整配对码", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        if (!error.isNullOrEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(error ?: "", color = WhaleDanger, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun BigButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (primary) WhaleAccent else WhaleSurface2,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() },
+    ) {
+        Box(Modifier.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+            Text(text, color = if (primary) Color.White else WhaleText, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// ---------------- 聊天 ----------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
+    val conversations by client.conversations.collectAsState()
+    val allMessages by client.messages.collectAsState()
+    val status by client.status.collectAsState()
+    val typing by client.hostTyping.collectAsState()
+    val error by client.error.collectAsState()
+
+    var chatId by remember { mutableStateOf(client.activeChatId) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+
+    val messages = remember(allMessages, chatId) { allMessages.filter { it.chatId == chatId } }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    LaunchedEffect(chatId) { client.selectChat(chatId) }
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
+    }
+    LaunchedEffect(chatId, messages.size) { client.markRead() }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendPicked(context, client, uri, "image")
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendPicked(context, client, uri, "video")
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendPicked(context, client, uri, "file")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .background(WhaleBg),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    conversationTitle(conversations, chatId),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = WhaleText,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (status == ClientStatus.Connected) Color(0xFF37D67A) else WhaleMuted),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when (status) {
+                            ClientStatus.Connected -> "已连接 · " + client.prefs.host
+                            ClientStatus.Connecting -> "连接中…"
+                            ClientStatus.Pairing -> "配对中…"
+                            ClientStatus.Error -> "出错了"
+                            else -> "未连接"
+                        },
+                        fontSize = 11.sp,
+                        color = WhaleMuted,
+                    )
+                }
+            }
+            Box {
+                TextButton(onClick = { menuOpen = true }) { Text("⋯", fontSize = 20.sp, color = WhaleMuted) }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("重新连接") }, onClick = {
+                        menuOpen = false
+                        client.connect()
+                    })
+                    DropdownMenuItem(text = { Text("解除配对") }, onClick = {
+                        menuOpen = false
+                        client.unpair()
+                        onUnpaired()
+                    })
+                }
+            }
+        }
+
+        // 会话切换
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            conversations.forEach { conversation ->
+                val selected = conversation.id == chatId
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) WhaleSurface2 else Color.Transparent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { chatId = conversation.id },
+                ) {
+                    Text(
+                        text = (if (conversation.kind == "ai") "🐋 " else "💬 ") + conversation.title,
+                        fontSize = 12.sp,
+                        color = if (selected) WhaleText else WhaleMuted,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+
+        if (!error.isNullOrEmpty()) {
+            Text(
+                error ?: "",
+                color = WhaleDanger,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clickable { client.clearError() },
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
+        ) {
+            items(messages, key = { it.id }) { message ->
+                MessageRow(context, client, message)
+            }
+            if (typing) {
+                item {
+                    Text(
+                        "对方正在输入…",
+                        fontSize = 11.sp,
+                        color = WhaleMuted,
+                        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            var attachOpen by remember { mutableStateOf(false) }
+            Box {
+                TextButton(onClick = { attachOpen = true }) { Text("＋", fontSize = 22.sp, color = WhaleMuted) }
+                DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
+                    DropdownMenuItem(text = { Text("图片") }, onClick = {
+                        attachOpen = false
+                        imagePicker.launch("image/*")
+                    })
+                    DropdownMenuItem(text = { Text("视频") }, onClick = {
+                        attachOpen = false
+                        videoPicker.launch("video/*")
+                    })
+                    DropdownMenuItem(text = { Text("文件") }, onClick = {
+                        attachOpen = false
+                        filePicker.launch("*/*")
+                    })
+                }
+            }
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                maxLines = 4,
+                placeholder = { Text(if (chatId == "chat") "发消息…" else "和她说点什么…", fontSize = 13.sp) },
+                shape = RoundedCornerShape(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                shape = CircleShape,
+                color = if (input.isBlank()) WhaleSurface2 else WhaleAccent,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = input.isNotBlank()) {
+                        client.sendText(input)
+                        input = ""
+                        scope.launch { }
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("➤", color = if (input.isBlank()) WhaleMuted else Color.White, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun conversationTitle(conversations: List<ConversationInfo>, chatId: String): String =
+    conversations.firstOrNull { it.id == chatId }?.title ?: "聊天"
+
+private fun sendPicked(context: Context, client: WhaleClient, uri: Uri, kind: String) {
+    val resolver = context.contentResolver
+    val name = queryName(context, uri) ?: "file"
+    val mime = resolver.getType(uri) ?: "application/octet-stream"
+    try {
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+        when (kind) {
+            "image" -> client.sendImage(bytes, name, mime)
+            "video" -> client.sendVideo(bytes, name, mime, 0L)
+            else -> client.sendFile(bytes, name, mime)
+        }
+    } catch (error: Exception) {
+        Toast.makeText(context, "读取失败：" + (error.message ?: ""), Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun queryName(context: Context, uri: Uri): String? {
+    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && !cursor.isNull(index)) return cursor.getString(index)
+        }
+    }
+    return uri.lastPathSegment
+}
+
+@Composable
+private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessage) {
+    val mine = message.sender == "mobile"
+    if (message.type == "system") {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                message.text(),
+                fontSize = 11.sp,
+                color = WhaleMuted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(WhalePanel)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        return
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+    ) {
+        Column(
+            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+            modifier = Modifier.widthIn(max = 300.dp),
+        ) {
+            if (!message.reasoning.isNullOrEmpty() && !mine) {
+                ReasoningBox(message.reasoning ?: "")
+                Spacer(Modifier.height(4.dp))
+            }
+            Surface(
+                color = when {
+                    mine -> WhaleAccent
+                    message.sender == "dsh" -> Color(0xFF10263A)
+                    else -> WhaleSurface
+                },
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    when (message.type) {
+                        "image" -> ImageBubble(context, client, message)
+                        "voice" -> VoiceBubble(context, client, message)
+                        "video", "file" -> FileBubble(context, client, message)
+                        "sticker" -> Text("🐳", fontSize = 28.sp)
+                        else -> Text(
+                            message.text(),
+                            color = if (mine) Color.White else WhaleText,
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                }
+            }
+            Text(
+                timeText(message.ts),
+                fontSize = 9.sp,
+                color = WhaleMuted,
+                modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReasoningBox(text: String) {
+    var open by remember { mutableStateOf(false) }
+    Surface(
+        color = WhalePanel,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Row(
+                modifier = Modifier.clickable { open = !open },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("🧠 思考过程", fontSize = 11.sp, color = WhaleMuted)
+                Spacer(Modifier.weight(1f))
+                Text(if (open) "▾" else "▸", fontSize = 11.sp, color = WhaleMuted)
+            }
+            if (open) {
+                Spacer(Modifier.height(6.dp))
+                Text(text, fontSize = 11.sp, color = WhaleMuted, lineHeight = 17.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageBubble(context: Context, client: WhaleClient, message: ChatMessage) {
+    val mediaId = message.mediaId() ?: return
+    AsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(client.mediaUrl(mediaId))
+            .addHeader("Authorization", client.authHeader() ?: "")
+            .crossfade(true)
+            .build(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .widthIn(max = 250.dp)
+            .clip(RoundedCornerShape(12.dp)),
+    )
+}
+
+@Composable
+private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessage) {
+    val scope = rememberCoroutineScope()
+    Row(
+        modifier = Modifier
+            .widthIn(min = 180.dp)
+            .clickable {
+                scope.launch {
+                    try {
+                        val file = client.download(message.mediaId() ?: "", message.fileName())
+                        openFile(context, file, message.mimeType())
+                    } catch (error: Exception) {
+                        Toast.makeText(context, "打不开：" + (error.message ?: ""), Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (message.type == "video") "🎬" else "📄", fontSize = 22.sp)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                message.fileName(),
+                color = WhaleText,
+                fontSize = 13.sp,
+                maxLines = 1,
+            )
+            Text(
+                humanSize(message.size()) + (if (message.type == "video") " · 视频" else ""),
+                color = WhaleMuted,
+                fontSize = 10.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMessage) {
+    val scope = rememberCoroutineScope()
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            player?.release()
+            player = null
+        }
+    }
+    Row(
+        modifier = Modifier
+            .widthIn(min = 120.dp)
+            .clickable {
+                if (playing) {
+                    player?.pause()
+                    playing = false
+                    return@clickable
+                }
+                scope.launch {
+                    try {
+                        val file = client.download(message.mediaId() ?: "", "voice.m4a")
+                        val created = MediaPlayer().apply {
+                            setDataSource(file.absolutePath)
+                            prepare()
+                            setOnCompletionListener { playing = false }
+                        }
+                        player?.release()
+                        player = created
+                        created.start()
+                        playing = true
+                    } catch (error: Exception) {
+                        Toast.makeText(context, "播放失败", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (playing) "⏸" else "▶", color = WhaleText, fontSize = 14.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            (message.durationMs() / 1000).toString() + "\"",
+            color = WhaleText,
+            fontSize = 13.sp,
+        )
+    }
+}
+
+private fun openFile(context: Context, file: File, mime: String) {
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (error: Exception) {
+        Toast.makeText(context, "没有能打开这个文件的应用", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun timeText(ts: Long): String {
+    if (ts <= 0) return ""
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+}
+
+private fun humanSize(size: Long): String {
+    if (size <= 0) return ""
+    val units = listOf("B", "KB", "MB", "GB")
+    var value = size.toDouble()
+    var index = 0
+    while (value >= 1024 && index < units.size - 1) {
+        value /= 1024
+        index += 1
+    }
+    return if (index == 0) value.toInt().toString() + " " + units[index]
+    else String.format(Locale.US, "%.1f %s", value, units[index])
+}

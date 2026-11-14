@@ -1,0 +1,84 @@
+package com.whalechat.whalechat.data
+
+import android.content.Context
+import com.whalechat.whalechat.protocol.Base64
+import com.whalechat.whalechat.protocol.Crypto
+
+/** 本机设置：服务器地址、设备身份、配对状态。 */
+class AppPrefs(context: Context) {
+    private val prefs = context.getSharedPreferences("whalechat", Context.MODE_PRIVATE)
+
+    var host: String
+        get() = prefs.getString("host", "") ?: ""
+        set(value) = prefs.edit().putString("host", value).apply()
+
+    var port: Int
+        get() = prefs.getInt("port", 47800)
+        set(value) = prefs.edit().putInt("port", value).apply()
+
+    var deviceName: String
+        get() = prefs.getString("deviceName", android.os.Build.MODEL) ?: "手机"
+        set(value) = prefs.edit().putString("deviceName", value).apply()
+
+    var deviceId: String?
+        get() = prefs.getString("deviceId", null)
+        set(value) = prefs.edit().putString("deviceId", value).apply()
+
+    var hostPublicKey: String?
+        get() = prefs.getString("hostPublicKey", null)
+        set(value) = prefs.edit().putString("hostPublicKey", value).apply()
+
+    /** 64 字节会话密钥（base64），配对后保存，重连时直接用。 */
+    var masterKey: String?
+        get() = prefs.getString("masterKey", null)
+        set(value) = prefs.edit().putString("masterKey", value).apply()
+
+    var paired: Boolean
+        get() = !deviceId.isNullOrEmpty() && !hostPublicKey.isNullOrEmpty() && host.isNotEmpty()
+        set(value) {
+            if (!value) {
+                prefs.edit()
+                    .remove("deviceId")
+                    .remove("hostPublicKey")
+                    .remove("masterKey")
+                    .apply()
+            }
+        }
+
+    val mediaPort: Int get() = port + 1
+
+    /** 本机长期私钥，第一次用就生成。 */
+    fun privateKey(): ByteArray {
+        val stored = prefs.getString("identity", null)
+        if (stored != null) {
+            return try {
+                Base64.decode(stored)
+            } catch (error: Exception) {
+                Crypto.generatePrivateKey()
+            }
+        }
+        val created = Crypto.generatePrivateKey()
+        prefs.edit().putString("identity", Base64.encode(created)).apply()
+        return created
+    }
+
+    fun publicKey(): ByteArray = Crypto.publicKey(privateKey())
+
+    fun publicKeyBase64(): String = Base64.encode(publicKey())
+
+    fun saveMaster(master: ByteArray) {
+        masterKey = Base64.encode(master)
+    }
+
+    fun master(): ByteArray? = masterKey?.let {
+        try {
+            Base64.decode(it)
+        } catch (error: Exception) {
+            null
+        }
+    }
+
+    fun clearPairing() {
+        paired = false
+    }
+}

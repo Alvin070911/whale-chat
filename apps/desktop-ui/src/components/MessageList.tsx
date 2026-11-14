@@ -1,0 +1,260 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { WhaleMessage } from "../types";
+import { mediaUrl } from "../api";
+import { bytes, dayLabel, duration, hourMinute } from "../format";
+import { ChevronRight, DownloadIcon, PauseIcon, PlayIcon, TrashIcon } from "../Icons";
+
+function reasoningTitle(text: string): string {
+  const firstLine = text.split("\n").find((line) => line.trim().length > 0) ?? "";
+  const clean = firstLine.replace(/[#*>\u0060_-]/g, "").trim();
+  const short = clean.length > 26 ? clean.slice(0, 26) + "…" : clean;
+  const seconds = Math.max(1, Math.round(text.length / 40));
+  return short ? short + " · 约 " + seconds + " 秒" : "思考了约 " + seconds + " 秒";
+}
+
+function Reasoning({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={"reasoning" + (open ? " open" : "")}>
+      <button className="reasoning-head" onClick={() => setOpen(!open)}>
+        <span>🧠 思考过程</span>
+        <span style={{ opacity: 0.6, marginLeft: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {open ? "" : reasoningTitle(text)}
+        </span>
+        <ChevronRight size={13} className="chev" />
+      </button>
+      {open && <div className="reasoning-body">{text}</div>}
+    </div>
+  );
+}
+
+async function saveMedia(message: WhaleMessage) {
+  const payload = message.payload;
+  const url = mediaUrl(payload.mediaId ?? "");
+  const name = payload.name ?? (payload.type === "image" ? "image.jpg" : "file");
+  if (window.whale) {
+    const buffer = await fetch(url).then((response) => response.arrayBuffer());
+    await window.whale.saveFile({ name, data: new Uint8Array(buffer) });
+    return;
+  }
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+}
+
+function VoicePlayer({ message }: { message: WhaleMessage }) {
+  const [playing, setPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const bars = useMemo(
+    () => Array.from({ length: 16 }, (_, index) => 4 + ((index * 7 + message.id.length * 3) % 13)),
+    [message.id],
+  );
+
+  const toggle = () => {
+    if (!audioRef.current) {
+      audioRef.current = new Audio(mediaUrl(message.payload.mediaId ?? ""));
+      audioRef.current.onended = () => setPlaying(false);
+    }
+    if (playing) {
+      audioRef.current.pause();
+      setPlaying(false);
+    } else {
+      void audioRef.current.play();
+      setPlaying(true);
+    }
+  };
+
+  return (
+    <button className="voice-card" onClick={toggle} style={{ color: "inherit" }}>
+      <span style={{ display: "grid", placeItems: "center" }}>
+        {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+      </span>
+      <span className="voice-bar">
+        {bars.map((height, index) => (
+          <span key={index} style={{ height }} />
+        ))}
+      </span>
+      <span className="voice-duration">{duration(message.payload.durationMs)}</span>
+    </button>
+  );
+}
+
+function FileCard({ message }: { message: WhaleMessage }) {
+  const payload = message.payload;
+  return (
+    <div className="file-card">
+      <div className="file-icon">📄</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="file-name">{payload.name ?? "文件"}</div>
+        <div className="file-size">{bytes(payload.size)}</div>
+      </div>
+      <button className="icon-btn" title="另存为" onClick={() => void saveMedia(message)}>
+        <DownloadIcon size={16} />
+      </button>
+    </div>
+  );
+}
+
+function Bubble({
+  message,
+  onPreview,
+  mine,
+}: {
+  message: WhaleMessage;
+  onPreview: (url: string) => void;
+  mine: boolean;
+}) {
+  const payload = message.payload;
+  if (payload.type === "system") {
+    return (
+      <div className="msg-row system">
+        <div className="bubble system">{payload.text}</div>
+      </div>
+    );
+  }
+  if (payload.type === "sticker") {
+    return <div className="bubble" style={{ fontSize: 34, background: "transparent", border: "none" }}>🐳</div>;
+  }
+  if (payload.type === "image") {
+    const url = mediaUrl(payload.mediaId ?? "");
+    return (
+      <div className="bubble media">
+        <img src={url} alt="" onClick={() => onPreview(url)} style={{ cursor: "zoom-in" }} />
+        {payload.caption ? <div style={{ padding: "7px 8px 3px" }}>{payload.caption}</div> : null}
+      </div>
+    );
+  }
+  if (payload.type === "video") {
+    return (
+      <div className="bubble media">
+        <video src={mediaUrl(payload.mediaId ?? "")} controls preload="metadata" />
+      </div>
+    );
+  }
+  if (payload.type === "voice") {
+    return (
+      <div className="bubble">
+        <VoicePlayer message={message} />
+      </div>
+    );
+  }
+  if (payload.type === "file") {
+    return (
+      <div className="bubble">
+        <FileCard message={message} />
+      </div>
+    );
+  }
+  return <div className="bubble">{payload.text}</div>;
+}
+
+function statusMark(message: WhaleMessage): string {
+  switch (message.status) {
+    case "sending":
+      return "···";
+    case "sent":
+      return "✓";
+    case "delivered":
+      return "✓✓";
+    case "read":
+      return "✓✓ 已读";
+    case "failed":
+      return "!";
+    default:
+      return "";
+  }
+}
+
+export default function MessageList({
+  messages,
+  typing,
+  onDelete,
+}: {
+  messages: WhaleMessage[];
+  typing: boolean;
+  onDelete: (id: string) => void;
+}) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const stickRef = useRef(true);
+  const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node || !stickRef.current) return;
+    node.scrollTop = node.scrollHeight;
+  }, [messages.length, typing]);
+
+  const onScroll = () => {
+    const node = scrollerRef.current;
+    if (!node) return;
+    stickRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 120;
+  };
+
+  let lastDay = "";
+  let lastSender = "";
+  let lastTs = 0;
+
+  return (
+    <div className="messages" ref={scrollerRef} onScroll={onScroll}>
+      <div className="messages-inner">
+        {messages.map((message) => {
+          const day = dayLabel(message.ts);
+          const showDay = day !== lastDay;
+          lastDay = day;
+          const mine = message.sender === "pc";
+          const grouped = !showDay && message.sender === lastSender && message.ts - lastTs < 180000;
+          lastSender = message.sender;
+          lastTs = message.ts;
+          return (
+            <div key={message.id} style={{ display: "contents" }}>
+              {showDay && <div className="day">{day}</div>}
+              {message.payload.type === "system" ? (
+                <Bubble message={message} onPreview={setPreview} mine={mine} />
+              ) : (
+                <div
+                  className={"msg-row" + (mine ? " mine" : "") + (message.sender === "dsh" ? " dsh" : "")}
+                >
+                  <div
+                    className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
+                    style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
+                  >
+                    {message.sender === "dsh" ? "🐋" : mine ? "💻" : "📱"}
+                  </div>
+                  <div className="msg-col">
+                    {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
+                    <Bubble message={message} onPreview={setPreview} mine={mine} />
+                    <div className="msg-meta">
+                      <span>{hourMinute(message.ts)}</span>
+                      {mine && <span>{statusMark(message)}</span>}
+                      <button
+                        className="icon-btn"
+                        style={{ width: 20, height: 20 }}
+                        title="删除消息"
+                        onClick={() => onDelete(message.id)}
+                      >
+                        <TrashIcon size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {typing && (
+          <div className="typing-row">
+            <span className="dot-typing"><i /><i /><i /></span>
+            <span>对方正在输入…</span>
+          </div>
+        )}
+      </div>
+
+      {preview && (
+        <div className="backdrop" onClick={() => setPreview(null)} style={{ cursor: "zoom-out" }}>
+          <img src={preview} alt="" style={{ maxWidth: "90vw", maxHeight: "88vh", borderRadius: 14 }} />
+        </div>
+      )}
+    </div>
+  );
+}
