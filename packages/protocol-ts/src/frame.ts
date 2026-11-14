@@ -1,0 +1,247 @@
+import { ProtocolError } from "./errors.js";
+import { WhaleMessage, messageFromJson, messageToJson, toMessageStatus } from "./message.js";
+import { Json, asObject, optBool, optInt, optString, parseJsonObject, reqBool, reqInt, reqNonEmptyString, reqString } from "./util.js";
+
+export const PROTOCOL_VERSION = 1;
+
+export type ConversationKind = "chat" | "ai";
+
+export interface ConversationInfo {
+  id: string;
+  title: string;
+  kind: ConversationKind;
+  role: string;
+  updatedAt: number;
+}
+
+export function conversationFromJson(json: Json): ConversationInfo {
+  const kind = reqString(json, "kind");
+  if (kind !== "chat" && kind !== "ai") throw new ProtocolError(`未知会话类型: ${kind}`, "kind");
+  return {
+    id: reqNonEmptyString(json, "id"),
+    title: reqString(json, "title"),
+    kind,
+    role: optString(json, "role") ?? "",
+    updatedAt: optInt(json, "updatedAt") ?? 0,
+  };
+}
+
+export function conversationToJson(info: ConversationInfo): Json {
+  return {
+    id: info.id,
+    title: info.title,
+    kind: info.kind,
+    ...(info.role ? { role: info.role } : {}),
+    updatedAt: info.updatedAt,
+  };
+}
+
+export type CallSignal = "offer" | "answer" | "ice" | "bye";
+
+export interface FrameBase { frameId?: string }
+
+export interface HelloFrame extends FrameBase {
+  type: "hello"; deviceId: string; deviceName: string; platform: string;
+  appVersion: string; since: number;
+}
+export interface WelcomeFrame extends FrameBase {
+  type: "welcome"; serverName: string; cursor: number; paired: boolean;
+}
+export interface PairRequestFrame extends FrameBase {
+  type: "pair.request"; token: string; deviceName: string; devicePublicKey: string;
+}
+export interface PairOkFrame extends FrameBase {
+  type: "pair.ok"; deviceId: string; serverPublicKey: string; pairedAt: number;
+}
+export interface MessageFrame extends FrameBase { type: "msg"; message: WhaleMessage }
+export interface AckFrame extends FrameBase {
+  type: "ack"; messageId: string; status: "delivered" | "read";
+}
+export interface TypingFrame extends FrameBase { type: "typing"; chatId: string; typing: boolean }
+export interface SyncRequestFrame extends FrameBase { type: "sync.req"; after: number; limit: number }
+export interface SyncResponseFrame extends FrameBase {
+  type: "sync.res"; messages: WhaleMessage[]; cursor: number; hasMore: boolean;
+}
+export interface ConversationsFrame extends FrameBase {
+  type: "conversations"; conversations: ConversationInfo[];
+}
+export interface CallFrame extends FrameBase {
+  type: "call"; callId: string; signal: CallSignal; media: string;
+  sdp?: string; candidate?: string;
+}
+export interface PingFrame extends FrameBase { type: "ping" }
+export interface PongFrame extends FrameBase { type: "pong" }
+export interface ErrorFrame extends FrameBase { type: "error"; code: string; message: string }
+
+export type WireFrame =
+  | HelloFrame | WelcomeFrame | PairRequestFrame | PairOkFrame | MessageFrame
+  | AckFrame | TypingFrame | SyncRequestFrame | SyncResponseFrame | ConversationsFrame
+  | CallFrame | PingFrame | PongFrame | ErrorFrame;
+
+export function frameToJson(frame: WireFrame): Json {
+  return {
+    v: PROTOCOL_VERSION,
+    type: frame.type,
+    ...(frame.frameId ? { id: frame.frameId } : {}),
+    body: bodyToJson(frame),
+  };
+}
+
+export function frameToJsonString(frame: WireFrame): string {
+  return JSON.stringify(frameToJson(frame));
+}
+
+function bodyToJson(frame: WireFrame): Json {
+  switch (frame.type) {
+    case "hello":
+      return {
+        deviceId: frame.deviceId, deviceName: frame.deviceName, platform: frame.platform,
+        appVersion: frame.appVersion, since: frame.since,
+      };
+    case "welcome":
+      return { serverName: frame.serverName, cursor: frame.cursor, paired: frame.paired };
+    case "pair.request":
+      return { token: frame.token, deviceName: frame.deviceName, devicePublicKey: frame.devicePublicKey };
+    case "pair.ok":
+      return { deviceId: frame.deviceId, serverPublicKey: frame.serverPublicKey, pairedAt: frame.pairedAt };
+    case "msg":
+      return messageToJson(frame.message);
+    case "ack":
+      return { messageId: frame.messageId, status: frame.status };
+    case "typing":
+      return { chatId: frame.chatId, typing: frame.typing };
+    case "sync.req":
+      return { after: frame.after, limit: frame.limit };
+    case "sync.res":
+      return {
+        messages: frame.messages.map(messageToJson),
+        cursor: frame.cursor, hasMore: frame.hasMore,
+      };
+    case "conversations":
+      return { conversations: frame.conversations.map(conversationToJson) };
+    case "call":
+      return {
+        callId: frame.callId, signal: frame.signal, media: frame.media,
+        ...(frame.sdp !== undefined ? { sdp: frame.sdp } : {}),
+        ...(frame.candidate !== undefined ? { candidate: frame.candidate } : {}),
+      };
+    case "ping":
+    case "pong":
+      return {};
+    case "error":
+      return { code: frame.code, message: frame.message };
+  }
+}
+
+export function frameFromJsonString(raw: string): WireFrame {
+  return frameFromJson(parseJsonObject(raw, "frame"));
+}
+
+export function frameFromJson(json: Json): WireFrame {
+  const version = reqInt(json, "v");
+  if (version !== PROTOCOL_VERSION) {
+    throw new ProtocolError(`协议版本不兼容：本端 ${PROTOCOL_VERSION}，对端 ${version}`, "v");
+  }
+  const type = reqString(json, "type");
+  const body = json["body"] === undefined ? {} : asObject(json["body"], "body");
+  const frameId = optString(json, "id");
+  const base = frameId ? { frameId } : {};
+
+  switch (type) {
+    case "hello":
+      return {
+        ...base, type,
+        deviceId: reqNonEmptyString(body, "deviceId"),
+        deviceName: reqString(body, "deviceName"),
+        platform: reqString(body, "platform"),
+        appVersion: optString(body, "appVersion") ?? "",
+        since: optInt(body, "since") ?? 0,
+      };
+    case "welcome":
+      return {
+        ...base, type,
+        serverName: reqString(body, "serverName"),
+        cursor: reqInt(body, "cursor"),
+        paired: optBool(body, "paired") ?? true,
+      };
+    case "pair.request":
+      return {
+        ...base, type,
+        token: reqNonEmptyString(body, "token"),
+        deviceName: reqString(body, "deviceName"),
+        devicePublicKey: reqNonEmptyString(body, "devicePublicKey"),
+      };
+    case "pair.ok":
+      return {
+        ...base, type,
+        deviceId: reqNonEmptyString(body, "deviceId"),
+        serverPublicKey: reqNonEmptyString(body, "serverPublicKey"),
+        pairedAt: reqInt(body, "pairedAt"),
+      };
+    case "msg":
+      return { ...base, type, message: messageFromJson(body) };
+    case "ack": {
+      const status = toMessageStatus(reqString(body, "status"));
+      if (status !== "delivered" && status !== "read") {
+        throw new ProtocolError("ack 只允许 delivered/read", "status");
+      }
+      return { ...base, type, messageId: reqNonEmptyString(body, "messageId"), status };
+    }
+    case "typing":
+      return {
+        ...base, type,
+        chatId: reqNonEmptyString(body, "chatId"),
+        typing: reqBool(body, "typing"),
+      };
+    case "sync.req":
+      return {
+        ...base, type,
+        after: reqInt(body, "after"),
+        limit: optInt(body, "limit") ?? 200,
+      };
+    case "sync.res": {
+      const raw = body["messages"];
+      if (!Array.isArray(raw)) throw new ProtocolError("messages 应为数组", "messages");
+      return {
+        ...base, type,
+        messages: raw.map((item) => messageFromJson(asObject(item, "messages[]"))),
+        cursor: reqInt(body, "cursor"),
+        hasMore: optBool(body, "hasMore") ?? false,
+      };
+    }
+    case "conversations": {
+      const raw = body["conversations"];
+      if (!Array.isArray(raw)) throw new ProtocolError("conversations 应为数组", "conversations");
+      return {
+        ...base, type,
+        conversations: raw.map((item) => conversationFromJson(asObject(item, "conversations[]"))),
+      };
+    }
+    case "call": {
+      const signal = reqString(body, "signal");
+      if (!["offer", "answer", "ice", "bye"].includes(signal)) {
+        throw new ProtocolError(`未知通话信令: ${signal}`, "signal");
+      }
+      return {
+        ...base, type,
+        callId: reqNonEmptyString(body, "callId"),
+        signal: signal as CallSignal,
+        media: optString(body, "media") ?? "audio",
+        sdp: optString(body, "sdp"),
+        candidate: optString(body, "candidate"),
+      };
+    }
+    case "ping":
+      return { ...base, type };
+    case "pong":
+      return { ...base, type };
+    case "error":
+      return {
+        ...base, type,
+        code: reqNonEmptyString(body, "code"),
+        message: reqString(body, "message"),
+      };
+    default:
+      throw new ProtocolError(`未知帧类型: ${type}`, "type");
+  }
+}

@@ -38,3 +38,9 @@ Desktop.ini
 
 # --- 构建产物（安装包单独产出，不进版本库） ---
 dist/
+
+# --- Node / Electron ---
+node_modules/
+dist-electron/
+packages/*/dist/
+*.tsbuildinfo
