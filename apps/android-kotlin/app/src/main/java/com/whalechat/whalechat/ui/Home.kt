@@ -34,6 +34,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.whalechat.whalechat.net.WhaleClient
 import com.whalechat.whalechat.protocol.ConversationInfo
 
@@ -43,8 +48,16 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     var openChatId by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf<String?>(null) }
+    var detailId by remember { mutableStateOf<String?>(null) }
 
     val chat = openChatId
+    androidx.activity.compose.BackHandler(enabled = chat != null || page != null || detailId != null) {
+        when {
+            detailId != null -> detailId = null
+            page != null -> page = null
+            else -> openChatId = null
+        }
+    }
     if (chat != null) {
         ChatScreen(client = client, onUnpaired = onUnpaired, initialChatId = chat, onBack = { openChatId = null })
         return
@@ -56,7 +69,7 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                 when (tab) {
                     0 -> ChatListTab(client) { openChatId = it }
                     1 -> ContactsTab(client) { openChatId = it }
-                    2 -> MomentsTab(client) { page = it }
+                    2 -> MomentsTab(client, onOpenPage = { page = it }, onOpenDetail = { detailId = it })
                     else -> ProfileTab(client, onUnpaired = onUnpaired, onOpenPage = { page = it })
                 }
             }
@@ -65,6 +78,11 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
         page?.let { kind ->
             Box(Modifier.fillMaxSize().background(WhaleColors.current.bg).statusBarsPadding()) {
                 SpacePage(kind = kind, client = client, onClose = { page = null })
+            }
+        }
+        detailId?.let { id ->
+            Box(Modifier.fillMaxSize().background(WhaleColors.current.bg).statusBarsPadding()) {
+                SpaceMomentDetail(client = client, momentId = id, onClose = { detailId = null })
             }
         }
     }
@@ -178,7 +196,8 @@ private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
         )
         Spacer(Modifier.height(6.dp))
-        LazyColumn(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f)) {
+        LazyColumn(Modifier.fillMaxSize()) {
             grouped.forEach { (letter, list) ->
                 item {
                     Text(
@@ -211,17 +230,31 @@ private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
                 item { Text("没有匹配的联系人", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(20.dp)) }
             }
         }
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            grouped.forEach { (letter, _) ->
+                Text(
+                    letter,
+                    fontSize = 10.sp,
+                    color = colors.muted,
+                    modifier = Modifier.padding(vertical = 1.dp),
+                )
+            }
+        }
+        }
     }
 }
 
 @Composable
-private fun MomentsTab(client: WhaleClient, onOpenPage: (String) -> Unit) {
+private fun MomentsTab(client: WhaleClient, onOpenPage: (String) -> Unit, onOpenDetail: (String) -> Unit) {
     val colors = WhaleColors.current
     Column(Modifier.fillMaxSize().background(colors.bg)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("动态", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
         }
-        SpaceFeed(client = client, onOpenPage = onOpenPage, modifier = Modifier.weight(1f))
+        SpaceFeed(client = client, onOpenPage = onOpenPage, onOpenDetail = onOpenDetail, modifier = Modifier.weight(1f))
     }
 }
 
@@ -246,7 +279,25 @@ private fun ProfileTab(client: WhaleClient, onUnpaired: () -> Unit, onOpenPage: 
                     Text("鲸聊号：" + whaleId, fontSize = 12.sp, color = colors.muted)
                     Text(if (signature.isBlank()) "还没有签名" else signature, fontSize = 12.sp, color = colors.muted)
                 }
-                Text("▦", fontSize = 20.sp, color = colors.muted)
+                val qr = remember(whaleId) {
+                    runCatching {
+                        val matrix = QRCodeWriter().encode("whale://me/" + whaleId, BarcodeFormat.QR_CODE, 220, 220)
+                        val bitmap = android.graphics.Bitmap.createBitmap(matrix.width, matrix.height, android.graphics.Bitmap.Config.ARGB_8888)
+                        for (x in 0 until matrix.width) {
+                            for (y in 0 until matrix.height) {
+                                bitmap.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                            }
+                        }
+                        bitmap
+                    }.getOrNull()
+                }
+                if (qr != null) {
+                    Image(
+                        bitmap = qr.asImageBitmap(),
+                        contentDescription = "我的二维码",
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+                    )
+                }
             }
         }
         item {

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
+import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -110,14 +110,49 @@ async function waitForHost(timeoutMs = 20000): Promise<boolean> {
   return false;
 }
 
+interface WindowState {
+  x?: number;
+  y?: number;
+  width: number;
+  height: number;
+}
+
+function windowStatePath(): string {
+  return path.join(app.getPath("userData"), "window-state.json");
+}
+
+function readWindowState(): WindowState | null {
+  try {
+    const raw = readFileSync(windowStatePath(), "utf8");
+    const parsed = JSON.parse(raw) as WindowState;
+    if (typeof parsed.width !== "number" || typeof parsed.height !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeWindowState(state: WindowState): void {
+  try {
+    mkdirSync(path.dirname(windowStatePath()), { recursive: true });
+    writeFileSync(windowStatePath(), JSON.stringify(state), "utf8");
+  } catch {
+    // 记不住就算了
+  }
+}
+
 function createWindow(): void {
   const icon = iconPath();
+  const saved = readWindowState();
   win = new BrowserWindow({
-    width: 1180,
-    height: 780,
-    minWidth: 940,
-    minHeight: 600,
+    width: saved?.width ?? 1200,
+    height: saved?.height ?? 760,
+    x: saved?.x,
+    y: saved?.y,
+    minWidth: 960,
+    minHeight: 640,
     show: false,
+    frame: false,
     backgroundColor: "#0a1020",
     title: "鲸聊 WhaleChat",
     icon: icon || undefined,
@@ -137,6 +172,14 @@ function createWindow(): void {
   }
 
   win.once("ready-to-show", () => win?.show());
+  const persist = () => {
+    const bounds = win?.getNormalBounds();
+    if (bounds) writeWindowState(bounds);
+  };
+  win.on("resize", persist);
+  win.on("move", persist);
+  win.on("maximize", persist);
+  win.on("unmaximize", persist);
   win.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -151,19 +194,47 @@ function createWindow(): void {
   });
 }
 
+let trayMuted = false;
+
+function rebuildTray(): void {
+  if (!tray) return;
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "打开主界面", click: () => { win?.show(); win?.focus(); } },
+      { type: "separator" },
+      {
+        label: "消息免打扰",
+        type: "checkbox",
+        checked: trayMuted,
+        click: () => {
+          trayMuted = !trayMuted;
+          win?.webContents.send("tray:muted", trayMuted);
+          rebuildTray();
+        },
+      },
+      { type: "separator" },
+      { label: "退出", click: () => quitApp() },
+    ]),
+  );
+}
+
 function buildTray(): void {
   const icon = iconPath();
   if (!icon) return;
   tray = new Tray(nativeImage.createFromPath(icon));
   tray.setToolTip("鲸聊 WhaleChat");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "显示鲸聊", click: () => { win?.show(); win?.focus(); } },
-      { type: "separator" },
-      { label: "退出", click: () => quitApp() },
-    ]),
-  );
-  tray.on("double-click", () => { win?.show(); win?.focus(); });
+  tray.on("click", () => {
+    if (win?.isVisible()) win.hide();
+    else {
+      win?.show();
+      win?.focus();
+    }
+  });
+  rebuildTray();
+  tray.on("double-click", () => {
+    win?.show();
+    win?.focus();
+  });
 }
 
 function quitApp(): void {
@@ -247,6 +318,29 @@ function registerIpc(): void {
     } catch (error) {
       return { ok: false, reason: String(error) };
     }
+  });
+
+  // 自绘标题栏的窗口按钮
+  ipcMain.handle("win:minimize", () => win?.minimize());
+  ipcMain.handle("win:toggleMaximize", () => {
+    if (!win) return false;
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+    return win.isMaximized();
+  });
+  ipcMain.handle("win:close", () => win?.close());
+
+  // 新消息系统通知；点通知回到对应会话
+  ipcMain.handle("notify:show", (_event, payload: { title: string; body: string; chatId: string }) => {
+    if (!Notification.isSupported()) return false;
+    const notification = new Notification({ title: payload.title, body: payload.body, icon: iconPath() ?? undefined });
+    notification.on("click", () => {
+      win?.show();
+      win?.focus();
+      win?.webContents.send("notify:open", payload.chatId);
+    });
+    notification.show();
+    return true;
   });
 
   ipcMain.handle("update:check", async (_event, feedUrl: string) => {

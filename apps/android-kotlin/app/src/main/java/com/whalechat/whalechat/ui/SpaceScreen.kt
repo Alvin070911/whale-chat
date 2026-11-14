@@ -128,6 +128,7 @@ private fun timeAgo(ts: Long): String {
 fun SpaceFeed(
     client: WhaleClient,
     onOpenPage: (String) -> Unit,
+    onOpenDetail: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = WhaleColors.current
@@ -139,7 +140,15 @@ fun SpaceFeed(
 
     androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val atTop by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+        }
+    }
+
     Column(modifier.fillMaxSize()) {
+        androidx.compose.animation.AnimatedVisibility(visible = atTop) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -172,8 +181,9 @@ fun SpaceFeed(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
+        }
 
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(parsed.first + parsed.third) { item ->
                 Column(
                     Modifier
@@ -181,6 +191,7 @@ fun SpaceFeed(
                         .padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.surface)
+                        .clickable { if (item.kind == "moment") onOpenDetail(item.id) }
                         .padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -422,6 +433,98 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+/** 动态详情页：全文 + 图片 + 点赞 + 评论。 */
+@Composable
+fun SpaceMomentDetail(client: WhaleClient, momentId: String, onClose: () -> Unit) {
+    val colors = WhaleColors.current
+    val space by client.space.collectAsState()
+    var draft by remember { mutableStateOf("") }
+    val payload = space?.obj("payload")
+    val moments = remember(payload) { parseItems(payload).first }
+    val moment = moments.find { it.id == momentId }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
+
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", fontSize = 24.sp, color = colors.text, modifier = Modifier.clickable { onClose() })
+            Spacer(Modifier.width(10.dp))
+            Text("动态详情", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+        }
+        if (moment == null) {
+            Text("加载中…", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(20.dp))
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (moment.author == "dsh") "🐋" else "我", fontSize = 18.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(if (moment.author == "dsh") "大肥鱼" else "我", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                        Text(timeAgo(moment.at), fontSize = 11.sp, color = colors.muted)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (moment.text.isNotBlank()) {
+                    Text(moment.text, fontSize = 14.sp, color = colors.text)
+                }
+                if (moment.images.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                        moment.images.forEach { mediaId ->
+                            AsyncImage(
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(client.mediaUrl(mediaId))
+                                    .addHeader("Authorization", client.authHeader() ?: "")
+                                    .build(),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (if (moment.likes.contains("pc")) "♥ " else "♡ ") + (if (moment.likes.isEmpty()) "" else moment.likes.size.toString()),
+                        fontSize = 14.sp,
+                        color = if (moment.likes.contains("pc")) colors.accent else colors.muted,
+                        modifier = Modifier.clickable {
+                            client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(moment.id)) })
+                        },
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(moment.comments.size.toString() + " 条评论", fontSize = 12.sp, color = colors.muted)
+                }
+            }
+            items(moment.comments) { (author, text) ->
+                Text(
+                    (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
+                    fontSize = 12.5.sp,
+                    color = colors.text,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface).padding(10.dp),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text("写评论…", fontSize = 12.5.sp) },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = {
+                if (draft.isNotBlank()) {
+                    client.sendSpace("moment.comment", buildJsonObject {
+                        put("id", JsonPrimitive(moment.id))
+                        put("text", JsonPrimitive(draft))
+                    })
+                    draft = ""
+                }
+            }) { Text("发送", fontSize = 12.sp) }
         }
     }
 }

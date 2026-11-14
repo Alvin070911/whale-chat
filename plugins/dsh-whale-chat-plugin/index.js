@@ -679,7 +679,15 @@ function start(ctx, config = {}) {
             const file = await fetchMediaFile(payload.mediaId, name || 'song');
             lastAudio.set(chat.id, file);
             logLine('收到音频 ' + name + ' -> ' + file);
-            enqueueSing({ chatId: chat.id, file });
+            // 短语音不当歌；只有长音频（>60 秒）或无损格式才自动开唱
+            const duration = Number(payload.durationMs ?? 0);
+            const looksLikeSong =
+              duration > 60000 || /\.(flac|wav|ape|wma)$/i.test(name) || Number(payload.size ?? 0) > 8 * 1024 * 1024;
+            if (looksLikeSong) {
+              enqueueSing({ chatId: chat.id, file });
+            } else {
+              await replyText(chat.id, '收到录音了。要拿它唱歌就说一声 /唱。').catch(() => undefined);
+            }
           } catch (error) {
             logLine('取音频失败：' + String(error));
             await replyText(chat.id, '这首歌我没取下来，再发一次试试？').catch(() => undefined);

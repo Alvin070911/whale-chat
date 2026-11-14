@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, setApiBase, subscribe } from "./api";
 import type { ConversationInfo, Health, PairingState, Prefs, State, WhaleMessage } from "./types";
-import Sidebar from "./components/Sidebar";
+import { Shell, type Tab } from "./components/Shell";
+import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } from "./components/Panes";
+import QRCode from "qrcode";
 import SpaceView from "./components/SpaceView";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
@@ -31,6 +33,29 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
   const [spaceOpen, setSpaceOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("chat");
+  const [contactId, setContactId] = useState<string | null>(null);
+  const [momentId, setMomentId] = useState<string | null>(null);
+  const [spacePage, setSpacePage] = useState<"moments" | "album" | "guestbook" | "notify" | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [version, setVersion] = useState("0.2.0");
+  const [pinned, setPinned] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("whale.pinned") ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const [muted, setMuted] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("whale.muted") ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const [menu, setMenu] = useState<{ x: number; y: number; chatId: string } | null>(null);
+  const [myQr, setMyQr] = useState<string | null>(null);
+  const [trayMuted, setTrayMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -66,6 +91,16 @@ export default function App() {
       const maxSeq = history.messages.reduce((max, item) => Math.max(max, item.seq), 0);
       if (maxSeq > 0) api.read(maxSeq).catch(() => undefined);
     }
+  }, []);
+
+  useEffect(() => {
+    window.whale?.info().then((info) => setVersion(info.version)).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    QRCode.toDataURL("whalechat://me", { margin: 1, width: 220, color: { dark: "#1b1d24", light: "#ffffff" } })
+      .then(setMyQr)
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -122,6 +157,26 @@ export default function App() {
               ...current,
               [message.chatId]: (current[message.chatId] ?? 0) + 1,
             }));
+            // 窗口不在前台或不是当前会话时，弹系统通知
+            const mutedChat = (() => {
+              try {
+                return (JSON.parse(localStorage.getItem("whale.muted") ?? "[]") as string[]).includes(message.chatId);
+              } catch {
+                return false;
+              }
+            })();
+            if (!trayMuted && !mutedChat) {
+              const titleName = message.sender === "dsh" ? "大肥鱼" : "新消息";
+              const body =
+                message.type === "text"
+                  ? (message.payload.text ?? "").slice(0, 60)
+                  : message.type === "voice"
+                    ? "[语音]"
+                    : message.type === "image"
+                      ? "[图片]"
+                      : "[新消息]";
+              void window.whale?.notify({ title: titleName, body, chatId: message.chatId });
+            }
           }
           if (message.chatId === activeRef.current && message.sender === "pc") {
             setFailedSends((current) => current.filter((row) => row.text !== message.payload.text));
@@ -253,6 +308,18 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    const offNotify = window.whale?.onNotifyOpen((chatId: string) => {
+      setTab("chat");
+      void selectChat(chatId);
+    });
+    const offMuted = window.whale?.onTrayMuted((muted: boolean) => setTrayMuted(muted));
+    return () => {
+      offNotify?.();
+      offMuted?.();
+    };
+  }, [selectChat]);
+
   const deleteMessage = async (id: string) => {
     try {
       await api.deleteMessage(id);
@@ -296,97 +363,268 @@ export default function App() {
       ? (health.peer ?? "手机") + " · 已连接"
       : "手机未连接";
 
-  return (
-    <div className="app">
-      <Sidebar
-        conversations={conversations}
-        active={active}
-        health={health}
-        unreadByChat={unreadByChat}
-        latest={latest}
-        onSelect={(id) => void selectChat(id)}
-        onNew={() => setDialog("new")}
-        onSettings={() => setDialog("settings")}
-        onPair={() => setDialog("pair")}
-        onSearch={setSearchQuery}
-        onSpace={() => setSpaceOpen(true)}
-      />
+  const unreadTotal = Object.values(unreadByChat).reduce((sum, value) => sum + value, 0);
 
-      <main className="main">
-        {spaceOpen ? (
-          <SpaceView prefs={prefs} onPrefs={setPrefs} onToast={showToast} onClose={() => setSpaceOpen(false)} />
-        ) : (
-        <>
-        <header className="chat-header">
-          <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? "🐋" : "💬"}</div>
-          <div>
-            <div className="chat-title">{conversation?.title ?? "聊天"}</div>
-            <div className="chat-sub">
-              <span>{subtitle}</span>
-              {isAI && (
-                <span className={"pill" + (health?.pluginOnline ? " ok" : " warn")}>
-                  {health?.pluginOnline ? "插件在线" : dshPlugin?.enabled ? "插件离线" : "缺 DSH 插件"}
-                </span>
+  return (
+    <div className="app-root">
+      <Shell
+        title="鲸聊"
+        subtitle={health?.pluginOnline ? "大肥鱼[AI]" : undefined}
+        tab={tab}
+        onChange={(next) => {
+          setTab(next);
+          if (next === "contacts" && !contactId) setContactId(active);
+        }}
+        health={health}
+        unread={unreadTotal}
+        version={version}
+        onAvatar={() => setTab("me")}
+        onPair={() => setDialog("pair")}
+        onSettings={() => setDialog("settings")}
+        list={
+          tab === "chat" ? (
+            <ConversationList
+              conversations={conversations}
+              active={active}
+              unreadByChat={unreadByChat}
+              latest={latest}
+              query={searchQuery}
+              onQuery={setSearchQuery}
+              onSelect={(id: string) => void selectChat(id)}
+              onNew={() => setDialog("new")}
+              pinned={pinned}
+              onContextMenu={(event, id) => {
+                event.preventDefault();
+                setMenu({ x: event.clientX, y: event.clientY, chatId: id });
+              }}
+            />
+          ) : tab === "contacts" ? (
+            <ContactList
+              conversations={conversations}
+              selected={contactId}
+              onSelect={setContactId}
+              onOpenChat={(id: string) => {
+                setTab("chat");
+                void selectChat(id);
+              }}
+            />
+          ) : tab === "moments" ? (
+            <MomentList
+              onOpenPage={(page) => setSpacePage(page)}
+              selected={momentId}
+              onSelect={setMomentId}
+              refreshKey={refreshKey}
+            />
+          ) : (
+            <MeEntries onHelp={() => showToast("有问题就在聊天里说")} onSettings={() => setDialog("settings")} />
+          )
+        }
+      >
+        {tab === "chat" && (
+          <>
+            <header className="chat-header">
+              <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? "🐋" : "💬"}</div>
+              <div>
+                <div className="chat-title">{conversation?.title ?? "聊天"}</div>
+                <div className="chat-sub">
+                  <span>{subtitle}</span>
+                  {isAI && (
+                    <span className={"pill" + (health?.pluginOnline ? " ok" : " warn")}>
+                      {health?.pluginOnline ? "插件在线" : dshPlugin?.enabled ? "插件离线" : "缺 DSH 插件"}
+                    </span>
+                  )}
+                  {!isAI && !health?.phoneOnline && <span className="pill warn">离线</span>}
+                </div>
+              </div>
+              <div className="header-actions">
+                {!isAI && (
+                  <>
+                    <button className="icon-btn" title="语音通话" onClick={() => startCall("audio")}><PhoneIcon size={17} /></button>
+                    <button className="icon-btn" title="视频通话" onClick={() => startCall("video")}><VideoIcon size={17} /></button>
+                  </>
+                )}
+                {isAI && conversation && (
+                  <button className="icon-btn" title="编辑人设" onClick={() => setPersonaFor(conversation.id)}>✎</button>
+                )}
+                {isAI && conversation && (
+                  <button
+                    className="icon-btn"
+                    title="删除这个会话"
+                    onClick={async () => {
+                      await api.deleteConversation(conversation.id);
+                      await selectChat("chat");
+                    }}
+                  >
+                    <TrashIcon size={16} />
+                  </button>
+                )}
+                <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
+                <button className="icon-btn" title="设置" onClick={() => setDialog("settings")}><SettingsIcon size={17} /></button>
+              </div>
+            </header>
+
+            <MessageList
+              messages={messages}
+              typing={typing}
+              failed={failedSends.filter((item) => item.chatId === active)}
+              onDelete={(id) => void deleteMessage(id)}
+              onRetry={async (item) => {
+                try {
+                  await api.send(item.text, item.chatId);
+                  setFailedSends((current) => current.filter((row) => row.id !== item.id));
+                } catch (error) {
+                  showToast(error instanceof Error ? error.message : "还是没发出去");
+                }
+              }}
+            />
+
+            <Composer
+              chatId={active}
+              onSent={() => undefined}
+              onToast={showToast}
+              onSendFailed={(text) =>
+                setFailedSends((current) => [
+                  ...current,
+                  { id: "f_" + Math.random().toString(36).slice(2), chatId: active, text },
+                ])
+              }
+            />
+          </>
+        )}
+
+        {tab === "contacts" && (
+          <div className="profile-pane">
+            {(() => {
+              const target = conversations.find((item) => item.id === contactId);
+              if (!target) return <div className="empty-hint">从左侧选择一位联系人</div>;
+              const whaleId = "whale_" + target.id.replace(/[^a-z0-9]/gi, "").slice(0, 6);
+              return (
+                <>
+                  <div className="profile-head">
+                    <div className={"avatar big" + (target.kind === "ai" ? " ai" : "")}>
+                      {target.kind === "ai" ? "🐋" : "💬"}
+                    </div>
+                    <div>
+                      <div className="profile-name">
+                        {target.title}
+                        {target.kind === "ai" && <span className="conv-tag">AI</span>}
+                      </div>
+                      <div className="profile-sub">鲸聊号：{whaleId}</div>
+                      <div className="profile-sub">{target.role || "这个局域网里的联系人"}</div>
+                    </div>
+                  </div>
+                  <div className="profile-actions">
+                    <button
+                      className="btn primary"
+                      onClick={() => {
+                        setTab("chat");
+                        void selectChat(target.id);
+                      }}
+                    >
+                      发消息
+                    </button>
+                  </div>
+                  <div className="profile-rows">
+                    <div><span>备注名</span><strong>{target.title}</strong></div>
+                    <div><span>来源</span><strong>局域网直连</strong></div>
+                    <div><span>类型</span><strong>{target.kind === "ai" ? "AI 会话" : "本机"}</strong></div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {tab === "moments" && (
+          <div className="profile-pane">
+            {momentId ? (
+              <MomentDetail momentId={momentId} onChanged={() => setRefreshKey((value) => value + 1)} />
+            ) : (
+              <div className="empty-hint">从左边选一条动态看详情</div>
+            )}
+          </div>
+        )}
+
+        {tab === "me" && (
+          <div className="profile-pane">
+            <div className="profile-head">
+              <div className="avatar big ai">🐋</div>
+              <div style={{ flex: 1 }}>
+                <div className="profile-name">我</div>
+                <div className="profile-sub">鲸聊号：whale_local</div>
+                <div className="profile-sub">{String(prefs.deviceName ?? "这台电脑")}</div>
+              </div>
+              {myQr && (
+                <div className="me-qr">
+                  <img src={myQr} alt="我的二维码" />
+                  <div className="profile-sub" style={{ textAlign: "center" }}>扫我</div>
+                </div>
               )}
-              {!isAI && !health?.phoneOnline && <span className="pill warn">离线</span>}
+            </div>
+            <div className="profile-actions">
+              <button className="btn primary" onClick={() => setDialog("settings")}>打开设置</button>
+              <button className="btn" onClick={() => setDialog("pair")}>配对手机</button>
+              <button className="btn" onClick={() => showToast("有问题就在聊天里说")}>帮助与反馈</button>
             </div>
           </div>
-          <div className="header-actions">
-            {!isAI && (
-              <>
-                <button className="icon-btn" title="语音通话" onClick={() => startCall("audio")}><PhoneIcon size={17} /></button>
-                <button className="icon-btn" title="视频通话" onClick={() => startCall("video")}><VideoIcon size={17} /></button>
-              </>
-            )}
-            {isAI && conversation && (
-              <button className="icon-btn" title="编辑人设" onClick={() => setPersonaFor(conversation.id)}>✎</button>
-            )}
-            {isAI && conversation && (
-              <button
-                className="icon-btn"
-                title="删除这个会话"
-                onClick={async () => {
-                  await api.deleteConversation(conversation.id);
-                  await selectChat("chat");
-                }}
-              >
-                <TrashIcon size={16} />
-              </button>
-            )}
-            <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
-            <button className="icon-btn" title="设置" onClick={() => setDialog("settings")}><SettingsIcon size={17} /></button>
-          </div>
-        </header>
-
-        <MessageList
-          messages={messages}
-          typing={typing}
-          failed={failedSends.filter((item) => item.chatId === active)}
-          onDelete={(id) => void deleteMessage(id)}
-          onRetry={async (item) => {
-            try {
-              await api.send(item.text, item.chatId);
-              setFailedSends((current) => current.filter((row) => row.id !== item.id));
-            } catch (error) {
-              showToast(error instanceof Error ? error.message : "还是没发出去");
-            }
-          }}
-        />
-
-        <Composer
-          chatId={active}
-          onSent={() => undefined}
-          onToast={showToast}
-          onSendFailed={(text) =>
-            setFailedSends((current) => [
-              ...current,
-              { id: "f_" + Math.random().toString(36).slice(2), chatId: active, text },
-            ])
-          }
-        />
-        </>
         )}
-      </main>
+      </Shell>
+
+
+      {menu && (
+        <>
+          <div className="menu-backdrop" onClick={() => setMenu(null)} onContextMenu={(event) => event.preventDefault()} />
+          <div className="context-menu" style={{ left: menu.x, top: menu.y }}>
+            <button
+              onClick={() => {
+                setPinned((current) => {
+                  const next = current.includes(menu.chatId)
+                    ? current.filter((id) => id !== menu.chatId)
+                    : [...current, menu.chatId];
+                  localStorage.setItem("whale.pinned", JSON.stringify(next));
+                  return next;
+                });
+                setMenu(null);
+              }}
+            >
+              {pinned.includes(menu.chatId) ? "取消置顶" : "置顶会话"}
+            </button>
+            <button
+              onClick={() => {
+                setMuted((current) => {
+                  const next = current.includes(menu.chatId)
+                    ? current.filter((id) => id !== menu.chatId)
+                    : [...current, menu.chatId];
+                  localStorage.setItem("whale.muted", JSON.stringify(next));
+                  return next;
+                });
+                setMenu(null);
+              }}
+            >
+              {muted.includes(menu.chatId) ? "取消免打扰" : "消息免打扰"}
+            </button>
+            <button
+              onClick={() => {
+                setUnreadByChat((current) => ({ ...current, [menu.chatId]: (current[menu.chatId] ?? 0) + 1 }));
+                setMenu(null);
+              }}
+            >
+              标记未读
+            </button>
+            <button
+              className="danger"
+              onClick={async () => {
+                const id = menu.chatId;
+                setMenu(null);
+                await api.deleteConversation(id);
+                await selectChat("chat");
+              }}
+            >
+              删除会话
+            </button>
+          </div>
+        </>
+      )}
 
       {dialog === "pair" && (
         <PairingDialog

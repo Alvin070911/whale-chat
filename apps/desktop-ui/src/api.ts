@@ -23,6 +23,12 @@ declare global {
       quit(): Promise<void>;
       setLoginItem(enabled: boolean): Promise<boolean>;
       loginItemState(): Promise<boolean>;
+      notify(payload: { title: string; body: string; chatId: string }): Promise<boolean>;
+      onNotifyOpen(handler: (chatId: string) => void): () => void;
+      onTrayMuted(handler: (muted: boolean) => void): () => void;
+      winMinimize(): Promise<void>;
+      winToggleMaximize(): Promise<boolean>;
+      winClose(): Promise<void>;
       dshPlugin(action: "status" | "install" | "remove"): Promise<{
         ok: boolean;
         status?: { installed: boolean; enabled: boolean; path: string; profile: string };
