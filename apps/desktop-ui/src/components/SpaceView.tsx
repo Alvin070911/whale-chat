@@ -1,0 +1,374 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, mediaUrl } from "../api";
+import type { Prefs, SpaceMoment, SpaceNote, SpacePhoto } from "../types";
+import { CloseIcon, PaperclipIcon, PlusIcon, TrashIcon } from "../Icons";
+
+type Tab = "moments" | "album" | "guestbook" | "dress";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "moments", label: "动态" },
+  { id: "album", label: "相册" },
+  { id: "guestbook", label: "留言" },
+  { id: "dress", label: "装扮" },
+];
+
+const THEMES: { id: string; name: string; bg: string; accent: string }[] = [
+  { id: "bili", name: "B站粉", bg: "linear-gradient(160deg,#fff5f8,#e8f7fd)", accent: "#fb7299" },
+  { id: "sky", name: "晴空蓝", bg: "linear-gradient(160deg,#eef7ff,#e6f0ff)", accent: "#00a1d6" },
+  { id: "matcha", name: "抹茶", bg: "linear-gradient(160deg,#f2f9ee,#e9f5e4)", accent: "#6fbf73" },
+  { id: "sakura", name: "夜樱", bg: "linear-gradient(160deg,#fdeef4,#f6e8f5)", accent: "#e06c9f" },
+  { id: "night", name: "深夜", bg: "linear-gradient(160deg,#1b1d24,#23252e)", accent: "#7aa2ff" },
+];
+
+function timeAgo(ts: number): string {
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return "刚刚";
+  if (diff < 3_600_000) return Math.floor(diff / 60_000) + " 分钟前";
+  if (diff < 86_400_000) return Math.floor(diff / 3_600_000) + " 小时前";
+  const date = new Date(ts);
+  return date.getMonth() + 1 + "月" + date.getDate() + "日";
+}
+
+export default function SpaceView({
+  prefs,
+  onPrefs,
+  onToast,
+  onClose,
+}: {
+  prefs: Prefs;
+  onPrefs: (prefs: Prefs) => void;
+  onToast: (text: string) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>("moments");
+  const [moments, setMoments] = useState<SpaceMoment[]>([]);
+  const [photos, setPhotos] = useState<SpacePhoto[]>([]);
+  const [notes, setNotes] = useState<SpaceNote[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pendingImages, setPendingImages] = useState<string[]>([]);
+  const [commentDraft, setCommentDraft] = useState<Record<string, string>>({});
+  const [noteDraft, setNoteDraft] = useState("");
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [m, p, g] = await Promise.all([api.moments(), api.photos(), api.guestbook()]);
+      setMoments(m.moments);
+      setPhotos(p.photos);
+      setNotes(g.notes);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "空间加载失败");
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const attach = async () => {
+    const files = (await window.whale?.openFiles()) ?? [];
+    for (const file of files) {
+      if (!/^image\//.test(file.name.toLowerCase()) && !/\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name)) continue;
+      const mime = /\.(png)$/i.test(file.name) ? "image/png" : "image/jpeg";
+      const record = await api.upload(file.data, file.name, mime);
+      setPendingImages((current) => [...current, record.id]);
+    }
+  };
+
+  const publish = async () => {
+    if (busy) return;
+    if (!draft.trim() && pendingImages.length === 0) return;
+    setBusy(true);
+    try {
+      await api.postMoment(draft.trim(), pendingImages);
+      setDraft("");
+      setPendingImages([]);
+      await load();
+      onToast("发好了");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "发送失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addToAlbum = async () => {
+    const files = (await window.whale?.openFiles()) ?? [];
+    for (const file of files) {
+      const mime = /\.(png)$/i.test(file.name) ? "image/png" : "image/jpeg";
+      const record = await api.upload(file.data, file.name, mime);
+      await api.addPhoto(record.id, "", "默认");
+    }
+    await load();
+    onToast("已放进相册");
+  };
+
+  const dress = (prefs.decor ?? {}) as { theme?: string; wallpaper?: string; bubble?: string; ring?: boolean };
+
+  return (
+    <div className="space">
+      <div className="space-head">
+        <button className="icon-btn" title="回到聊天" onClick={onClose}>
+          <CloseIcon size={16} />
+        </button>
+        <div className="space-title">我的空间</div>
+        <div className="row" style={{ gap: 6 }}>
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              className={"btn" + (tab === item.id ? " primary" : "")}
+              style={{ padding: "5px 14px", fontSize: 12.5 }}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-body">
+        {tab === "moments" && (
+          <>
+            <div className="composer-card">
+              <textarea
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="说点什么…"
+                rows={3}
+              />
+              {pendingImages.length > 0 && (
+                <div className="space-thumbs">
+                  {pendingImages.map((id) => (
+                    <img key={id} src={mediaUrl(id)} alt="" onClick={() => setViewing(id)} />
+                  ))}
+                </div>
+              )}
+              <div className="row between" style={{ marginTop: 8 }}>
+                <button className="btn" onClick={() => void attach()}>
+                  <PaperclipIcon size={14} /> 图片
+                </button>
+                <button className="btn primary" disabled={busy} onClick={() => void publish()}>
+                  发表
+                </button>
+              </div>
+            </div>
+
+            {moments.map((moment) => (
+              <div className="moment" key={moment.id}>
+                <div className="moment-head">
+                  <div className={"avatar tiny " + (moment.author === "dsh" ? "ai" : "")}>
+                    {moment.author === "dsh" ? "🐋" : "我"}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div className="moment-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
+                    <div className="moment-time">{timeAgo(moment.createdAt)}</div>
+                  </div>
+                  <button
+                    className="icon-btn"
+                    title="删除"
+                    onClick={async () => {
+                      await api.deleteMoment(moment.id);
+                      await load();
+                    }}
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                </div>
+                {moment.text && <div className="moment-text">{moment.text}</div>}
+                {moment.images.length > 0 && (
+                  <div className={"moment-images" + (moment.images.length === 1 ? " single" : "")}>
+                    {moment.images.map((id) => (
+                      <img key={id} src={mediaUrl(id)} alt="" onClick={() => setViewing(id)} />
+                    ))}
+                  </div>
+                )}
+                <div className="moment-foot">
+                  <button
+                    className={"like-btn" + (moment.likes.includes("pc") ? " on" : "")}
+                    onClick={async () => {
+                      const result = await api.likeMoment(moment.id);
+                      setMoments(result.moments);
+                    }}
+                  >
+                    {moment.likes.includes("pc") ? "♥" : "♡"} {moment.likes.length || ""}
+                  </button>
+                  <span className="moment-count">{moment.comments.length ? moment.comments.length + " 条评论" : ""}</span>
+                </div>
+                {moment.comments.map((comment) => (
+                  <div className="moment-comment" key={comment.id}>
+                    <strong>{comment.author === "dsh" ? "大肥鱼" : "我"}</strong>：{comment.text}
+                  </div>
+                ))}
+                <div className="row" style={{ marginTop: 6 }}>
+                  <input
+                    className="space-input"
+                    value={commentDraft[moment.id] ?? ""}
+                    placeholder="评论…"
+                    onChange={(event) =>
+                      setCommentDraft((current) => ({ ...current, [moment.id]: event.target.value }))
+                    }
+                    onKeyDown={async (event) => {
+                      if (event.key !== "Enter") return;
+                      const text = (commentDraft[moment.id] ?? "").trim();
+                      if (!text) return;
+                      const result = await api.commentMoment(moment.id, text);
+                      setMoments(result.moments);
+                      setCommentDraft((current) => ({ ...current, [moment.id]: "" }));
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+            {moments.length === 0 && <div className="empty-hint">还没有动态，发一条试试</div>}
+          </>
+        )}
+
+        {tab === "album" && (
+          <>
+            <div className="row between" style={{ marginBottom: 10 }}>
+              <div className="hint" style={{ textAlign: "left" }}>{photos.length} 张照片</div>
+              <button className="btn primary" onClick={() => void addToAlbum()}>
+                <PlusIcon size={14} /> 添加照片
+              </button>
+            </div>
+            <div className="album-grid">
+              {photos.map((photo) => (
+                <div className="album-item" key={photo.id}>
+                  <img src={mediaUrl(photo.mediaId)} alt="" onClick={() => setViewing(photo.mediaId)} />
+                  <button
+                    className="icon-btn album-del"
+                    onClick={async () => {
+                      await api.deletePhoto(photo.id);
+                      await load();
+                    }}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {photos.length === 0 && <div className="empty-hint">相册还是空的</div>}
+          </>
+        )}
+
+        {tab === "guestbook" && (
+          <>
+            <div className="composer-card">
+              <textarea
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+                placeholder="在留言板上写点什么…"
+                rows={2}
+              />
+              <div className="row between" style={{ marginTop: 8 }}>
+                <span className="hint" style={{ textAlign: "left" }}>大肥鱼也会来看</span>
+                <button
+                  className="btn primary"
+                  onClick={async () => {
+                    if (!noteDraft.trim()) return;
+                    await api.addGuestbook(noteDraft.trim());
+                    setNoteDraft("");
+                    await load();
+                  }}
+                >
+                  留言
+                </button>
+              </div>
+            </div>
+            {notes.map((note) => (
+              <div className="note" key={note.id}>
+                <div className={"avatar tiny " + (note.author === "dsh" ? "ai" : "")}>
+                  {note.author === "dsh" ? "🐋" : "我"}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div className="note-text">{note.text}</div>
+                  <div className="moment-time">
+                    {note.author === "dsh" ? "大肥鱼" : "我"} · {timeAgo(note.createdAt)}
+                  </div>
+                </div>
+                <button
+                  className="icon-btn"
+                  onClick={async () => {
+                    await api.deleteGuestbook(note.id);
+                    await load();
+                  }}
+                >
+                  <TrashIcon size={13} />
+                </button>
+              </div>
+            ))}
+            {notes.length === 0 && <div className="empty-hint">留言板还是空的</div>}
+          </>
+        )}
+
+        {tab === "dress" && (
+          <>
+            <div className="dress-title">主题</div>
+            <div className="dress-grid">
+              {THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  className={"theme-card" + ((dress.theme ?? "bili") === theme.id ? " on" : "")}
+                  style={{ background: theme.bg }}
+                  onClick={async () => {
+                    const result = await api.savePrefs({
+                      accent: theme.accent,
+                      theme: theme.id === "night" ? "dark" : "light",
+                      decor: { ...dress, theme: theme.id },
+                    } as Prefs);
+                    onPrefs(result.prefs);
+                  }}
+                >
+                  <span style={{ color: theme.accent }}>{theme.name}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="dress-title" style={{ marginTop: 18 }}>气泡</div>
+            <div className="row" style={{ gap: 8 }}>
+              {[
+                { id: "round", label: "圆润" },
+                { id: "square", label: "方正" },
+                { id: "glass", label: "通透" },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  className={"btn" + ((dress.bubble ?? "round") === item.id ? " primary" : "")}
+                  onClick={async () => {
+                    const result = await api.savePrefs({
+                      decor: { ...dress, bubble: item.id },
+                      bubbleRadius: item.id === "square" ? 8 : item.id === "glass" ? 18 : 22,
+                    } as Prefs);
+                    onPrefs(result.prefs);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="dress-title" style={{ marginTop: 18 }}>头像光环</div>
+            <div className="row">
+              <button
+                className={"switch" + (dress.ring !== false ? " on" : "")}
+                onClick={async () => {
+                  const result = await api.savePrefs({ decor: { ...dress, ring: dress.ring === false } } as Prefs);
+                  onPrefs(result.prefs);
+                }}
+                aria-label="头像光环"
+              />
+              <span className="hint" style={{ marginLeft: 10 }}>给头像加一圈渐变光</span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {viewing && (
+        <div className="backdrop" onClick={() => setViewing(null)}>
+          <img className="lightbox" src={mediaUrl(viewing)} alt="" onClick={(event) => event.stopPropagation()} />
+        </div>
+      )}
+    </div>
+  );
+}

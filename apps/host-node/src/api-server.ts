@@ -375,6 +375,110 @@ export class LocalApiServer {
       return;
     }
 
+    // ---- 空间：说说 / 相册 / 留言 ----
+
+    if (route === "/moments" && request.method === "GET") {
+      this.json(response, 200, { moments: this.host.store.listMoments(60) });
+      return;
+    }
+
+    if (route === "/moments" && request.method === "POST") {
+      const body = await this.body(request);
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      const images = Array.isArray(body.images) ? body.images.filter((x) => typeof x === "string") : [];
+      if (!text && images.length === 0) {
+        this.json(response, 400, { error: "写点什么再发" });
+        return;
+      }
+      const author = body.author === "dsh" ? "dsh" : "pc";
+      const moment = this.host.store.addMoment({ author, text, images });
+      this.json(response, 200, { moment });
+      return;
+    }
+
+    if (route === "/moments" && request.method === "DELETE") {
+      const id = url.searchParams.get("id") ?? "";
+      if (id) this.host.store.deleteMoment(id);
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (route === "/moments/like" && request.method === "POST") {
+      const body = await this.body(request);
+      const id = typeof body.id === "string" ? body.id : "";
+      const result = this.host.store.toggleLike(id, "pc");
+      this.json(response, 200, { ok: true, ...result, moments: this.host.store.listMoments(60) });
+      return;
+    }
+
+    if (route === "/moments/comment" && request.method === "POST") {
+      const body = await this.body(request);
+      const id = typeof body.id === "string" ? body.id : "";
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!id || !text) {
+        this.json(response, 400, { error: "缺少内容" });
+        return;
+      }
+      const author = body.author === "dsh" ? "dsh" : "pc";
+      this.host.store.addComment(id, author, text);
+      this.json(response, 200, { ok: true, moments: this.host.store.listMoments(60) });
+      return;
+    }
+
+    if (route === "/photos" && request.method === "GET") {
+      const album = url.searchParams.get("album") ?? "";
+      this.json(response, 200, { photos: this.host.store.listPhotos(album) });
+      return;
+    }
+
+    if (route === "/photos" && request.method === "POST") {
+      const body = await this.body(request);
+      const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+      if (!mediaId) {
+        this.json(response, 400, { error: "缺少 mediaId" });
+        return;
+      }
+      const photo = this.host.store.addPhoto({
+        mediaId,
+        caption: typeof body.caption === "string" ? body.caption : "",
+        album: typeof body.album === "string" && body.album ? body.album : "默认",
+      });
+      this.json(response, 200, { photo });
+      return;
+    }
+
+    if (route === "/photos" && request.method === "DELETE") {
+      const id = url.searchParams.get("id") ?? "";
+      if (id) this.host.store.deletePhoto(id);
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (route === "/guestbook" && request.method === "GET") {
+      this.json(response, 200, { notes: this.host.store.listGuestbook(100) });
+      return;
+    }
+
+    if (route === "/guestbook" && request.method === "POST") {
+      const body = await this.body(request);
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) {
+        this.json(response, 400, { error: "写点什么" });
+        return;
+      }
+      const author = body.author === "dsh" ? "dsh" : "pc";
+      const note = this.host.store.addGuestbookNote(author, text);
+      this.json(response, 200, { note });
+      return;
+    }
+
+    if (route === "/guestbook" && request.method === "DELETE") {
+      const id = url.searchParams.get("id") ?? "";
+      if (id) this.host.store.deleteGuestbookNote(id);
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
     if (route === "/prefs") {
       if (request.method === "GET") {
         this.json(response, 200, { prefs: this.host.prefsJson() });

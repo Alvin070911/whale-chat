@@ -1293,3 +1293,228 @@ button:not(:disabled):active {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* ---------- 我的空间 ---------- */
+.space {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+.space-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.space-title {
+  font-size: 15px;
+  font-weight: 600;
+  flex: 1;
+}
+.space-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.composer-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.composer-card textarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: inherit;
+  line-height: 1.5;
+}
+.space-thumbs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.space-thumbs img {
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 10px;
+  cursor: zoom-in;
+}
+.moment {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.moment-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.avatar.tiny {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+.moment-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.moment-time {
+  font-size: 11px;
+  color: var(--muted);
+}
+.moment-text {
+  margin: 8px 2px 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.moment-images {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 9px;
+}
+.moment-images.single {
+  grid-template-columns: minmax(0, 320px);
+}
+.moment-images img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+  cursor: zoom-in;
+}
+.moment-images.single img {
+  aspect-ratio: auto;
+  max-height: 320px;
+}
+.moment-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.like-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+.like-btn.on {
+  color: #fb7299;
+}
+.moment-count {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.moment-comment {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: var(--chip);
+  border-radius: 9px;
+  padding: 6px 9px;
+}
+.space-input {
+  flex: 1;
+  background: var(--chip);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 6px 10px;
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.album-item {
+  position: relative;
+}
+.album-item img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+.album-del {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  border-radius: 8px;
+}
+.note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 11px 13px;
+}
+.note-text {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.empty-hint {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 26px 0;
+}
+.dress-title {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.dress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+.theme-card {
+  height: 64px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.theme-card.on {
+  border-color: var(--accent);
+}
+.lightbox {
+  max-width: 88vw;
+  max-height: 88vh;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}

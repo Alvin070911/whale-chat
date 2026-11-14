@@ -1,4 +1,15 @@
-import type { ConversationInfo, Health, HostEvent, Payload, Prefs, State, WhaleMessage } from "./types";
+import type {
+  ConversationInfo,
+  Health,
+  HostEvent,
+  Payload,
+  Prefs,
+  SpaceMoment,
+  SpaceNote,
+  SpacePhoto,
+  State,
+  WhaleMessage,
+} from "./types";
 
 declare global {
   interface Window {
@@ -112,6 +123,31 @@ export const api = {
     request<{ prefs: Prefs }>("/prefs", { method: "PUT", body: JSON.stringify(patch) }),
   call: (body: { callId: string; signal: string; media: string; sdp?: string; candidate?: string }) =>
     request("/call", { method: "POST", body: JSON.stringify(body) }),
+
+  // ---- 空间 ----
+  moments: () => request<{ moments: SpaceMoment[] }>("/moments"),
+  postMoment: (text: string, images: string[], author = "pc") =>
+    request<{ moment: SpaceMoment }>("/moments", { method: "POST", body: JSON.stringify({ text, images, author }) }),
+  deleteMoment: (id: string) => request(`/moments?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+  likeMoment: (id: string) =>
+    request<{ liked: boolean; moments: SpaceMoment[] }>("/moments/like", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
+  commentMoment: (id: string, text: string, author = "pc") =>
+    request<{ moments: SpaceMoment[] }>("/moments/comment", {
+      method: "POST",
+      body: JSON.stringify({ id, text, author }),
+    }),
+  photos: (album = "") =>
+    request<{ photos: SpacePhoto[] }>("/photos" + (album ? "?album=" + encodeURIComponent(album) : "")),
+  addPhoto: (mediaId: string, caption = "", album = "默认") =>
+    request<{ photo: SpacePhoto }>("/photos", { method: "POST", body: JSON.stringify({ mediaId, caption, album }) }),
+  deletePhoto: (id: string) => request(`/photos?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+  guestbook: () => request<{ notes: SpaceNote[] }>("/guestbook"),
+  addGuestbook: (text: string, author = "pc") =>
+    request<{ note: SpaceNote }>("/guestbook", { method: "POST", body: JSON.stringify({ text, author }) }),
+  deleteGuestbook: (id: string) => request(`/guestbook?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
 export function mediaUrl(mediaId: string): string {

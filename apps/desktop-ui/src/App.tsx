@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, setApiBase, subscribe } from "./api";
 import type { ConversationInfo, Health, PairingState, Prefs, State, WhaleMessage } from "./types";
 import Sidebar from "./components/Sidebar";
+import SpaceView from "./components/SpaceView";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import PairingDialog from "./components/PairingDialog";
@@ -29,6 +30,7 @@ export default function App() {
   const [active, setActive] = useState("chat");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
+  const [spaceOpen, setSpaceOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -307,9 +309,14 @@ export default function App() {
         onSettings={() => setDialog("settings")}
         onPair={() => setDialog("pair")}
         onSearch={setSearchQuery}
+        onSpace={() => setSpaceOpen(true)}
       />
 
       <main className="main">
+        {spaceOpen ? (
+          <SpaceView prefs={prefs} onPrefs={setPrefs} onToast={showToast} onClose={() => setSpaceOpen(false)} />
+        ) : (
+        <>
         <header className="chat-header">
           <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? "🐋" : "💬"}</div>
           <div>
@@ -377,6 +384,8 @@ export default function App() {
             ])
           }
         />
+        </>
+        )}
       </main>
 
       {dialog === "pair" && (

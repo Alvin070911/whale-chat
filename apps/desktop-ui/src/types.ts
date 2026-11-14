@@ -78,6 +78,7 @@ export interface Prefs {
   bubbleRadius?: number;
   fontSize?: number;
   ai?: { maxBubbles?: number; bubbleDelayMs?: number; showReasoning?: boolean };
+  decor?: { theme?: string; bubble?: string; ring?: boolean; wallpaper?: string };
   quiet?: { from?: string; to?: string };
   updateFeed?: string;
   [key: string]: unknown;
@@ -103,6 +104,38 @@ export interface IncomingFile {
   durationMs?: number;
   width?: number;
   height?: number;
+}
+
+export interface SpaceComment {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface SpaceMoment {
+  id: string;
+  author: string;
+  text: string;
+  images: string[];
+  createdAt: number;
+  likes: string[];
+  comments: SpaceComment[];
+}
+
+export interface SpacePhoto {
+  id: string;
+  mediaId: string;
+  caption: string;
+  album: string;
+  createdAt: number;
+}
+
+export interface SpaceNote {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: number;
 }
 
 export interface HostEvent {

@@ -12,6 +12,38 @@ export interface Peer {
   pairedAt: number;
 }
 
+export interface SpaceComment {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface SpaceMoment {
+  id: string;
+  author: string;
+  text: string;
+  images: string[];
+  createdAt: number;
+  likes: string[];
+  comments: SpaceComment[];
+}
+
+export interface SpacePhoto {
+  id: string;
+  mediaId: string;
+  caption: string;
+  album: string;
+  createdAt: number;
+}
+
+export interface SpaceNote {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: number;
+}
+
 export interface MediaRecord {
   id: string;
   name: string;
@@ -99,6 +131,51 @@ export class MessageStore {
         name TEXT NOT NULL,
         mime TEXT NOT NULL,
         size INTEGER NOT NULL
+      );
+    `);
+    // ---- 空间：说说 / 相册 / 留言 ----
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS moments (
+        id TEXT PRIMARY KEY,
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        images TEXT NOT NULL DEFAULT '[]',
+        created_at INTEGER NOT NULL
+      );
+    `);
+    db.exec("CREATE INDEX IF NOT EXISTS idx_moments_time ON moments(created_at);");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS moment_likes (
+        moment_id TEXT NOT NULL,
+        author TEXT NOT NULL,
+        PRIMARY KEY (moment_id, author)
+      );
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS moment_comments (
+        id TEXT PRIMARY KEY,
+        moment_id TEXT NOT NULL,
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `);
+    db.exec("CREATE INDEX IF NOT EXISTS idx_comments_moment ON moment_comments(moment_id);");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS photos (
+        id TEXT PRIMARY KEY,
+        media_id TEXT NOT NULL,
+        caption TEXT NOT NULL DEFAULT '',
+        album TEXT NOT NULL DEFAULT '默认',
+        created_at INTEGER NOT NULL
+      );
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS guestbook (
+        id TEXT PRIMARY KEY,
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL
       );
     `);
     db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
@@ -249,6 +326,125 @@ export class MessageStore {
     this.db
       .prepare("INSERT OR REPLACE INTO media(id, name, mime, size) VALUES(?, ?, ?, ?)")
       .run(record.id, record.name, record.mime, record.size);
+  }
+
+  // ---------- 空间 ----------
+
+  listMoments(limit = 50): SpaceMoment[] {
+    const rows = this.db
+      .prepare("SELECT * FROM moments ORDER BY created_at DESC LIMIT ?")
+      .all(limit) as Row[];
+    return rows.map((row) => this.momentFromRow(row));
+  }
+
+  private momentFromRow(row: Row): SpaceMoment {
+    const id = text(row, "id");
+    const likes = this.db
+      .prepare("SELECT author FROM moment_likes WHERE moment_id = ?")
+      .all(id) as Row[];
+    const comments = this.db
+      .prepare("SELECT * FROM moment_comments WHERE moment_id = ? ORDER BY created_at ASC")
+      .all(id) as Row[];
+    return {
+      id,
+      author: text(row, "author"),
+      text: text(row, "text"),
+      images: JSON.parse(text(row, "images") || "[]") as string[],
+      createdAt: int(row, "created_at"),
+      likes: likes.map((item) => text(item, "author")),
+      comments: comments.map((item) => ({
+        id: text(item, "id"),
+        author: text(item, "author"),
+        text: text(item, "text"),
+        createdAt: int(item, "created_at"),
+      })),
+    };
+  }
+
+  addMoment(input: { author: string; text: string; images?: string[] }): SpaceMoment {
+    const id = "m_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1e4).toString(36);
+    this.db
+      .prepare("INSERT INTO moments(id, author, text, images, created_at) VALUES(?, ?, ?, ?, ?)")
+      .run(id, input.author, input.text, JSON.stringify(input.images ?? []), Date.now());
+    return this.momentFromRow(this.db.prepare("SELECT * FROM moments WHERE id = ?").get(id) as Row);
+  }
+
+  deleteMoment(id: string): void {
+    this.db.prepare("DELETE FROM moments WHERE id = ?").run(id);
+    this.db.prepare("DELETE FROM moment_likes WHERE moment_id = ?").run(id);
+    this.db.prepare("DELETE FROM moment_comments WHERE moment_id = ?").run(id);
+  }
+
+  toggleLike(momentId: string, author: string): { liked: boolean } {
+    const existing = this.db
+      .prepare("SELECT 1 FROM moment_likes WHERE moment_id = ? AND author = ?")
+      .get(momentId, author);
+    if (existing) {
+      this.db.prepare("DELETE FROM moment_likes WHERE moment_id = ? AND author = ?").run(momentId, author);
+      return { liked: false };
+    }
+    this.db.prepare("INSERT INTO moment_likes(moment_id, author) VALUES(?, ?)").run(momentId, author);
+    return { liked: true };
+  }
+
+  addComment(momentId: string, author: string, text: string): SpaceComment {
+    const id = "c_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1e4).toString(36);
+    const createdAt = Date.now();
+    this.db
+      .prepare("INSERT INTO moment_comments(id, moment_id, author, text, created_at) VALUES(?, ?, ?, ?, ?)")
+      .run(id, momentId, author, text, createdAt);
+    return { id, author, text, createdAt };
+  }
+
+  listPhotos(album = ""): SpacePhoto[] {
+    const rows = album
+      ? (this.db.prepare("SELECT * FROM photos WHERE album = ? ORDER BY created_at DESC").all(album) as Row[])
+      : (this.db.prepare("SELECT * FROM photos ORDER BY created_at DESC").all() as Row[]);
+    return rows.map((row) => ({
+      id: text(row, "id"),
+      mediaId: text(row, "media_id"),
+      caption: text(row, "caption"),
+      album: text(row, "album"),
+      createdAt: int(row, "created_at"),
+    }));
+  }
+
+  addPhoto(input: { mediaId: string; caption?: string; album?: string }): SpacePhoto {
+    const id = "p_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1e4).toString(36);
+    const createdAt = Date.now();
+    this.db
+      .prepare("INSERT INTO photos(id, media_id, caption, album, created_at) VALUES(?, ?, ?, ?, ?)")
+      .run(id, input.mediaId, input.caption ?? "", input.album ?? "默认", createdAt);
+    return { id, mediaId: input.mediaId, caption: input.caption ?? "", album: input.album ?? "默认", createdAt };
+  }
+
+  deletePhoto(id: string): void {
+    this.db.prepare("DELETE FROM photos WHERE id = ?").run(id);
+  }
+
+  listGuestbook(limit = 100): SpaceNote[] {
+    const rows = this.db
+      .prepare("SELECT * FROM guestbook ORDER BY created_at DESC LIMIT ?")
+      .all(limit) as Row[];
+    return rows.map((row) => ({
+      id: text(row, "id"),
+      author: text(row, "author"),
+      text: text(row, "text"),
+      createdAt: int(row, "created_at"),
+    }));
+  }
+
+  addGuestbookNote(author: string, text: string): SpaceNote {
+    const id = "g_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1e4).toString(36);
+    const createdAt = Date.now();
+    this.db
+      .prepare("INSERT INTO guestbook(id, author, text, created_at) VALUES(?, ?, ?, ?)")
+      .run(id, author, text, createdAt);
+    return { id, author, text, createdAt };
+  }
+
+  deleteGuestbookNote(id: string): void {
+    this.db.prepare("DELETE FROM guestbook WHERE id = ?").run(id);
   }
 
   getMedia(id: string): MediaRecord | null {

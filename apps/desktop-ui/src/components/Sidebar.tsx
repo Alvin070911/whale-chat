@@ -14,6 +14,7 @@ interface Props {
   onSettings: () => void;
   onPair: () => void;
   onSearch: (query: string) => void;
+  onSpace: () => void;
 }
 
 export default function Sidebar(props: Props) {
@@ -82,6 +83,7 @@ export default function Sidebar(props: Props) {
           {health?.phoneOnline ? (health.peer ?? "手机") + " 在线" : "手机未连接"}
         </span>
         <button className="icon-btn" title="配对手机" onClick={props.onPair}><QrIcon size={16} /></button>
+        <button className="icon-btn" title="我的空间" onClick={props.onSpace}>🌏</button>
         <button className="icon-btn" title="设置" onClick={props.onSettings}><SettingsIcon size={16} /></button>
       </div>
     </aside>
