@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { IncomingFile } from "../types";
 import { api } from "../api";
 import { bytes } from "../format";
-import { CloseIcon, PaperclipIcon, SendIcon } from "../Icons";
+import { CloseIcon, MicIcon, PaperclipIcon, SendIcon } from "../Icons";
 
 interface PendingAttachment extends IncomingFile {
   localId: string;
@@ -68,6 +68,10 @@ export default function Composer({
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recordStart = useRef(0);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
   const typingTimer = useRef<number | null>(null);
   const enterWasTyping = useRef(false);
@@ -178,6 +182,52 @@ export default function Composer({
     });
   };
 
+  const toggleRecord = async () => {
+    if (recording) {
+      recorderRef.current?.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        const durationMs = Date.now() - recordStart.current;
+        const blob = new Blob(chunksRef.current, { type: mime });
+        if (blob.size < 800) return;
+        try {
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          const uploaded = await api.upload(bytes, "voice.webm", mime);
+          await api.sendMedia({
+            mediaId: uploaded.id,
+            kind: "voice",
+            durationMs,
+            size: uploaded.size,
+            mimeType: mime,
+            chatId,
+          });
+          onSent();
+        } catch (error) {
+          onToast(error instanceof Error ? error.message : "语音发送失败");
+        }
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      recordStart.current = Date.now();
+      setRecording(true);
+    } catch {
+      onToast("没有麦克风权限");
+    }
+  };
+
   const notifyTyping = () => {
     if (typingTimer.current) window.clearTimeout(typingTimer.current);
     if (!enterWasTyping.current) {
@@ -267,6 +317,14 @@ export default function Composer({
         <div className="composer-row">
           <button className="icon-btn" title="添加文件（拖进来也行）" onClick={() => void addFromDialog()}>
             <PaperclipIcon size={17} />
+          </button>
+          <button
+            className="icon-btn"
+            title={recording ? "停止录音" : "录一段语音"}
+            onClick={() => void toggleRecord()}
+            style={recording ? { color: "var(--danger)" } : undefined}
+          >
+            <MicIcon size={17} />
           </button>
           <textarea
             ref={areaRef}

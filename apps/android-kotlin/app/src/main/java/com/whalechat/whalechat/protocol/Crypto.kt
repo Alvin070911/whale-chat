@@ -111,12 +111,13 @@ object Crypto {
     fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(if (salt.isEmpty()) ByteArray(32) else salt, "HmacSHA256"))
-        var previous = mac.doFinal(ikm)
+        val prk = mac.doFinal(ikm)
+        var previous = ByteArray(0)
         val out = ByteArray(length)
         var offset = 0
         var counter = 1
         while (offset < length) {
-            mac.init(SecretKeySpec(previous, "HmacSHA256"))
+            mac.init(SecretKeySpec(prk, "HmacSHA256"))
             mac.update(previous)
             mac.update(info)
             mac.update(counter.toByte())
