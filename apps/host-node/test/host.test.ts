@@ -204,6 +204,24 @@ describe("host-node 与手机端协议互通", () => {
     client.close();
   });
 
+  it("媒体下载：中文文件名不能让响应头崩掉", async () => {
+    const client = await pairNew();
+    const token = b64(client.master!);
+    const name = "月が綺麗ねと言われたいMS PGothic.ttf";
+    const upload = await fetch(
+      "http://127.0.0.1:" + host.mediaPort + "/upload?name=" + encodeURIComponent(name) + "&mime=font/ttf",
+      { method: "POST", headers: { authorization: "Bearer " + token }, body: Buffer.from("font-bytes") },
+    );
+    expect(upload.status).toBe(200);
+    const record = (await upload.json()) as { id: string };
+    const download = await fetch("http://127.0.0.1:" + host.mediaPort + "/media/" + record.id, {
+      headers: { authorization: "Bearer " + token },
+    });
+    expect(download.status).toBe(200);
+    expect(await download.text()).toBe("font-bytes");
+    client.close();
+  });
+
   it("本地 API：状态、发消息、历史", async () => {
     const base = "http://127.0.0.1:" + host.apiPort;
     const health = (await (await fetch(base + "/health")).json()) as { protocol: number };

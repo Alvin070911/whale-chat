@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -517,17 +518,17 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
             }
             Surface(
                 color = when {
-                    mine -> WhaleAccent
-                    message.sender == "dsh" -> Color(0xFF10263A)
-                    else -> WhaleSurface
+                    mine -> BubbleMine
+                    message.sender == "dsh" -> BubbleAi
+                    else -> BubbleOther
                 },
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     when (message.type) {
                         "image" -> ImageBubble(context, client, message)
-                        "voice" -> VoiceBubble(context, client, message)
-                        "video", "file" -> FileBubble(context, client, message)
+                        "voice" -> VoiceBubble(context, client, message, mine)
+                        "video", "file" -> FileBubble(context, client, message, mine)
                         "sticker" -> Text("🐳", fontSize = 28.sp)
                         else -> Text(
                             message.text(),
@@ -584,14 +585,21 @@ private fun ImageBubble(context: Context, client: WhaleClient, message: ChatMess
             .build(),
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        onError = { error ->
+            android.util.Log.w("WhaleImage", "加载失败 " + message.id + " -> " + (error.result.throwable?.toString() ?: "?"))
+        },
         modifier = Modifier
-            .widthIn(max = 250.dp)
-            .clip(RoundedCornerShape(12.dp)),
+            .widthIn(min = 140.dp, max = 250.dp)
+            .heightIn(min = 110.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(WhaleSurface2),
     )
 }
 
 @Composable
-private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessage) {
+private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessage, mine: Boolean) {
+    val titleColor = if (mine) Color.White else WhaleText
+    val subColor = if (mine) Color.White.copy(alpha = 0.85f) else WhaleMuted
     val scope = rememberCoroutineScope()
     Row(
         modifier = Modifier
@@ -613,13 +621,13 @@ private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessa
         Column {
             Text(
                 message.fileName(),
-                color = WhaleText,
+                color = titleColor,
                 fontSize = 13.sp,
                 maxLines = 1,
             )
             Text(
                 humanSize(message.size()) + (if (message.type == "video") " · 视频" else ""),
-                color = WhaleMuted,
+                color = subColor,
                 fontSize = 10.sp,
             )
         }
@@ -627,7 +635,8 @@ private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessa
 }
 
 @Composable
-private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMessage) {
+private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMessage, mine: Boolean) {
+    val voiceColor = if (mine) Color.White else WhaleText
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
@@ -665,11 +674,11 @@ private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMess
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (playing) "⏸" else "▶", color = WhaleText, fontSize = 14.sp)
+        Text(if (playing) "⏸" else "▶", color = voiceColor, fontSize = 14.sp)
         Spacer(Modifier.width(8.dp))
         Text(
             (message.durationMs() / 1000).toString() + "\"",
-            color = WhaleText,
+            color = voiceColor,
             fontSize = 13.sp,
         )
     }

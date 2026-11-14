@@ -1,20 +1,21 @@
 /* 鲸聊 · 深色海洋主题 */
 :root {
-  --bg: #060a14;
-  --bg-soft: #0a1020;
-  --sidebar: rgba(10, 16, 30, 0.88);
-  --panel: #0c1424;
-  --surface: #121c2f;
-  --surface-2: #18243c;
-  --surface-3: #1f2d49;
+  /* B 站配色：主色粉 #FB7299，辅色蓝 #00A1D6 */
+  --bg: #101114;
+  --bg-soft: #15161a;
+  --sidebar: rgba(21, 22, 26, 0.9);
+  --panel: #17181d;
+  --surface: #1d1f25;
+  --surface-2: #262931;
+  --surface-3: #31353f;
   --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --text: #e9eefb;
-  --text-dim: #a9b8d4;
-  --muted: #7488ab;
-  --accent: #3d7dff;
-  --accent-soft: rgba(61, 125, 255, 0.16);
-  --teal: #24d3c4;
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --text: #f2f3f5;
+  --text-dim: #b6bcc6;
+  --muted: #8c93a0;
+  --accent: #fb7299;
+  --accent-soft: rgba(251, 114, 153, 0.16);
+  --teal: #00a1d6;
   --danger: #ff5f70;
   --radius: 16px;
   --bubble-radius: 18px;
@@ -23,21 +24,21 @@
 }
 
 html[data-theme="light"] {
-  --bg: #eef2f9;
-  --bg-soft: #f2f5fb;
-  --sidebar: rgba(255, 255, 255, 0.9);
+  --bg: #f1f2f3;
+  --bg-soft: #ffffff;
+  --sidebar: rgba(255, 255, 255, 0.94);
   --panel: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f2f5fb;
-  --surface-3: #e6ecf6;
-  --line: rgba(16, 32, 64, 0.08);
-  --line-strong: rgba(16, 32, 64, 0.16);
-  --text: #101a2e;
-  --text-dim: #435573;
-  --muted: #7086a8;
-  --accent: #2f6df0;
-  --accent-soft: rgba(47, 109, 240, 0.12);
-  --shadow: 0 20px 50px rgba(24, 48, 96, 0.14);
+  --surface-2: #f6f7f8;
+  --surface-3: #e5e7ea;
+  --line: rgba(24, 25, 28, 0.1);
+  --line-strong: rgba(24, 25, 28, 0.16);
+  --text: #18191c;
+  --text-dim: #4b4f57;
+  --muted: #9499a0;
+  --accent: #fb7299;
+  --accent-soft: rgba(251, 114, 153, 0.12);
+  --shadow: 0 20px 50px rgba(24, 25, 28, 0.1);
 }
 
 * {
@@ -103,8 +104,8 @@ textarea {
   grid-template-columns: 272px 1fr;
   height: 100vh;
   background:
-    radial-gradient(900px 520px at 12% -8%, rgba(61, 125, 255, 0.16), transparent 62%),
-    radial-gradient(760px 460px at 92% 6%, rgba(36, 211, 196, 0.09), transparent 60%),
+    radial-gradient(900px 520px at 12% -8%, rgba(251, 114, 153, 0.14), transparent 62%),
+    radial-gradient(760px 460px at 92% 6%, rgba(0, 161, 214, 0.1), transparent 60%),
     var(--bg);
 }
 
@@ -130,8 +131,8 @@ textarea {
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: linear-gradient(140deg, var(--accent), var(--teal));
-  box-shadow: 0 8px 20px rgba(61, 125, 255, 0.35);
+  background: linear-gradient(140deg, #fb7299, #00a1d6);
+  box-shadow: 0 8px 20px rgba(251, 114, 153, 0.35);
   font-size: 17px;
 }
 
@@ -364,6 +365,38 @@ textarea {
   backdrop-filter: blur(14px);
 }
 
+html[data-theme="light"] .app {
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(251, 114, 153, 0.12), transparent 62%),
+    radial-gradient(760px 460px at 92% 6%, rgba(0, 161, 214, 0.08), transparent 60%),
+    var(--bg);
+}
+
+html[data-theme="light"] .chat-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.6));
+}
+
+html[data-theme="light"] .drop-card {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+html[data-theme="light"] .bubble {
+  box-shadow: 0 1px 3px rgba(24, 25, 28, 0.05);
+}
+
+html[data-theme="light"] .msg-row.dsh .bubble {
+  border-color: rgba(0, 161, 214, 0.35);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .reasoning {
+  border-color: rgba(0, 161, 214, 0.25);
+}
+
+html[data-theme="light"] .reasoning-head {
+  color: #4b4f57;
+}
+
 .chat-header .avatar {
   width: 40px;
   height: 40px;
@@ -484,19 +517,30 @@ textarea {
 }
 
 .msg-row.mine .bubble {
-  background: linear-gradient(135deg, #2f6ae0, #2a58c4);
+  background: linear-gradient(135deg, #fb7299, #e8537f);
   border-color: transparent;
   color: #fff;
 }
 
 .msg-row.dsh .bubble {
-  border-color: rgba(36, 211, 196, 0.22);
-  background: linear-gradient(180deg, rgba(36, 211, 196, 0.09), rgba(36, 211, 196, 0.03));
+  border-color: rgba(0, 161, 214, 0.28);
+  background: linear-gradient(180deg, rgba(0, 161, 214, 0.12), rgba(0, 161, 214, 0.04));
 }
 
 .bubble.media {
-  padding: 5px;
+  padding: 4px;
   overflow: hidden;
+}
+
+/* 粉色气泡里的次要文字不能用灰色 */
+.msg-row.mine .bubble .file-size,
+.msg-row.mine .bubble .voice-duration {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.msg-row.mine .bubble .file-icon {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
 }
 
 .bubble img,
@@ -582,7 +626,7 @@ textarea {
 .reasoning {
   border: 1px solid var(--line);
   border-radius: 13px;
-  background: rgba(18, 28, 47, 0.72);
+  background: var(--surface-2);
   overflow: hidden;
   width: 100%;
 }
@@ -758,7 +802,7 @@ textarea {
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--accent), #2a5fd0);
+  background: linear-gradient(135deg, #fb7299, #e8537f);
   color: #fff;
   flex: none;
   transition: transform 0.12s ease, opacity 0.12s ease;
@@ -921,7 +965,7 @@ textarea {
 }
 
 .btn.primary {
-  background: linear-gradient(135deg, var(--accent), #2a5fd0);
+  background: linear-gradient(135deg, #fb7299, #e8537f);
   border-color: transparent;
   color: #fff;
 }

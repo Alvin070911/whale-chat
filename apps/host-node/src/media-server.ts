@@ -94,7 +94,8 @@ export class MediaHttpServer {
       response.writeHead(200, {
         "content-type": record.mime,
         "content-length": String(stat.size),
-        "content-disposition": "inline; filename=\"" + record.name + "\"",
+        // HTTP 头只能是 ASCII，中文名走 RFC 5987 的 filename*
+        "content-disposition": contentDisposition(record.name),
       });
       createReadStream(file).pipe(response);
       return;
@@ -102,6 +103,11 @@ export class MediaHttpServer {
     response.writeHead(404);
     response.end();
   }
+}
+
+export function contentDisposition(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
+  return 'inline; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(name);
 }
 
 export async function readBody(request: IncomingMessage, limit = 64 * 1024 * 1024): Promise<Buffer> {

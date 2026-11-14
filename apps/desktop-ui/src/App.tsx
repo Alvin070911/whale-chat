@@ -187,7 +187,7 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = (prefs.theme as string) === "light" ? "light" : "dark";
+    root.dataset.theme = (prefs.theme as string) === "dark" ? "dark" : "light";
     if (prefs.accent) root.style.setProperty("--accent", String(prefs.accent));
     if (prefs.bubbleRadius) root.style.setProperty("--bubble-radius", Number(prefs.bubbleRadius) + "px");
     if (prefs.fontSize) root.style.setProperty("--font-size", Number(prefs.fontSize) + "px");

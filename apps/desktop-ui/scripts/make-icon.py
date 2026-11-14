@@ -23,7 +23,7 @@ def gradient(size, top, bottom):
             px[x, y] = lerp(top, bottom, tt)
     return img
 
-base = gradient(SIZE, (94, 160, 255), (24, 190, 175))
+base = gradient(SIZE, (255, 152, 181), (233, 76, 129))
 mask = rounded_mask(SIZE, 58)
 img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
 img.paste(base, (0, 0), mask)
@@ -41,7 +41,7 @@ draw.polygon([(70, 148), (30, 112), (38, 150), (30, 190), (72, 160)], fill=(255,
 draw.ellipse([92, 140, 206, 190], fill=(226, 240, 255, 255))
 
 # 眼睛
-draw.ellipse([168, 120, 184, 136], fill=(14, 24, 44, 255))
+draw.ellipse([168, 120, 184, 136], fill=(24, 25, 28, 255))
 draw.ellipse([171, 123, 176, 128], fill=(255, 255, 255, 255))
 
 # 水柱

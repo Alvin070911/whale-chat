@@ -17,8 +17,8 @@ export default function SettingsDialog({
   onToast: (text: string) => void;
 }) {
   const [deviceName, setDeviceName] = useState(String(prefs.deviceName ?? "这台电脑"));
-  const [theme, setTheme] = useState<"dark" | "light">((prefs.theme as "dark" | "light") ?? "dark");
-  const [accent, setAccent] = useState(String(prefs.accent ?? "#3d7dff"));
+  const [theme, setTheme] = useState<"dark" | "light">((prefs.theme as "dark" | "light") ?? "light");
+  const [accent, setAccent] = useState(String(prefs.accent ?? "#fb7299"));
   const [radius, setRadius] = useState(Number(prefs.bubbleRadius ?? 18));
   const [fontSize, setFontSize] = useState(Number(prefs.fontSize ?? 14.5));
   const [bridgeHint, setBridgeHint] = useState<string | null>(null);
