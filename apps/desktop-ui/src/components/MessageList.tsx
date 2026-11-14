@@ -31,7 +31,7 @@ function Reasoning({ text }: { text: string }) {
 async function saveMedia(message: WhaleMessage) {
   const payload = message.payload;
   const url = mediaUrl(payload.mediaId ?? "");
-  const name = payload.name ?? (payload.type === "image" ? "image.jpg" : "file");
+  const name = payload.name ?? (message.type === "image" ? "image.jpg" : "file");
   if (window.whale) {
     const buffer = await fetch(url).then((response) => response.arrayBuffer());
     await window.whale.saveFile({ name, data: new Uint8Array(buffer) });
@@ -106,17 +106,18 @@ function Bubble({
   mine: boolean;
 }) {
   const payload = message.payload;
-  if (payload.type === "system") {
+  const kind = message.type || (payload as { type?: string }).type;
+  if (kind === "system") {
     return (
       <div className="msg-row system">
         <div className="bubble system">{payload.text}</div>
       </div>
     );
   }
-  if (payload.type === "sticker") {
+  if (kind === "sticker") {
     return <div className="bubble" style={{ fontSize: 34, background: "transparent", border: "none" }}>🐳</div>;
   }
-  if (payload.type === "image") {
+  if (kind === "image") {
     const url = mediaUrl(payload.mediaId ?? "");
     return (
       <div className="bubble media">
@@ -125,21 +126,21 @@ function Bubble({
       </div>
     );
   }
-  if (payload.type === "video") {
+  if (kind === "video") {
     return (
       <div className="bubble media">
         <video src={mediaUrl(payload.mediaId ?? "")} controls preload="metadata" />
       </div>
     );
   }
-  if (payload.type === "voice") {
+  if (kind === "voice") {
     return (
       <div className="bubble">
         <VoicePlayer message={message} />
       </div>
     );
   }
-  if (payload.type === "file") {
+  if (kind === "file") {
     return (
       <div className="bubble">
         <FileCard message={message} />
@@ -213,7 +214,7 @@ export default function MessageList({
           return (
             <div key={message.id} style={{ display: "contents" }}>
               {showDay && <div className="day">{day}</div>}
-              {message.payload.type === "system" ? (
+              {message.type === "system" || message.payload.type === "system" ? (
                 <Bubble message={message} onPreview={setPreview} mine={mine} />
               ) : (
                 <div
