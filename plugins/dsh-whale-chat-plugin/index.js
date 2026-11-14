@@ -22,6 +22,10 @@ const DEFAULT_PERSONA = [
   '不自称助手，不说「作为 AI」「有什么可以帮你」，不解释自己在扮演。',
 ].join('\n');
 
+/** 流萤唱歌流水线（dsh-liuying-voice 插件）。 */
+const LIUYING_SING = 'file:///C:/Users/Alvin/.dsh/profiles/desktop/node_modules/dsh-liuying-voice/lib/sing.js';
+const LIUYING_SETTINGS = 'C:\\Users\\Alvin\\.dsh\\liuying-voice\\settings.json';
+
 /** 流萤参考音频（liuying 插件自带）。 */
 const DEFAULT_GPT_REF =
   'C:\\Users\\Alvin\\.dsh\\profiles\\desktop\\node_modules\\dsh-liuying-voice\\assets\\firefly-ref-hf.wav';
@@ -250,6 +254,20 @@ function start(ctx, config = {}) {
     return existsSync(file) && statSync(file).size > 1024;
   }
 
+  /** 唱歌：网易云下载 → demucs 分离 → RVC 换成流萤音色。CPU 上好几分钟。 */
+  async function singFile(songName) {
+    try {
+      const { readFileSync } = process.getBuiltinModule('node:fs');
+      const settings = JSON.parse(readFileSync(LIUYING_SETTINGS, 'utf8'));
+      const module = await import(LIUYING_SING);
+      const result = await module.sing(String(songName), settings);
+      return result?.path ?? null;
+    } catch (error) {
+      logLine('唱歌失败：' + String(error).slice(0, 200));
+      return null;
+    }
+  }
+
   /** 本地 GPT-SoVITS（流萤音色）。CPU 上很慢，一句要一两分钟。 */
   async function gptTtsFile(text, file) {
     const { writeFileSync } = process.getBuiltinModule('node:fs');
@@ -384,6 +402,17 @@ function start(ctx, config = {}) {
       media.durationMs = Math.round((media.size - 44) / 88200 * 1000);
       await sendMedia(chatId, media, 'voice');
       return true;
+    }
+    const singMatch = value.match(/^\/(?:唱|唱歌)\s*(.+)$/s);
+    if (singMatch) {
+      const result = await singFile(singMatch[1].trim());
+      if (result) {
+        const media = await uploadFile(result);
+        media.durationMs = Math.round(((media.size * 8) / 128000) * 1000);
+        await sendMedia(chatId, media, 'voice');
+        return true;
+      }
+      return false;
     }
     const image = value.match(/^\/(?:画|图)\s*(.+)$/s);
     if (image) {
