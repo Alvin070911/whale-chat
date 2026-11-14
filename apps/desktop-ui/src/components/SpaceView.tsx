@@ -35,13 +35,17 @@ export default function SpaceView({
   onPrefs,
   onToast,
   onClose,
+  initialTab = "moments",
+  chrome = true,
 }: {
   prefs: Prefs;
   onPrefs: (prefs: Prefs) => void;
   onToast: (text: string) => void;
   onClose: () => void;
+  initialTab?: Tab;
+  chrome?: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>("moments");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [moments, setMoments] = useState<SpaceMoment[]>([]);
   const [photos, setPhotos] = useState<SpacePhoto[]>([]);
   const [notes, setNotes] = useState<SpaceNote[]>([]);
@@ -123,24 +127,26 @@ export default function SpaceView({
 
   return (
     <div className="space">
-      <div className="space-head">
-        <button className="icon-btn" title="回到聊天" onClick={onClose}>
-          <CloseIcon size={16} />
-        </button>
-        <div className="space-title">我的空间</div>
-        <div className="row" style={{ gap: 6 }}>
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              className={"btn" + (tab === item.id ? " primary" : "")}
-              style={{ padding: "5px 14px", fontSize: 12.5 }}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+      {chrome && (
+        <div className="space-head">
+          <button className="icon-btn" title="回到聊天" onClick={onClose}>
+            <CloseIcon size={16} />
+          </button>
+          <div className="space-title">我的空间</div>
+          <div className="row" style={{ gap: 6 }}>
+            {TABS.map((item) => (
+              <button
+                key={item.id}
+                className={"btn" + (tab === item.id ? " primary" : "")}
+                style={{ padding: "5px 14px", fontSize: 12.5 }}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="space-body">
         {tab === "moments" && (
@@ -438,6 +444,46 @@ export default function SpaceView({
           <img className="lightbox" src={mediaUrl(viewing)} alt="" onClick={(event) => event.stopPropagation()} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** 信息：谁赞了你、谁评论了你。 */
+export function NotifyPanel({ refreshKey }: { refreshKey: number }) {
+  const [alerts, setAlerts] = useState<{ id: string; text: string; at: number }[]>([]);
+
+  useEffect(() => {
+    api.moments()
+      .then((result) => {
+        const list: { id: string; text: string; at: number }[] = [];
+        for (const moment of result.moments) {
+          if (moment.author !== "pc") continue;
+          for (const comment of moment.comments) {
+            if (comment.author === "dsh") {
+              list.push({ id: comment.id, text: "大肥鱼评论了你：" + comment.text, at: comment.createdAt });
+            }
+          }
+          if (moment.likes.includes("dsh")) {
+            list.push({ id: "like-" + moment.id, text: "大肥鱼赞了你的说说：" + moment.text.slice(0, 24), at: moment.createdAt });
+          }
+        }
+        setAlerts(list.sort((a, b) => b.at - a.at));
+      })
+      .catch(() => undefined);
+  }, [refreshKey]);
+
+  if (alerts.length === 0) return <div className="empty-hint">还没有新的互动</div>;
+  return (
+    <div className="notify-list">
+      {alerts.map((item) => (
+        <div className="note" key={item.id}>
+          <div className="avatar tiny ai">🐋</div>
+          <div style={{ flex: 1 }}>
+            <div className="note-text">{item.text}</div>
+            <div className="moment-time">{timeAgo(item.at)}</div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

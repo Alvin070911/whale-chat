@@ -1999,14 +1999,37 @@ button:not(:disabled):active {
   background: transparent;
   color: var(--text);
 
-.me-qr img {
-  width: 96px;
-  height: 96px;
-  border-radius: 10px;
-  background: #fff;
-  padding: 6px;
+/* 动态二级页（说说/相册/留言/信息） */
+.space-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
-.titlebar .win-btn.side {
-  width: 36px;
-  font-size: 14px;
+.space-page-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.space-page-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+}
+.space-page-body .space {
+  flex: 1;
+  min-height: 0;
+}
+.notify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  overflow-y: auto;
+  width: 100%;
 }

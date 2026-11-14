@@ -2,6 +2,7 @@ package com.whalechat.whalechat.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -176,6 +177,7 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
     val colors = WhaleColors.current
@@ -208,8 +210,16 @@ private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
                     )
                 }
                 items(list) { conversation ->
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
                     Row(
-                        Modifier.fillMaxWidth().clickable { onOpen(conversation.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { onOpen(conversation.id) },
+                                onLongClick = { menuOpen = true },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -223,6 +233,23 @@ private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
                             fontSize = 14.sp,
                             color = colors.text,
                         )
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("发消息", fontSize = 13.sp) },
+                            onClick = {
+                                menuOpen = false
+                                onOpen(conversation.id)
+                            },
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("查看资料", fontSize = 13.sp) },
+                            onClick = {
+                                menuOpen = false
+                                onOpen(conversation.id)
+                            },
+                        )
+                    }
                     }
                 }
             }

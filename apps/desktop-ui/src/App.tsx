@@ -4,7 +4,7 @@ import type { ConversationInfo, Health, PairingState, Prefs, State, WhaleMessage
 import { Shell, type Tab } from "./components/Shell";
 import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } from "./components/Panes";
 import QRCode from "qrcode";
-import SpaceView from "./components/SpaceView";
+import SpaceView, { NotifyPanel } from "./components/SpaceView";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import PairingDialog from "./components/PairingDialog";
@@ -536,13 +536,38 @@ export default function App() {
         )}
 
         {tab === "moments" && (
-          <div className="profile-pane">
-            {momentId ? (
-              <MomentDetail momentId={momentId} onChanged={() => setRefreshKey((value) => value + 1)} />
-            ) : (
-              <div className="empty-hint">从左边选一条动态看详情</div>
-            )}
-          </div>
+          spacePage ? (
+            <div className="space-page">
+              <div className="space-page-head">
+                <button className="icon-btn" title="返回" onClick={() => setSpacePage(null)}>‹</button>
+                <span>
+                  {spacePage === "moments" ? "说说" : spacePage === "album" ? "相册" : spacePage === "guestbook" ? "留言" : "信息"}
+                </span>
+              </div>
+              <div className="space-page-body">
+                {spacePage === "notify" ? (
+                  <NotifyPanel refreshKey={refreshKey} />
+                ) : (
+                  <SpaceView
+                    prefs={prefs}
+                    onPrefs={setPrefs}
+                    onToast={showToast}
+                    onClose={() => setSpacePage(null)}
+                    initialTab={spacePage}
+                    chrome={false}
+                  />
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="profile-pane">
+              {momentId ? (
+                <MomentDetail momentId={momentId} onChanged={() => setRefreshKey((value) => value + 1)} />
+              ) : (
+                <div className="empty-hint">从左边选一条动态看详情</div>
+              )}
+            </div>
+          )
         )}
 
         {tab === "me" && (
