@@ -23,6 +23,9 @@ object Whale {
 
     /** 主题：深色开关 + 强调色。用 Compose 状态，改了立刻重绘。 */
     val darkState = androidx.compose.runtime.mutableStateOf(false)
+    /** 装扮：气泡圆角 / 头像光环 */
+    val bubbleState = androidx.compose.runtime.mutableStateOf(14)
+    val ringState = androidx.compose.runtime.mutableStateOf(false)
     val accentState = androidx.compose.runtime.mutableStateOf(BiliPink)
 
     /** 界面是否在前台（决定要不要发通知）。 */
@@ -40,5 +43,7 @@ object Whale {
         client.onCall = { frame -> calls.onSignal(frame) }
         darkState.value = prefs.theme == "dark"
         accentState.value = androidx.compose.ui.graphics.Color(prefs.accentColor)
+        bubbleState.value = prefs.bubbleRadius ?: 14
+        ringState.value = prefs.avatarRing
     }
 }

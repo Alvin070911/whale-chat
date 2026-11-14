@@ -53,6 +53,16 @@ class AppPrefs(context: Context) {
             return value
         }
 
+    /** 气泡圆角（dp）。 */
+    var bubbleRadius: Int?
+        get() = prefs.getInt("bubbleRadius", 0).takeIf { it > 0 }
+        set(value) = prefs.edit().putInt("bubbleRadius", value ?: 0).apply()
+
+    /** 头像光环。 */
+    var avatarRing: Boolean
+        get() = prefs.getBoolean("avatarRing", false)
+        set(value) = prefs.edit().putBoolean("avatarRing", value).apply()
+
     var theme: String
         get() = prefs.getString("theme", "light") ?: "light"
         set(value) = prefs.edit().putString("theme", value).apply()

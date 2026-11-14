@@ -811,7 +811,7 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                     message.sender == "dsh" -> WhaleColors.current.ai
                     else -> WhaleColors.current.other
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(Whale.bubbleState.value.dp),
             ) {
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     when (message.type) {

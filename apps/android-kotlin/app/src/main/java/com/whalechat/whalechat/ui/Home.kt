@@ -344,6 +344,7 @@ private fun ProfileTab(client: WhaleClient, onUnpaired: () -> Unit, onOpenPage: 
         }
         item { Spacer(Modifier.height(12.dp)) }
         item {
+            EntryRow("装扮") { onOpenPage("dress") }
             EntryRow("帮助与反馈") { onOpenPage("help") }
             EntryRow("设置") { onOpenPage("settings") }
         }
