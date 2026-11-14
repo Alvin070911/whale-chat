@@ -2,46 +2,72 @@ package com.whalechat.whalechat.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// B 站配色：主色粉 #FB7299，辅色蓝 #00A1D6，背景走官方那种浅灰白
-val WhaleBg = Color(0xFFF6F7F8)
-val WhalePanel = Color(0xFFFFFFFF)
-val WhaleSurface = Color(0xFFFFFFFF)
-val WhaleSurface2 = Color(0xFFF1F2F3)
-val WhaleLine = Color(0xFFE5E7EA)
-val WhaleText = Color(0xFF18191C)
-val WhaleMuted = Color(0xFF9499A0)
-val WhaleAccent = Color(0xFFFB7299)
-val WhaleTeal = Color(0xFF00A1D6)
-val WhaleDanger = Color(0xFFF25D8E)
-
-/** 我的气泡（粉底白字） */
-val BubbleMine = Color(0xFFFB7299)
-
-/** 大肥鱼的气泡（B 站蓝淡淡的底） */
-val BubbleAi = Color(0xFFEAF7FD)
-
-/** 其它对端气泡（白底） */
-val BubbleOther = Color(0xFFFFFFFF)
-
-private val scheme = lightColorScheme(
-    primary = WhaleAccent,
-    onPrimary = Color.White,
-    secondary = WhaleTeal,
-    background = WhaleBg,
-    onBackground = WhaleText,
-    surface = WhaleSurface,
-    onSurface = WhaleText,
-    surfaceVariant = WhaleSurface2,
-    onSurfaceVariant = WhaleMuted,
-    error = WhaleDanger,
+/** 一套配色。浅色是 B 站那套白底粉字，深色是同一套颜色的暗版。 */
+data class WhalePalette(
+    val bg: Color,
+    val panel: Color,
+    val surface: Color,
+    val surface2: Color,
+    val text: Color,
+    val muted: Color,
+    val accent: Color,
+    val teal: Color,
+    val danger: Color,
+    val mine: Color,
+    val ai: Color,
+    val other: Color,
 )
+
+val BiliPink = Color(0xFFFB7299)
+val BiliBlue = Color(0xFF00A1D6)
+
+fun lightPalette(accent: Color = BiliPink) = WhalePalette(
+    bg = Color(0xFFF6F7F8),
+    panel = Color(0xFFFFFFFF),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFF1F2F3),
+    text = Color(0xFF18191C),
+    muted = Color(0xFF9499A0),
+    accent = accent,
+    teal = BiliBlue,
+    danger = Color(0xFFF25D8E),
+    mine = accent,
+    ai = Color(0xFFEAF7FD),
+    other = Color(0xFFFFFFFF),
+)
+
+fun darkPalette(accent: Color = BiliPink) = WhalePalette(
+    bg = Color(0xFF101114),
+    panel = Color(0xFF17181D),
+    surface = Color(0xFF1D1F25),
+    surface2 = Color(0xFF262931),
+    text = Color(0xFFF2F3F5),
+    muted = Color(0xFF8C93A0),
+    accent = accent,
+    teal = BiliBlue,
+    danger = Color(0xFFFF5F70),
+    mine = accent,
+    ai = Color(0xFF14242E),
+    other = Color(0xFF1D1F25),
+)
+
+val LocalWhale = staticCompositionLocalOf { lightPalette() }
+
+/** 取当前配色：Whale.colors.xxx */
+object WhaleColors {
+    val current: WhalePalette
+        @Composable get() = LocalWhale.current
+}
 
 private val typography = Typography(
     bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
@@ -50,6 +76,36 @@ private val typography = Typography(
 )
 
 @Composable
-fun WhaleTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+fun WhaleTheme(dark: Boolean = false, accent: Color = BiliPink, content: @Composable () -> Unit) {
+    val palette = if (dark) darkPalette(accent) else lightPalette(accent)
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = palette.accent,
+            onPrimary = Color.White,
+            secondary = palette.teal,
+            background = palette.bg,
+            onBackground = palette.text,
+            surface = palette.surface,
+            onSurface = palette.text,
+            surfaceVariant = palette.surface2,
+            onSurfaceVariant = palette.muted,
+            error = palette.danger,
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.accent,
+            onPrimary = Color.White,
+            secondary = palette.teal,
+            background = palette.bg,
+            onBackground = palette.text,
+            surface = palette.surface,
+            onSurface = palette.text,
+            surfaceVariant = palette.surface2,
+            onSurfaceVariant = palette.muted,
+            error = palette.danger,
+        )
+    }
+    CompositionLocalProvider(LocalWhale provides palette) {
+        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+    }
 }

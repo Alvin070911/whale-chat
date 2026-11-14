@@ -41,6 +41,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.toArgb
+import com.whalechat.whalechat.net.VoiceRecorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +68,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import com.whalechat.whalechat.net.CallUi
 import com.whalechat.whalechat.net.ClientStatus
 import com.whalechat.whalechat.net.Notifications
 import com.whalechat.whalechat.net.WhaleClient
@@ -105,6 +109,14 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA),
+                1002,
+            )
+        }
         Whale.client.onIncoming = { message ->
             if (!Whale.inForeground) {
                 val title = Whale.client.conversations.value
@@ -123,8 +135,8 @@ class MainActivity : ComponentActivity() {
         }
         Whale.pendingPair.value = intent?.dataString
         setContent {
-            WhaleTheme {
-                Surface(color = WhaleBg, modifier = Modifier.fillMaxSize()) {
+            WhaleTheme(dark = Whale.darkState.value, accent = Whale.accentState.value) {
+                Surface(color = WhaleColors.current.bg, modifier = Modifier.fillMaxSize()) {
                     WhaleRoot(Whale.client)
                 }
             }
@@ -148,13 +160,91 @@ fun WhaleRoot(client: WhaleClient) {
         runCatching { client.pair(PairingPayload.parse(uri)) }
     }
 
-    if (!paired) {
-        ConnectScreen(
-            client = client,
-            onConnected = { paired = true },
-        )
-    } else {
-        ChatScreen(client = client, onUnpaired = { paired = false })
+    Box(Modifier.fillMaxSize()) {
+        if (!paired) {
+            ConnectScreen(
+                client = client,
+                onConnected = { paired = true },
+            )
+        } else {
+            ChatScreen(client = client, onUnpaired = { paired = false })
+        }
+        val call = Whale.calls.ui.value
+        if (call != null) {
+            CallOverlay(Whale.calls, call)
+        }
+    }
+}
+
+@Composable
+private fun CallOverlay(controller: com.whalechat.whalechat.net.CallController, call: CallUi) {
+    var muted by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
+        if (call.video) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    org.webrtc.SurfaceViewRenderer(ctx).also { controller.attachRenderer(it, false) }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    org.webrtc.SurfaceViewRenderer(ctx).also { controller.attachRenderer(it, true) }
+                },
+                modifier = Modifier
+                    .size(120.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 90.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(if (call.video) "视频通话" else "语音通话", color = Color.White, fontSize = 19.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when {
+                    call.connected -> "已接通"
+                    call.incoming -> "来电…"
+                    else -> "正在呼叫…"
+                },
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 56.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            if (call.incoming) {
+                CallButton("接听", Color(0xFF37D67A)) { controller.accept() }
+                CallButton("挂断", Color(0xFFFF5F70)) { controller.decline() }
+            } else {
+                CallButton(if (muted) "取消静音" else "静音", Color(0xFF2A2D36)) {
+                    muted = controller.toggleMute()
+                }
+                CallButton("挂断", Color(0xFFFF5F70)) { controller.hangup() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallButton(label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(width = 84.dp, height = 44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(color)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = 13.sp)
     }
 }
 
@@ -194,17 +284,17 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
             modifier = Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(WhaleAccent, WhaleTeal))),
+                .background(Brush.linearGradient(listOf(WhaleColors.current.accent, WhaleColors.current.teal))),
             contentAlignment = Alignment.Center,
         ) {
             Text("🐋", fontSize = 30.sp)
         }
         Spacer(Modifier.height(14.dp))
-        Text("鲸聊", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = WhaleText)
+        Text("鲸聊", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = WhaleColors.current.text)
         Text(
             "局域网 · 加密直连",
             fontSize = 12.sp,
-            color = WhaleMuted,
+            color = WhaleColors.current.muted,
             modifier = Modifier.padding(top = 4.dp),
         )
 
@@ -221,7 +311,7 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
         }
 
         Spacer(Modifier.height(18.dp))
-        Text("或者手动连同一 Wi-Fi 下的电脑", fontSize = 12.sp, color = WhaleMuted)
+        Text("或者手动连同一 Wi-Fi 下的电脑", fontSize = 12.sp, color = WhaleColors.current.muted)
         Spacer(Modifier.height(8.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +350,7 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
 
         if (!error.isNullOrEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Text(error ?: "", color = WhaleDanger, fontSize = 12.sp)
+            Text(error ?: "", color = WhaleColors.current.danger, fontSize = 12.sp)
         }
     }
 }
@@ -269,14 +359,14 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
 private fun BigButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (primary) WhaleAccent else WhaleSurface2,
+        color = if (primary) WhaleColors.current.accent else WhaleColors.current.surface2,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() },
     ) {
         Box(Modifier.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            Text(text, color = if (primary) Color.White else WhaleText, fontWeight = FontWeight.SemiBold)
+            Text(text, color = if (primary) Color.White else WhaleColors.current.text, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -297,6 +387,11 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var showTheme by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    val recorderContext = LocalContext.current
+    val recorder = remember { VoiceRecorder(recorderContext) }
+    DisposableEffect(Unit) { onDispose { recorder.cancel() } }
 
     val messages = remember(allMessages, chatId) { allMessages.filter { it.chatId == chatId } }
     val searchResults = remember(searchQuery, allMessages) {
@@ -329,7 +424,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .background(WhaleBg),
+            .background(WhaleColors.current.bg),
     ) {
         Row(
             modifier = Modifier
@@ -342,14 +437,14 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     conversationTitle(conversations, chatId),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = WhaleText,
+                    color = WhaleColors.current.text,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (status == ClientStatus.Connected) Color(0xFF37D67A) else WhaleMuted),
+                            .background(if (status == ClientStatus.Connected) Color(0xFF37D67A) else WhaleColors.current.muted),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -361,7 +456,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                             else -> "未连接"
                         },
                         fontSize = 11.sp,
-                        color = WhaleMuted,
+                        color = WhaleColors.current.muted,
                     )
                 }
             }
@@ -370,11 +465,23 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                 if (!searchOpen) searchQuery = ""
             }) { Text("🔍", fontSize = 15.sp) }
             Box {
-                TextButton(onClick = { menuOpen = true }) { Text("⋯", fontSize = 20.sp, color = WhaleMuted) }
+                TextButton(onClick = { menuOpen = true }) { Text("⋯", fontSize = 20.sp, color = WhaleColors.current.muted) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("重新连接") }, onClick = {
                         menuOpen = false
                         client.connect()
+                    })
+                    DropdownMenuItem(text = { Text("语音通话") }, onClick = {
+                        menuOpen = false
+                        Whale.calls.startOutgoing(false)
+                    })
+                    DropdownMenuItem(text = { Text("视频通话") }, onClick = {
+                        menuOpen = false
+                        Whale.calls.startOutgoing(true)
+                    })
+                    DropdownMenuItem(text = { Text("外观") }, onClick = {
+                        menuOpen = false
+                        showTheme = true
                     })
                     DropdownMenuItem(text = { Text("解除配对") }, onClick = {
                         menuOpen = false
@@ -396,7 +503,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                 val selected = conversation.id == chatId
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (selected) WhaleSurface2 else Color.Transparent,
+                    color = if (selected) WhaleColors.current.surface2 else Color.Transparent,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { chatId = conversation.id },
@@ -404,7 +511,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     Text(
                         text = (if (conversation.kind == "ai") "🐋 " else "💬 ") + conversation.title,
                         fontSize = 12.sp,
-                        color = if (selected) WhaleText else WhaleMuted,
+                        color = if (selected) WhaleColors.current.text else WhaleColors.current.muted,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
@@ -427,7 +534,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
         if (!error.isNullOrEmpty()) {
             Text(
                 error ?: "",
-                color = WhaleDanger,
+                color = WhaleColors.current.danger,
                 fontSize = 11.sp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -453,7 +560,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     Text(
                         "对方正在输入…",
                         fontSize = 11.sp,
-                        color = WhaleMuted,
+                        color = WhaleColors.current.muted,
                         modifier = Modifier.padding(start = 8.dp, top = 4.dp),
                     )
                 }
@@ -468,7 +575,7 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
         ) {
             var attachOpen by remember { mutableStateOf(false) }
             Box {
-                TextButton(onClick = { attachOpen = true }) { Text("＋", fontSize = 22.sp, color = WhaleMuted) }
+                TextButton(onClick = { attachOpen = true }) { Text("＋", fontSize = 22.sp, color = WhaleColors.current.muted) }
                 DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
                     DropdownMenuItem(text = { Text("图片") }, onClick = {
                         attachOpen = false
@@ -495,7 +602,32 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
             Spacer(Modifier.width(6.dp))
             Surface(
                 shape = CircleShape,
-                color = if (input.isBlank()) WhaleSurface2 else WhaleAccent,
+                color = if (recording) WhaleColors.current.danger else WhaleColors.current.surface2,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        if (recording) {
+                            val result = recorder.stop()
+                            recording = false
+                            if (result != null) client.sendVoice(result.first, result.second, "audio/mp4")
+                        } else {
+                            if (recorder.start()) {
+                                recording = true
+                            } else {
+                                Toast.makeText(context, "没拿到麦克风权限", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(if (recording) "■" else "🎤", color = if (recording) Color.White else WhaleColors.current.muted, fontSize = 15.sp)
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                shape = CircleShape,
+                color = if (input.isBlank()) WhaleColors.current.surface2 else WhaleColors.current.accent,
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
@@ -506,11 +638,68 @@ private fun ChatScreen(client: WhaleClient, onUnpaired: () -> Unit) {
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("➤", color = if (input.isBlank()) WhaleMuted else Color.White, fontSize = 16.sp)
+                    Text("➤", color = if (input.isBlank()) WhaleColors.current.muted else Color.White, fontSize = 16.sp)
                 }
             }
         }
+
+        if (showTheme) {
+            ThemeDialog(onClose = { showTheme = false })
+        }
     }
+}
+
+@Composable
+private fun ThemeDialog(onClose: () -> Unit) {
+    val accents = listOf(
+        "B 站粉" to Color(0xFFFB7299),
+        "B 站蓝" to Color(0xFF00A1D6),
+        "青" to Color(0xFF24D3C4),
+        "紫" to Color(0xFF8B5CF6),
+        "橙" to Color(0xFFFF8A3D),
+    )
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(onClick = { onClose() }) { Text("好") }
+        },
+        title = { Text("外观") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("深色", fontSize = 13.sp)
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Switch(
+                        checked = Whale.darkState.value,
+                        onCheckedChange = {
+                            Whale.darkState.value = it
+                            Whale.prefs.theme = if (it) "dark" else "light"
+                        },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("强调色", fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    accents.forEach { (name, color) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .clickable {
+                                        Whale.accentState.value = color
+                                        Whale.prefs.accentColor = color.toArgb()
+                                    },
+                            )
+                            Text(name, fontSize = 9.sp, color = WhaleColors.current.muted)
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 private fun conversationTitle(conversations: List<ConversationInfo>, chatId: String): String =
@@ -550,10 +739,10 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
             Text(
                 message.text(),
                 fontSize = 11.sp,
-                color = WhaleMuted,
+                color = WhaleColors.current.muted,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(WhalePanel)
+                    .background(WhaleColors.current.panel)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
@@ -574,9 +763,9 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
             }
             Surface(
                 color = when {
-                    mine -> BubbleMine
-                    message.sender == "dsh" -> BubbleAi
-                    else -> BubbleOther
+                    mine -> WhaleColors.current.mine
+                    message.sender == "dsh" -> WhaleColors.current.ai
+                    else -> WhaleColors.current.other
                 },
                 shape = RoundedCornerShape(16.dp),
             ) {
@@ -588,7 +777,7 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                         "sticker" -> Text("🐳", fontSize = 28.sp)
                         else -> Text(
                             message.text(),
-                            color = if (mine) Color.White else WhaleText,
+                            color = if (mine) Color.White else WhaleColors.current.text,
                             fontSize = 14.sp,
                             lineHeight = 21.sp,
                         )
@@ -599,13 +788,13 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
             ) {
-                Text(timeText(message.ts), fontSize = 9.sp, color = WhaleMuted)
+                Text(timeText(message.ts), fontSize = 9.sp, color = WhaleColors.current.muted)
                 if (mine) {
                     Spacer(Modifier.width(4.dp))
                     Text(
                         statusGlyph(message.status),
                         fontSize = 9.sp,
-                        color = if (message.status == "failed") WhaleDanger else WhaleMuted,
+                        color = if (message.status == "failed") WhaleColors.current.danger else WhaleColors.current.muted,
                     )
                 }
                 if (mine && message.status == "failed") {
@@ -613,7 +802,7 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                     Text(
                         "重发",
                         fontSize = 9.sp,
-                        color = WhaleTeal,
+                        color = WhaleColors.current.teal,
                         modifier = Modifier.clickable { client.retry(message) },
                     )
                 }
@@ -626,7 +815,7 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
 private fun ReasoningBox(text: String) {
     var open by remember { mutableStateOf(false) }
     Surface(
-        color = WhalePanel,
+        color = WhaleColors.current.panel,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -635,13 +824,13 @@ private fun ReasoningBox(text: String) {
                 modifier = Modifier.clickable { open = !open },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("🧠 思考过程", fontSize = 11.sp, color = WhaleMuted)
+                Text("🧠 思考过程", fontSize = 11.sp, color = WhaleColors.current.muted)
                 Spacer(Modifier.weight(1f))
-                Text(if (open) "▾" else "▸", fontSize = 11.sp, color = WhaleMuted)
+                Text(if (open) "▾" else "▸", fontSize = 11.sp, color = WhaleColors.current.muted)
             }
             if (open) {
                 Spacer(Modifier.height(6.dp))
-                Text(text, fontSize = 11.sp, color = WhaleMuted, lineHeight = 17.sp)
+                Text(text, fontSize = 11.sp, color = WhaleColors.current.muted, lineHeight = 17.sp)
             }
         }
     }
@@ -665,14 +854,14 @@ private fun ImageBubble(context: Context, client: WhaleClient, message: ChatMess
             .widthIn(min = 140.dp, max = 250.dp)
             .heightIn(min = 110.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(WhaleSurface2),
+            .background(WhaleColors.current.surface2),
     )
 }
 
 @Composable
 private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessage, mine: Boolean) {
-    val titleColor = if (mine) Color.White else WhaleText
-    val subColor = if (mine) Color.White.copy(alpha = 0.85f) else WhaleMuted
+    val titleColor = if (mine) Color.White else WhaleColors.current.text
+    val subColor = if (mine) Color.White.copy(alpha = 0.85f) else WhaleColors.current.muted
     val scope = rememberCoroutineScope()
     Row(
         modifier = Modifier
@@ -709,7 +898,7 @@ private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessa
 
 @Composable
 private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMessage, mine: Boolean) {
-    val voiceColor = if (mine) Color.White else WhaleText
+    val voiceColor = if (mine) Color.White else WhaleColors.current.text
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }

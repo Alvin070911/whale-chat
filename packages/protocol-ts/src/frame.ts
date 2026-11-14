@@ -65,6 +65,7 @@ export interface SyncResponseFrame extends FrameBase {
 export interface ConversationsFrame extends FrameBase {
   type: "conversations"; conversations: ConversationInfo[];
 }
+export interface DeleteFrame extends FrameBase { type: "delete"; messageId: string; chatId: string }
 export interface CallFrame extends FrameBase {
   type: "call"; callId: string; signal: CallSignal; media: string;
   sdp?: string; candidate?: string;
@@ -76,7 +77,7 @@ export interface ErrorFrame extends FrameBase { type: "error"; code: string; mes
 export type WireFrame =
   | HelloFrame | WelcomeFrame | PairRequestFrame | PairOkFrame | MessageFrame
   | AckFrame | TypingFrame | SyncRequestFrame | SyncResponseFrame | ConversationsFrame
-  | CallFrame | PingFrame | PongFrame | ErrorFrame;
+  | DeleteFrame | CallFrame | PingFrame | PongFrame | ErrorFrame;
 
 export function frameToJson(frame: WireFrame): Json {
   return {
@@ -125,6 +126,8 @@ function bodyToJson(frame: WireFrame): Json {
         ...(frame.sdp !== undefined ? { sdp: frame.sdp } : {}),
         ...(frame.candidate !== undefined ? { candidate: frame.candidate } : {}),
       };
+    case "delete":
+      return { messageId: frame.messageId, chatId: frame.chatId };
     case "ping":
     case "pong":
       return {};
@@ -231,6 +234,12 @@ export function frameFromJson(json: Json): WireFrame {
         candidate: optString(body, "candidate"),
       };
     }
+    case "delete":
+      return {
+        ...base, type,
+        messageId: reqNonEmptyString(body, "messageId"),
+        chatId: reqString(body, "chatId"),
+      };
     case "ping":
       return { ...base, type };
     case "pong":

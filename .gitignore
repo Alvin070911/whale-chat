@@ -48,4 +48,6 @@ packages/*/dist/
 # --- Android (Kotlin 工程) ---
 .gradle/
 apps/android-kotlin/local.properties
+apps/android-kotlin/keystore.properties
+apps/android-kotlin/*.jks
 apps/android-kotlin/app/build/

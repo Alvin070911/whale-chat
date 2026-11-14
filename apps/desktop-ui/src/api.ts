@@ -10,7 +10,16 @@ declare global {
       openExternal(url: string): Promise<void>;
       reveal(target: string): Promise<void>;
       quit(): Promise<void>;
-      pathForFile(file: File): string;
+      setLoginItem(enabled: boolean): Promise<boolean>;
+      loginItemState(): Promise<boolean>;
+      checkUpdate(feedUrl: string): Promise<{
+        ok: boolean;
+        upToDate?: boolean;
+        updated?: boolean;
+        version?: string;
+        reason?: string;
+      }>;
+      pathForFile(file: string): string;
       onHostState(handler: (payload: { running: boolean; code?: number }) => void): () => void;
     };
   }

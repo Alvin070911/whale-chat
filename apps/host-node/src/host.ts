@@ -127,6 +127,8 @@ export class HostService extends EventEmitter {
   private channel: SecureChannel | null = null;
   private sessionSecret: Buffer | null = null;
   private maxSeq = 0;
+  /** 对端 App 版本，决定能不能发新帧（老 Flutter 客户端不认识 delete）。 */
+  private peerAppVersion = "";
   private frameQueue: Promise<void> = Promise.resolve();
 
   private wsServer: Server | null = null;
@@ -499,6 +501,7 @@ export class HostService extends EventEmitter {
       socket.close();
       return;
     }
+    this.peerAppVersion = hello.appVersion ?? "";
     this.deriveSession();
     this.phoneOnline = true;
     this.publish("status");
@@ -704,9 +707,21 @@ export class HostService extends EventEmitter {
   }
 
   deleteMessage(id: string): void {
+    const target = this.messages.find((m) => m.id === id);
     this.store.delete(id);
     this.messages = this.messages.filter((m) => m.id !== id);
     this.publish("message-delete", { id });
+    if (target && this.supportsDeleteFrame()) {
+      this.send({ type: "delete", messageId: id, chatId: target.chatId });
+    }
+  }
+
+  /** 0.3.0 起的客户端才处理 delete 帧，老 Flutter 端发了会报协议错。 */
+  private supportsDeleteFrame(): boolean {
+    const version = this.peerAppVersion.trim();
+    if (!version) return false;
+    const [major = 0, minor = 0] = version.split(".").map((part) => Number.parseInt(part, 10) || 0);
+    return major > 0 || minor >= 3;
   }
 
   search(query: string): WhaleMessage[] {

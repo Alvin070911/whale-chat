@@ -33,6 +33,15 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("masterKey", null)
         set(value) = prefs.edit().putString("masterKey", value).apply()
 
+    var theme: String
+        get() = prefs.getString("theme", "light") ?: "light"
+        set(value) = prefs.edit().putString("theme", value).apply()
+
+    /** 强调色，ARGB 整数。默认 B 站粉。 */
+    var accentColor: Int
+        get() = prefs.getInt("accent", 0xFFFB7299.toInt())
+        set(value) = prefs.edit().putInt("accent", value).apply()
+
     var paired: Boolean
         get() = !deviceId.isNullOrEmpty() && !hostPublicKey.isNullOrEmpty() && host.isNotEmpty()
         set(value) {

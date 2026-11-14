@@ -23,6 +23,7 @@ export default function App() {
   const [prefs, setPrefs] = useState<Prefs>({});
   const [pairing, setPairing] = useState<PairingState | null>(null);
   const [unreadByChat, setUnreadByChat] = useState<Record<string, number>>({});
+  const [failedSends, setFailedSends] = useState<{ id: string; chatId: string; text: string }[]>([]);
   const [active, setActive] = useState("chat");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -108,6 +109,9 @@ export default function App() {
               ...current,
               [message.chatId]: (current[message.chatId] ?? 0) + 1,
             }));
+          }
+          if (message.chatId === activeRef.current && message.sender === "pc") {
+            setFailedSends((current) => current.filter((row) => row.text !== message.payload.text));
           }
           if (message.chatId === activeRef.current) {
             setMessages((current) => {
@@ -336,10 +340,29 @@ export default function App() {
         <MessageList
           messages={messages}
           typing={typing}
+          failed={failedSends.filter((item) => item.chatId === active)}
           onDelete={(id) => void deleteMessage(id)}
+          onRetry={async (item) => {
+            try {
+              await api.send(item.text, item.chatId);
+              setFailedSends((current) => current.filter((row) => row.id !== item.id));
+            } catch (error) {
+              showToast(error instanceof Error ? error.message : "还是没发出去");
+            }
+          }}
         />
 
-        <Composer chatId={active} onSent={() => undefined} onToast={showToast} />
+        <Composer
+          chatId={active}
+          onSent={() => undefined}
+          onToast={showToast}
+          onSendFailed={(text) =>
+            setFailedSends((current) => [
+              ...current,
+              { id: "f_" + Math.random().toString(36).slice(2), chatId: active, text },
+            ])
+          }
+        />
       </main>
 
       {dialog === "pair" && (

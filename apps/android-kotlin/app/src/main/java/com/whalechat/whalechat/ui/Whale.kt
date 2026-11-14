@@ -15,8 +15,15 @@ object Whale {
     lateinit var client: WhaleClient
         private set
 
+    lateinit var calls: com.whalechat.whalechat.net.CallController
+        private set
+
     /** 从链接（whale://pair?...）进来的待配对信息。 */
     val pendingPair = MutableStateFlow<String?>(null)
+
+    /** 主题：深色开关 + 强调色。用 Compose 状态，改了立刻重绘。 */
+    val darkState = androidx.compose.runtime.mutableStateOf(false)
+    val accentState = androidx.compose.runtime.mutableStateOf(BiliPink)
 
     /** 界面是否在前台（决定要不要发通知）。 */
     @Volatile
@@ -29,5 +36,9 @@ object Whale {
         store = MessageStore(context)
         client = WhaleClient(context, prefs, store)
         client.init()
+        calls = com.whalechat.whalechat.net.CallController(context, client)
+        client.onCall = { frame -> calls.onSignal(frame) }
+        darkState.value = prefs.theme == "dark"
+        accentState.value = androidx.compose.ui.graphics.Color(prefs.accentColor)
     }
 }

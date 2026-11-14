@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld("whale", {
   openExternal: (url: string) => ipcRenderer.invoke("shell:openExternal", url),
   reveal: (target: string) => ipcRenderer.invoke("shell:showItem", target),
   quit: () => ipcRenderer.invoke("app:quit"),
+  setLoginItem: (enabled: boolean) => ipcRenderer.invoke("app:loginItem", enabled),
+  loginItemState: () => ipcRenderer.invoke("app:loginItemState"),
+  checkUpdate: (feedUrl: string) => ipcRenderer.invoke("update:check", feedUrl),
   pathForFile: (file: File) => {
     try {
       return webUtils.getPathForFile(file);

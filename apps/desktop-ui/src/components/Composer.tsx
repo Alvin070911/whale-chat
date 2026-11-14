@@ -58,10 +58,12 @@ export default function Composer({
   chatId,
   onSent,
   onToast,
+  onSendFailed,
 }: {
   chatId: string;
   onSent: () => void;
   onToast: (text: string) => void;
+  onSendFailed?: (text: string) => void;
 }) {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -260,7 +262,14 @@ export default function Composer({
           chatId,
         });
       }
-      if (value) await api.send(value, chatId);
+      if (value) {
+        try {
+          await api.send(value, chatId);
+        } catch (error) {
+          onSendFailed?.(value);
+          throw error;
+        }
+      }
       setAttachments((current) => {
         current.forEach((item) => item.previewUrl && URL.revokeObjectURL(item.previewUrl));
         return [];

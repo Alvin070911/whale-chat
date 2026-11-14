@@ -169,11 +169,15 @@ function statusMark(message: WhaleMessage): string {
 export default function MessageList({
   messages,
   typing,
+  failed = [],
   onDelete,
+  onRetry,
 }: {
   messages: WhaleMessage[];
   typing: boolean;
+  failed?: { id: string; chatId: string; text: string }[];
   onDelete: (id: string) => void;
+  onRetry?: (item: { id: string; chatId: string; text: string }) => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
@@ -242,6 +246,20 @@ export default function MessageList({
             </div>
           );
         })}
+        {failed.map((item) => (
+          <div className="msg-row mine" key={item.id}>
+            <div className="avatar" style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14 }}>💻</div>
+            <div className="msg-col">
+              <div className="bubble" style={{ opacity: 0.65 }}>{item.text}</div>
+              <div className="msg-meta" style={{ opacity: 1 }}>
+                <span style={{ color: "var(--danger)" }}>发送失败</span>
+                <button className="btn" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => onRetry?.(item)}>
+                  重发
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
         {typing && (
           <div className="typing-row">
             <span className="dot-typing"><i /><i /><i /></span>

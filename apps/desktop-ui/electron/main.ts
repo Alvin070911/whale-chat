@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import http from "node:http";
 import path from "node:path";
 
@@ -214,7 +215,56 @@ function registerIpc(): void {
 
   ipcMain.handle("shell:openExternal", (_event, url: string) => shell.openExternal(url));
 
+  ipcMain.handle("app:loginItem", (_event, enabled: boolean) => {
+    app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath });
+    return app.getLoginItemSettings().openAtLogin;
+  });
+
+  ipcMain.handle("app:loginItemState", () => app.getLoginItemSettings().openAtLogin);
+
+  // 简单的自动更新：读一个 latest.json，比对版本，下安装包、验 sha256、静默装
+  ipcMain.handle("update:check", async (_event, feedUrl: string) => {
+    try {
+      if (!feedUrl) return { ok: false, reason: "还没填更新地址" };
+      const response = await fetch(feedUrl, { cache: "no-store" });
+      if (!response.ok) return { ok: false, reason: "拉取失败 " + response.status };
+      const info = (await response.json()) as { version?: string; url?: string; sha256?: string; notes?: string };
+      if (!info.version || !info.url) return { ok: false, reason: "latest.json 缺少 version/url" };
+      const current = app.getVersion();
+      if (compareVersion(info.version, current) <= 0) {
+        return { ok: true, upToDate: true, version: current };
+      }
+      const download = await fetch(info.url);
+      if (!download.ok) return { ok: false, reason: "下载失败 " + download.status };
+      const buffer = Buffer.from(await download.arrayBuffer());
+      if (info.sha256) {
+        const actual = createHash("sha256").update(buffer).digest("hex");
+        if (actual.toLowerCase() !== info.sha256.toLowerCase()) {
+          return { ok: false, reason: "安装包校验失败" };
+        }
+      }
+      const target = path.join(app.getPath("temp"), "WhaleChatSetup-" + info.version + ".exe");
+      writeFileSync(target, buffer);
+      quitting = true;
+      spawn(target, ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], { detached: true, stdio: "ignore" }).unref();
+      setTimeout(() => quitApp(), 800);
+      return { ok: true, updated: true, version: info.version };
+    } catch (error) {
+      return { ok: false, reason: String(error) };
+    }
+  });
+
   ipcMain.handle("shell:showItem", (_event, target: string) => shell.showItemInFolder(target));
+}
+
+function compareVersion(a: string, b: string): number {
+  const left = a.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const right = b.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const diff = (left[index] ?? 0) - (right[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
 }
 
 const gotLock = app.requestSingleInstanceLock();

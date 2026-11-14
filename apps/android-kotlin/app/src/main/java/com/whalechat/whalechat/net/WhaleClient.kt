@@ -83,6 +83,9 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     /** 收到别人发的消息时回调（通知用）。 */
     var onIncoming: ((ChatMessage) -> Unit)? = null
 
+    /** 收到通话信令时回调。 */
+    var onCall: ((Frame) -> Unit)? = null
+
     val connected: Boolean get() = _status.value == ClientStatus.Connected
     val paired: Boolean get() = prefs.paired
 
@@ -303,6 +306,14 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                 if (frame.bool("hasMore") == true) send(Wire.syncRequest(maxSeq))
             }
 
+            "delete" -> {
+                val id = frame.str("messageId") ?: return
+                store.delete(id)
+                _messages.value = _messages.value.filterNot { it.id == id }
+            }
+
+            "call" -> onCall?.invoke(frame)
+
             "ping" -> send(Wire.pong())
 
             "error" -> {
@@ -505,6 +516,18 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         _messages.value = _messages.value.map {
             if (it.sender != "mobile") it.copy(status = "read") else it
         }
+    }
+
+    /** 通话信令：offer / answer / ice / bye。 */
+    fun sendCall(callId: String, signal: String, media: String, sdp: String? = null, candidate: String? = null) {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("callId", kotlinx.serialization.json.JsonPrimitive(callId))
+            put("signal", kotlinx.serialization.json.JsonPrimitive(signal))
+            put("media", kotlinx.serialization.json.JsonPrimitive(media))
+            if (sdp != null) put("sdp", kotlinx.serialization.json.JsonPrimitive(sdp))
+            if (candidate != null) put("candidate", kotlinx.serialization.json.JsonPrimitive(candidate))
+        }
+        send(Wire.frame("call", body).toString())
     }
 
     fun sendTyping(typing: Boolean) {

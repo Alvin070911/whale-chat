@@ -23,6 +23,13 @@ export default function SettingsDialog({
   const [fontSize, setFontSize] = useState(Number(prefs.fontSize ?? 14.5));
   const [bridgeHint, setBridgeHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [autoStart, setAutoStart] = useState(false);
+  const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
+  const [updating, setUpdating] = useState(false);
+
+  useEffect(() => {
+    window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     setBridgeHint(health?.bridgeHint ?? null);
@@ -37,7 +44,9 @@ export default function SettingsDialog({
         accent,
         bubbleRadius: radius,
         fontSize,
+        updateFeed: feed.trim(),
       });
+      if (window.whale) await window.whale.setLoginItem(autoStart);
       onPrefs(result.prefs);
       onToast("设置已保存");
       onClose();
@@ -141,6 +150,51 @@ export default function SettingsDialog({
           <div className="field">
             <label>数据目录</label>
             <input readOnly value={health?.dataDir ?? ""} style={{ fontSize: 11.5, color: "var(--muted)" }} />
+          </div>
+
+          <div className="row between">
+            <div>
+              <div style={{ fontSize: 13 }}>开机自启</div>
+              <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>登录 Windows 后自动打开（最小化到托盘）</div>
+            </div>
+            <button
+              className={"switch" + (autoStart ? " on" : "")}
+              onClick={() => setAutoStart(!autoStart)}
+              aria-label="开机自启"
+            />
+          </div>
+
+          <div className="field">
+            <label>自动更新（latest.json 地址）</label>
+            <div className="row">
+              <input
+                value={feed}
+                onChange={(event) => setFeed(event.target.value)}
+                placeholder="https://…/whalechat/latest.json"
+                style={{ flex: 1 }}
+              />
+              <button
+                className="btn"
+                disabled={updating}
+                onClick={async () => {
+                  if (!window.whale) {
+                    onToast("浏览器里没有更新能力");
+                    return;
+                  }
+                  setUpdating(true);
+                  try {
+                    const result = await window.whale.checkUpdate(feed.trim());
+                    if (!result.ok) onToast("更新失败：" + (result.reason ?? ""));
+                    else if (result.upToDate) onToast("已经是最新版本 " + (result.version ?? ""));
+                    else if (result.updated) onToast("正在安装 " + (result.version ?? "") + "…");
+                  } finally {
+                    setUpdating(false);
+                  }
+                }}
+              >
+                {updating ? "检查中…" : "检查更新"}
+              </button>
+            </div>
           </div>
 
           <div className="row between">
