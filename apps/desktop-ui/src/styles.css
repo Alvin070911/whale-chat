@@ -2019,13 +2019,14 @@ button:not(:disabled):active {
   height: 32px;
   border-radius: 0 3px 3px 0;
   background: var(--accent);
+  transform-origin: 50% 50%;
   box-shadow: 0 0 10px rgba(251, 114, 153, 0.55);
-  transition: transform 460ms var(--ease-spring), background 200ms ease;
+  transition: transform 620ms var(--ease-spring-bouncy), background 200ms ease;
   will-change: transform;
   pointer-events: none;
 }
 .rail-tab.on .rail-icon {
-  transform: scale(1.06);
-  transition: transform 420ms var(--ease-spring);
+  transform: scale(1.1);
+  transition: transform 520ms var(--ease-spring-bouncy);
   display: inline-block;
 }

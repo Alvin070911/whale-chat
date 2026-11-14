@@ -15,11 +15,30 @@ export function springEasing(stiffness = 260, duration = 0.72, samples = 48): st
   return "linear(" + points.join(", ") + ")";
 }
 
+/**
+ * 欠阻尼弹簧（ζ < 1）：会过冲一点点再回来，像真弹簧。
+ * 阶跃响应：1 - e^(-ζωt)(cos(ω_d t) + ζ/√(1-ζ²)·sin(ω_d t))
+ */
+export function springEasingBouncy(zeta = 0.62, stiffness = 300, duration = 0.62, samples = 56): string {
+  const omega = Math.sqrt(stiffness);
+  const omegaD = omega * Math.sqrt(1 - zeta * zeta);
+  const points: string[] = [];
+  for (let index = 0; index <= samples; index += 1) {
+    const t = (index / samples) * duration;
+    const value =
+      1 - Math.exp(-zeta * omega * t) * (Math.cos(omegaD * t) + (zeta / Math.sqrt(1 - zeta * zeta)) * Math.sin(omegaD * t));
+    points.push(String(Number(value.toFixed(4))));
+  }
+  return "linear(" + points.join(", ") + ")";
+}
+
 export function installSpringVars(): void {
   const root = document.documentElement;
   root.style.setProperty("--ease-spring", springEasing(260, 0.72));
   root.style.setProperty("--ease-spring-soft", springEasing(150, 0.9));
   root.style.setProperty("--ease-spring-snappy", springEasing(420, 0.55));
+  // 会过冲的弹簧：ζ=0.62，用在导航高亮条这种"甩一下"的地方
+  root.style.setProperty("--ease-spring-bouncy", springEasingBouncy(0.5, 320, 0.62));
 }
 
 interface ScrollState {
