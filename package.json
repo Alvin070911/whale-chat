@@ -1,0 +1,16 @@
+{
+  "name": "whale-chat",
+  "private": true,
+  "version": "0.2.0",
+  "description": "鲸聊 WhaleChat — 局域网一对一聊天 + DSH AI 对话",
+  "type": "module",
+  "workspaces": [
+    "packages/protocol-ts",
+    "apps/host-node",
+    "apps/desktop-ui"
+  ],
+  "scripts": {
+    "build:host": "npm run build --workspace @whale/host",
+    "build:ui": "npm run build --workspace @whale/desktop"
+  }
+}

@@ -1,0 +1,284 @@
+import { createRequire } from "node:module";
+import {
+  MessageStatus, WhaleMessage, messageFromJson, messageToJson, toMessageStatus,
+} from "@whale/protocol";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
+export interface Peer {
+  deviceId: string;
+  name: string;
+  publicKeyBase64: string;
+  pairedAt: number;
+}
+
+export interface MediaRecord {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
+type Row = Record<string, unknown>;
+
+// 用 require 取 node:sqlite：vite/vitest 的内置模块表里还没有它，静态 import 会被当成包去解析。
+const nodeRequire = createRequire(import.meta.url);
+const { DatabaseSync } = nodeRequire("node:sqlite") as typeof import("node:sqlite");
+type DatabaseSync = InstanceType<typeof DatabaseSync>;
+
+function text(row: Row, key: string): string {
+  const value = row[key];
+  return typeof value === "string" ? value : "";
+}
+
+function nullableText(row: Row, key: string): string | undefined {
+  const value = row[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function int(row: Row, key: string): number {
+  const value = row[key];
+  if (typeof value === "number") return value;
+  if (typeof value === "bigint") return Number(value);
+  return 0;
+}
+
+/** SQLite 存储：消息、会话、配对设备、媒体索引。表结构与 Flutter 版一致。 */
+export class MessageStore {
+  private constructor(private readonly db: DatabaseSync) {}
+
+  static open(dbPath: string): MessageStore {
+    mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS messages (
+        id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        seq INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        reply_to TEXT,
+        status TEXT NOT NULL,
+        local_path TEXT
+      );
+    `);
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_seq ON messages(seq);");
+    try {
+      db.exec("UPDATE messages SET chat_id = 'chat' WHERE chat_id = 'main'");
+    } catch {
+      // 老库可能没有 messages 表
+    }
+    try {
+      db.exec("ALTER TABLE messages ADD COLUMN reasoning TEXT");
+    } catch {
+      // 已经有了
+    }
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS peers (
+        device_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        public_key TEXT NOT NULL,
+        paired_at INTEGER NOT NULL
+      );
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS media (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL
+      );
+    `);
+    db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
+    return new MessageStore(db);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  getMeta(key: string): string | null {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as Row | undefined;
+    return row ? text(row, "value") : null;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db
+      .prepare("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(key, value);
+  }
+
+  maxSeq(): number {
+    const row = this.db.prepare("SELECT MAX(seq) AS m FROM messages").get() as Row | undefined;
+    if (!row) return 0;
+    const value = row["m"];
+    return typeof value === "number" ? value : 0;
+  }
+
+  insert(message: WhaleMessage): void {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning) " +
+          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        message.id,
+        message.chatId,
+        message.sender,
+        message.ts,
+        message.seq,
+        message.payload.type,
+        JSON.stringify(messageToJson(message)["payload"]),
+        message.replyTo ?? null,
+        message.status,
+        message.reasoning ?? null,
+      );
+  }
+
+  recent(limit = 200): WhaleMessage[] {
+    const rows = this.db
+      .prepare("SELECT * FROM messages ORDER BY seq DESC LIMIT ?")
+      .all(limit) as Row[];
+    return rows.map(rowToMessage).reverse();
+  }
+
+  after(seq: number, limit = 200): WhaleMessage[] {
+    const rows = this.db
+      .prepare("SELECT * FROM messages WHERE seq > ? ORDER BY seq ASC LIMIT ?")
+      .all(seq, limit) as Row[];
+    return rows.map(rowToMessage);
+  }
+
+  search(query: string, limit = 100): WhaleMessage[] {
+    const like = "%" + query.replace(/[%_\\]/g, (ch) => "\\" + ch) + "%";
+    const rows = this.db
+      .prepare("SELECT * FROM messages WHERE payload LIKE ? ESCAPE '\\' ORDER BY seq DESC LIMIT ?")
+      .all(like, limit) as Row[];
+    return rows.map(rowToMessage);
+  }
+
+  updateStatus(id: string, status: MessageStatus): void {
+    this.db.prepare("UPDATE messages SET status = ? WHERE id = ?").run(status, id);
+  }
+
+  delete(id: string): void {
+    this.db.prepare("DELETE FROM messages WHERE id = ?").run(id);
+  }
+
+  messagesOf(chatId: string, limit = 300): WhaleMessage[] {
+    const rows = this.db
+      .prepare("SELECT * FROM messages WHERE chat_id = ? ORDER BY seq DESC LIMIT ?")
+      .all(chatId, limit) as Row[];
+    return rows.map(rowToMessage).reverse();
+  }
+
+  conversations(): { id: string; title: string; kind: "chat" | "ai"; role: string; updatedAt: number }[] {
+    const rows = this.db
+      .prepare("SELECT * FROM conversations ORDER BY kind DESC, updated_at DESC")
+      .all() as Row[];
+    return rows.map((row) => ({
+      id: text(row, "id"),
+      title: text(row, "title"),
+      kind: (text(row, "kind") === "ai" ? "ai" : "chat") as "chat" | "ai",
+      role: text(row, "role"),
+      updatedAt: int(row, "updated_at"),
+    }));
+  }
+
+  saveConversation(info: {
+    id: string;
+    title: string;
+    kind: string;
+    role: string;
+    updatedAt: number;
+  }): void {
+    this.db
+      .prepare(
+        "INSERT INTO conversations(id, title, kind, role, updated_at) VALUES(?, ?, ?, ?, ?) " +
+          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at",
+      )
+      .run(info.id, info.title, info.kind, info.role, info.updatedAt);
+  }
+
+  touchConversation(id: string, updatedAt: number): void {
+    this.db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(updatedAt, id);
+  }
+
+  deleteConversation(id: string): void {
+    this.db.prepare("DELETE FROM messages WHERE chat_id = ?").run(id);
+    this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
+  }
+
+  getPeer(): Peer | null {
+    const row = this.db
+      .prepare("SELECT * FROM peers ORDER BY paired_at DESC LIMIT 1")
+      .get() as Row | undefined;
+    if (!row) return null;
+    return {
+      deviceId: text(row, "device_id"),
+      name: text(row, "name"),
+      publicKeyBase64: text(row, "public_key"),
+      pairedAt: int(row, "paired_at"),
+    };
+  }
+
+  savePeer(peer: Peer): void {
+    this.db.exec("DELETE FROM peers");
+    this.db
+      .prepare("INSERT INTO peers(device_id, name, public_key, paired_at) VALUES(?, ?, ?, ?)")
+      .run(peer.deviceId, peer.name, peer.publicKeyBase64, peer.pairedAt);
+  }
+
+  clearPeer(): void {
+    this.db.exec("DELETE FROM peers");
+  }
+
+  saveMedia(record: MediaRecord): void {
+    this.db
+      .prepare("INSERT OR REPLACE INTO media(id, name, mime, size) VALUES(?, ?, ?, ?)")
+      .run(record.id, record.name, record.mime, record.size);
+  }
+
+  getMedia(id: string): MediaRecord | null {
+    const row = this.db.prepare("SELECT * FROM media WHERE id = ?").get(id) as Row | undefined;
+    if (!row) return null;
+    return {
+      id: text(row, "id"),
+      name: text(row, "name"),
+      mime: text(row, "mime"),
+      size: int(row, "size"),
+    };
+  }
+}
+
+function rowToMessage(row: Row): WhaleMessage {
+  const json = {
+    id: text(row, "id"),
+    chatId: text(row, "chat_id"),
+    sender: text(row, "sender"),
+    ts: int(row, "ts"),
+    seq: int(row, "seq"),
+    replyTo: nullableText(row, "reply_to"),
+    status: text(row, "status") || "sent",
+    reasoning: nullableText(row, "reasoning"),
+    type: text(row, "type"),
+    payload: JSON.parse(text(row, "payload")) as Record<string, unknown>,
+  };
+  return messageFromJson(json);
+}
+
+export function messageStatus(value: unknown): MessageStatus {
+  return toMessageStatus(value);
+}

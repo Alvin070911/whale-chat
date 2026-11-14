@@ -1,0 +1,400 @@
+import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { MessagePayload, WhaleMessage } from "@whale/protocol";
+import { HostService } from "./host.js";
+import { readBody } from "./media-server.js";
+
+/** 47802：只给本机 UI / DSH 插件用的 HTTP API，只绑 127.0.0.1。 */
+export class LocalApiServer {
+  private server: Server | null = null;
+  private readonly clients = new Set<ServerResponse>();
+  private heartbeat: NodeJS.Timeout | null = null;
+
+  constructor(private readonly host: HostService) {}
+
+  get port(): number {
+    const address = this.server?.address();
+    return address && typeof address === "object" ? address.port : 0;
+  }
+
+  async start(port: number): Promise<void> {
+    const server = createServer((request, response) => {
+      this.handle(request, response).catch((error) => {
+        this.json(response, 500, { error: String(error) });
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, "127.0.0.1", () => resolve());
+    });
+    this.server = server;
+    this.host.on("event", this.onHostEvent);
+    this.heartbeat = setInterval(() => {
+      for (const client of this.clients) {
+        try {
+          client.write(": ping\n\n");
+        } catch {
+          this.clients.delete(client);
+        }
+      }
+    }, 20000);
+    this.heartbeat.unref?.();
+  }
+
+  async stop(): Promise<void> {
+    this.host.off("event", this.onHostEvent);
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+    for (const client of this.clients) {
+      try {
+        client.end();
+      } catch {
+        // 已断开
+      }
+    }
+    this.clients.clear();
+    await new Promise<void>((resolve) => {
+      if (!this.server) return resolve();
+      this.server.close(() => resolve());
+    });
+    this.server = null;
+  }
+
+  private onHostEvent = (event: { type: string; data?: unknown }): void => {
+    const payload = "data: " + JSON.stringify(event) + "\n\n";
+    for (const client of this.clients) {
+      try {
+        client.write(payload);
+      } catch {
+        this.clients.delete(client);
+      }
+    }
+  };
+
+  private json(response: ServerResponse, status: number, body: unknown): void {
+    if (response.writableEnded) return;
+    const text = JSON.stringify(body);
+    response.writeHead(status, {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "cache-control": "no-store",
+    });
+    response.end(text);
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const route = url.pathname;
+
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+        "access-control-allow-headers": "content-type,authorization",
+      });
+      response.end();
+      return;
+    }
+
+    if (request.method === "GET" && (route === "/" || route === "/health")) {
+      this.json(response, 200, this.host.health());
+      return;
+    }
+
+    if (request.method === "GET" && route === "/state") {
+      this.json(response, 200, this.host.snapshot());
+      return;
+    }
+
+    if (request.method === "GET" && route === "/events") {
+      response.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+        "access-control-allow-origin": "*",
+      });
+      response.write("retry: 1000\n\n");
+      this.clients.add(response);
+      request.on("close", () => this.clients.delete(response));
+      return;
+    }
+
+    if (route === "/conversations") {
+      if (request.method === "GET") {
+        this.json(response, 200, { conversations: this.host.sortedConversations() });
+        return;
+      }
+      if (request.method === "POST") {
+        const body = await this.body(request);
+        const info = await this.host.createConversation(
+          String(body.title ?? ""),
+          String(body.role ?? ""),
+        );
+        this.json(response, 200, { conversation: info });
+        return;
+      }
+      if (request.method === "PATCH") {
+        const body = await this.body(request);
+        const id = String(body.id ?? "");
+        const updated = this.host.updateConversation(id, {
+          title: typeof body.title === "string" ? body.title : undefined,
+          role: typeof body.role === "string" ? body.role : undefined,
+        });
+        if (!updated) {
+          this.json(response, 404, { error: "会话不存在" });
+          return;
+        }
+        this.json(response, 200, { conversation: updated });
+        return;
+      }
+      if (request.method === "DELETE") {
+        const id = url.searchParams.get("id") ?? "";
+        await this.host.deleteConversation(id);
+        this.json(response, 200, { ok: true });
+        return;
+      }
+    }
+
+    if (request.method === "GET" && route === "/history") {
+      const chatId = url.searchParams.get("chatId") ?? "";
+      const limit = clampInt(url.searchParams.get("limit"), 300, 1, 2000);
+      const messages = chatId
+        ? this.host.store.messagesOf(chatId, limit)
+        : this.host.store.recent(limit);
+      this.json(response, 200, { messages });
+      return;
+    }
+
+    if (request.method === "GET" && route === "/messages") {
+      const after = clampInt(url.searchParams.get("after"), 0, 0, Number.MAX_SAFE_INTEGER);
+      const from = url.searchParams.get("from");
+      const chatId = url.searchParams.get("chatId");
+      const wait = clampInt(url.searchParams.get("wait"), 0, 0, 30);
+      const deadline = Date.now() + wait * 1000;
+      let found = this.messagesAfter(after, from, chatId);
+      while (found.length === 0 && Date.now() < deadline) {
+        await delay(300);
+        found = this.messagesAfter(after, from, chatId);
+      }
+      this.json(response, 200, {
+        messages: found,
+        cursor: found.length ? found[found.length - 1]!.seq : after,
+      });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/send") {
+      const body = await this.body(request);
+      const text = String(body.text ?? "").trim();
+      if (!text) {
+        this.json(response, 400, { error: "text 不能为空" });
+        return;
+      }
+      const chatId = typeof body.chatId === "string" ? body.chatId : undefined;
+      const message = await this.host.sendText(text, { chatId });
+      this.json(response, 200, { message });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/reply") {
+      const body = await this.body(request);
+      const text = String(body.text ?? "").trim();
+      if (!text) {
+        this.json(response, 400, { error: "text 不能为空" });
+        return;
+      }
+      const chatId = typeof body.chatId === "string" && body.chatId ? body.chatId : "ai:default";
+      const reasoning =
+        typeof body.reasoning === "string" && body.reasoning.trim() ? body.reasoning.trim() : undefined;
+      const message = await this.host.replyAsDsh(chatId, text, reasoning);
+      this.json(response, 200, { message });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/read") {
+      const body = await this.body(request);
+      const seq = Number(body.seq ?? 0);
+      this.host.markReadUpTo(Number.isFinite(seq) ? seq : 0);
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/typing") {
+      const body = await this.body(request);
+      this.host.sendTyping(Boolean(body.typing));
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/call") {
+      const body = await this.body(request);
+      this.host.sendCallFrame({
+        type: "call",
+        callId: String(body.callId ?? ""),
+        signal: body.signal as "offer" | "answer" | "ice" | "bye",
+        media: String(body.media ?? "audio"),
+        sdp: typeof body.sdp === "string" ? body.sdp : undefined,
+        candidate: typeof body.candidate === "string" ? body.candidate : undefined,
+      });
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "GET" && route === "/search") {
+      const query = url.searchParams.get("q") ?? "";
+      this.json(response, 200, { messages: this.host.search(query) });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/message/delete") {
+      const body = await this.body(request);
+      this.host.deleteMessage(String(body.id ?? ""));
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/upload") {
+      const name = url.searchParams.get("name") ?? "file";
+      const mime = url.searchParams.get("mime") ?? "application/octet-stream";
+      const bytes = await readBody(request, 300 * 1024 * 1024);
+      const record = await this.host.saveMedia(bytes, name, mime);
+      this.json(response, 200, { id: record.id, name: record.name, size: record.size, mime: record.mime });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/send-media") {
+      const body = await this.body(request);
+      const payload = this.buildMediaPayload(body);
+      if (!payload) {
+        this.json(response, 400, { error: "媒体参数不完整" });
+        return;
+      }
+      const chatId = typeof body.chatId === "string" ? body.chatId : undefined;
+      const message = await this.host.addOutgoing(payload, { chatId });
+      this.json(response, 200, { message });
+      return;
+    }
+
+    if (request.method === "GET" && route.startsWith("/media/")) {
+      const id = route.slice("/media/".length);
+      const record = this.host.mediaRecord(id);
+      const file = this.host.mediaPathFor(id);
+      if (!record || !existsSync(file)) {
+        this.json(response, 404, { error: "媒体不存在" });
+        return;
+      }
+      const stat = statSync(file);
+      response.writeHead(200, {
+        "content-type": record.mime,
+        "content-length": String(stat.size),
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=31536000, immutable",
+      });
+      createReadStream(file).pipe(response);
+      return;
+    }
+
+    if (route === "/prefs") {
+      if (request.method === "GET") {
+        this.json(response, 200, { prefs: this.host.prefsJson() });
+        return;
+      }
+      if (request.method === "PUT" || request.method === "POST") {
+        const body = await this.body(request);
+        const prefs = await this.host.savePrefs(body as Record<string, unknown>);
+        this.json(response, 200, { prefs });
+        return;
+      }
+    }
+
+    if (request.method === "POST" && route === "/pair/begin") {
+      const session = this.host.beginPairing();
+      this.json(response, 200, {
+        code: this.host.pairingCode,
+        token: session.token,
+        host: session.hostAddress,
+        port: session.port,
+        expiresAt: session.expiresAt,
+        publicKey: session.publicKeyBase64,
+      });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/pair/cancel") {
+      this.host.cancelPairing();
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/unpair") {
+      await this.host.unpair();
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/bridge/restart") {
+      (this.host as unknown as { bridge?: { restart(): void } }).bridge?.restart();
+      this.json(response, 200, { ok: true, running: this.host.bridgeRunning, hint: this.host.bridgeHint });
+      return;
+    }
+
+    this.json(response, 404, { error: "not found" });
+  }
+
+  private buildMediaPayload(body: Record<string, unknown>): MessagePayload | null {
+    const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+    if (!mediaId) return null;
+    const size = Number(body.size ?? 0) || undefined;
+    const mimeType = typeof body.mimeType === "string" ? body.mimeType : undefined;
+    const kind = String(body.kind ?? "file");
+    const durationMs = Number(body.durationMs ?? 0) || 0;
+    if (kind === "image") {
+      return {
+        type: "image", mediaId, size, mimeType,
+        width: Number(body.width ?? 0) || undefined,
+        height: Number(body.height ?? 0) || undefined,
+        caption: typeof body.caption === "string" ? body.caption : undefined,
+      };
+    }
+    if (kind === "video") {
+      return { type: "video", mediaId, durationMs, size, mimeType };
+    }
+    if (kind === "voice") {
+      return { type: "voice", mediaId, durationMs, size, mimeType: mimeType ?? "audio/aac" };
+    }
+    return {
+      type: "file", mediaId,
+      name: typeof body.name === "string" && body.name ? body.name : "file",
+      size: Number(body.size ?? 0),
+      mimeType: mimeType ?? "application/octet-stream",
+    };
+  }
+
+  private messagesAfter(after: number, from: string | null, chatId: string | null): WhaleMessage[] {
+    let found = this.host.messages.filter((m) => m.seq > after);
+    if (chatId) found = found.filter((m) => m.chatId === chatId);
+    if (from) found = found.filter((m) => m.sender === from);
+    return found;
+  }
+
+  private async body(request: IncomingMessage): Promise<Record<string, unknown>> {
+    const bytes = await readBody(request, 16 * 1024 * 1024);
+    const text = bytes.toString("utf8").trim();
+    if (!text) return {};
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("请求体应为 JSON 对象");
+    }
+    return parsed as Record<string, unknown>;
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function clampInt(raw: string | null, fallback: number, min: number, max: number): number {
+  const value = raw === null ? NaN : Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(value)));
+}
