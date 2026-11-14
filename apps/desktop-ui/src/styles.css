@@ -1989,7 +1989,25 @@ button:not(:disabled):active {
   border: none;
   background: transparent;
   color: var(--text);
-
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.context-menu button:hover {
+  background: var(--chip);
+}
+.context-menu button.danger {
+  color: #e5484d;
+}
+.pin-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  flex: none;
+}
 .rail-tabs {
   position: relative;
 }

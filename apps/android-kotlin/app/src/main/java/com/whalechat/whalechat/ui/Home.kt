@@ -115,13 +115,13 @@ private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
         Modifier
             .offset(x = indicatorX)
             .width(slot)
-            .align(Alignment.TopStart),
-        contentAlignment = Alignment.TopCenter,
+            .align(Alignment.BottomStart),
+        contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
             Modifier
-                .padding(top = 4.dp)
-                .width(22.dp)
+                .padding(bottom = 6.dp)
+                .width(20.dp)
                 .height(3.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(colors.accent),
