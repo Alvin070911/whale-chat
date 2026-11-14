@@ -67,6 +67,13 @@ writeFileSync(
 );
 cpSync(path.join(appDir, "assets", "icon.ico"), path.join(outDir, "resources", "tray.ico"));
 
+// DSH 插件（聊天只走它，安装器要把整个目录带进包里）
+const dshPluginSrc = path.join(repo, "plugins", "dsh-whale-chat-plugin");
+cpSync(dshPluginSrc, path.join(outDir, "resources", "plugins", "dsh-whale-chat-plugin"), {
+  recursive: true,
+  filter: (source) => !/[\\/]node_modules[\\/]/.test(source),
+});
+
 console.log("5/6 生成安装包…");
 const iscc = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Inno Setup 6", "ISCC.exe");
 if (process.env.WHALE_SKIP_ISCC === "1") {

@@ -43,15 +43,16 @@ export default function SettingsDialog({
   const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
-  const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
+  const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean; error?: string } | null>(null);
 
   useEffect(() => {
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
     window.whale?.dshPlugin("status")
       .then((result) => {
         if (result?.status) setDshPlugin(result.status);
+        else setDshPlugin({ installed: false, enabled: false, error: result?.reason ?? "检测失败" });
       })
-      .catch(() => undefined);
+      .catch(() => setDshPlugin({ installed: false, enabled: false, error: "检测失败" }));
   }, []);
 
 
@@ -174,11 +175,13 @@ export default function SettingsDialog({
                   <span style={{ fontSize: 12.5, color: dshPlugin?.enabled ? "#37d67a" : "var(--muted)" }}>
                     {dshPlugin === null
                       ? "检查中…"
-                      : dshPlugin.enabled
-                        ? "已安装（重启 DSH Desktop 后生效）"
-                        : dshPlugin.installed
-                          ? "已拷贝，未启用"
-                          : "未安装"}
+                      : dshPlugin.error
+                        ? "检测不到：" + dshPlugin.error
+                        : dshPlugin.enabled
+                          ? "已安装（重启 DSH Desktop 后生效）"
+                          : dshPlugin.installed
+                            ? "已拷贝，未启用"
+                            : "未安装"}
                   </span>
                   <div className="row">
                     <button
