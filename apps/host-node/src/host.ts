@@ -128,6 +128,8 @@ export class HostService extends EventEmitter {
 
   private pairing: PairingSession | null = null;
   private socket: WebSocket | null = null;
+  /** 多设备：每条连接一个通道（密钥按各自公钥推导）。 */
+  private connections = new Map<WebSocket, { peer: Peer; channel: SecureChannel }>();
   private channel: SecureChannel | null = null;
   private sessionSecret: Buffer | null = null;
   private maxSeq = 0;
@@ -372,29 +374,60 @@ export class HostService extends EventEmitter {
     this.publish("pairing");
   }
 
-  async unpair(): Promise<void> {
-    this.store.clearPeer();
-    this.peer = null;
-    this.channel = null;
-    this.sessionSecret = null;
-    this.phoneOnline = false;
-    try {
-      this.socket?.close();
-    } catch {
-      // 已断开
+  /** 解除配对：给 deviceId 就只踢那台，不给就全解。 */
+  async unpair(deviceId?: string): Promise<void> {
+    if (!deviceId) {
+      this.store.clearPeer();
+      this.connections.clear();
+      this.peer = null;
+      this.channel = null;
+      this.sessionSecret = null;
+      this.phoneOnline = false;
+      try {
+        this.socket?.close();
+      } catch {
+        // 已断开
+      }
+      this.socket = null;
+      this.publish("peer");
+      return;
     }
-    this.socket = null;
+    this.store.removePeer(deviceId);
+    for (const [socket, entry] of this.connections) {
+      if (entry.peer.deviceId !== deviceId) continue;
+      this.connections.delete(socket);
+      try {
+        socket.close();
+      } catch {
+        // 已断开
+      }
+    }
+    if (this.peer?.deviceId === deviceId) {
+      this.peer = this.store.listPeers()[0] ?? null;
+      this.channel = null;
+      this.sessionSecret = null;
+    }
+    this.phoneOnline = this.connections.size > 0;
     this.publish("peer");
+  }
+
+  /** 已配对设备列表（给设置页用）。 */
+  listDevices(): { deviceId: string; name: string; pairedAt: number; online: boolean }[] {
+    const online = new Set([...this.connections.values()].map((entry) => entry.peer.deviceId));
+    return this.store.listPeers().map((peer) => ({
+      deviceId: peer.deviceId,
+      name: peer.name,
+      pairedAt: peer.pairedAt,
+      online: online.has(peer.deviceId),
+    }));
   }
 
   // ---------------- WebSocket ----------------
 
   private attach(socket: WebSocket): void {
-    const old = this.socket;
     this.socket = socket;
     this.channel = null;
     this.frameQueue = Promise.resolve();
-    if (old && old !== socket) old.close();
     socket.on("message", (data: Buffer) => {
       this.frameQueue = this.frameQueue
         .then(() => this.onSocketData(socket, data.toString()))
@@ -405,10 +438,12 @@ export class HostService extends EventEmitter {
   }
 
   private onSocketClosed(socket: WebSocket): void {
-    if (this.socket !== socket) return;
-    this.socket = null;
-    this.channel = null;
-    this.phoneOnline = false;
+    this.connections.delete(socket);
+    if (this.socket === socket) {
+      this.socket = null;
+      this.channel = null;
+    }
+    this.phoneOnline = this.connections.size > 0;
     this.peerTyping = false;
     this.publish("status");
   }
@@ -424,7 +459,7 @@ export class HostService extends EventEmitter {
     }
     try {
       if ("e" in json && "c" in json) {
-        const channel = this.channel;
+        const channel = this.connections.get(socket)?.channel ?? this.channel;
         if (!channel) {
           this.rawSend(socket, { v: 1, type: "error", body: { code: "unpaired", message: "设备未配对" } });
           return;
@@ -558,8 +593,8 @@ export class HostService extends EventEmitter {
   }
 
   private async onHello(socket: WebSocket, hello: HelloFrame): Promise<void> {
-    const current = this.peer;
-    if (!current || current.deviceId !== hello.deviceId) {
+    const known = this.store.findPeer(hello.deviceId) ?? (this.peer?.deviceId === hello.deviceId ? this.peer : null);
+    if (!known) {
       this.rawSend(socket, {
         v: 1, type: "error",
         body: { code: "unpaired", message: "这台电脑还不认识这个设备，请重新扫码配对" },
@@ -567,8 +602,21 @@ export class HostService extends EventEmitter {
       socket.close();
       return;
     }
+    let channel: SecureChannel;
+    try {
+      const peerKey = fromB64(known.publicKeyBase64);
+      const secret = deriveSessionSecret(this.identity, peerKey);
+      channel = SecureChannel.forHost(secret);
+      this.sessionSecret = secret;
+    } catch (error) {
+      log(this.paths, "会话密钥推导失败: " + String(error));
+      socket.close();
+      return;
+    }
+    this.peer = known;
+    this.channel = channel;
+    this.connections.set(socket, { peer: known, channel });
     this.peerAppVersion = hello.appVersion ?? "";
-    this.deriveSession();
     this.phoneOnline = true;
     this.publish("status");
     this.send({ type: "welcome", serverName: this.deviceName, cursor: this.maxSeq, paired: true });
@@ -606,6 +654,7 @@ export class HostService extends EventEmitter {
     this.peer = nextPeer;
     this.sessionSecret = deriveSessionSecret(this.identity, peerKey);
     this.channel = SecureChannel.forHost(this.sessionSecret);
+    this.connections.set(socket, { peer: nextPeer, channel: this.channel });
     this.pairing = null;
     this.phoneOnline = true;
     this.rawSend(socket, {
@@ -629,19 +678,30 @@ export class HostService extends EventEmitter {
   }
 
   send(frame: WireFrame): void {
-    const socket = this.socket;
-    if (!socket) return;
     const json = frameToJson(frame);
-    const channel = this.channel;
-    if (!channel) {
-      this.rawSend(socket, json);
+    if (this.connections.size === 0) {
+      const socket = this.socket;
+      if (!socket) return;
+      const channel = this.channel;
+      if (!channel) {
+        this.rawSend(socket, json);
+        return;
+      }
+      try {
+        const sealed: SealedFrame = channel.seal(json);
+        socket.send(JSON.stringify(sealed));
+      } catch (error) {
+        log(this.paths, "发送失败: " + String(error));
+      }
       return;
     }
-    try {
-      const sealed: SealedFrame = channel.seal(json);
-      socket.send(JSON.stringify(sealed));
-    } catch (error) {
-      log(this.paths, "发送失败: " + String(error));
+    for (const [socket, entry] of this.connections) {
+      try {
+        const sealed: SealedFrame = entry.channel.seal(json);
+        socket.send(JSON.stringify(sealed));
+      } catch (error) {
+        log(this.paths, "发送失败: " + String(error));
+      }
     }
   }
 

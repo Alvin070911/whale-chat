@@ -540,8 +540,14 @@ export class LocalApiServer {
     }
 
     if (request.method === "POST" && route === "/unpair") {
-      await this.host.unpair();
-      this.json(response, 200, { ok: true });
+      const body = await this.body(request);
+      await this.host.unpair(typeof body.deviceId === "string" ? body.deviceId : undefined);
+      this.json(response, 200, { ok: true, devices: this.host.listDevices() });
+      return;
+    }
+
+    if (request.method === "GET" && route === "/devices") {
+      this.json(response, 200, { devices: this.host.listDevices(), phoneOnline: this.host.phoneOnline });
       return;
     }
 

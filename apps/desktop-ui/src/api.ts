@@ -123,6 +123,9 @@ export const api = {
       method: "POST",
     }),
   pairCancel: () => request("/pair/cancel", { method: "POST" }),
+  devices: () => request<{ devices: { deviceId: string; name: string; pairedAt: number; online: boolean }[]; phoneOnline: boolean }>("/devices"),
+  unpairDevice: (deviceId: string) =>
+    request<{ ok: boolean }>("/unpair", { method: "POST", body: JSON.stringify({ deviceId }) }),
   unpair: () => request("/unpair", { method: "POST" }),
   prefs: () => request<{ prefs: Prefs }>("/prefs"),
   savePrefs: (patch: Prefs) =>

@@ -311,11 +311,41 @@ export class MessageStore {
     };
   }
 
+  /** 保存（或更新）一台设备，不再清掉其他设备。 */
   savePeer(peer: Peer): void {
-    this.db.exec("DELETE FROM peers");
     this.db
-      .prepare("INSERT INTO peers(device_id, name, public_key, paired_at) VALUES(?, ?, ?, ?)")
+      .prepare("INSERT OR REPLACE INTO peers(device_id, name, public_key, paired_at) VALUES(?, ?, ?, ?)")
       .run(peer.deviceId, peer.name, peer.publicKeyBase64, peer.pairedAt);
+  }
+
+  /** 所有已配对设备（最新在前）。 */
+  listPeers(): Peer[] {
+    const rows = this.db
+      .prepare("SELECT * FROM peers ORDER BY paired_at DESC")
+      .all() as Row[];
+    return rows.map((row) => ({
+      deviceId: text(row, "device_id"),
+      name: text(row, "name"),
+      publicKeyBase64: text(row, "public_key"),
+      pairedAt: int(row, "paired_at"),
+    }));
+  }
+
+  findPeer(deviceId: string): Peer | null {
+    const row = this.db
+      .prepare("SELECT * FROM peers WHERE device_id = ? LIMIT 1")
+      .get(deviceId) as Row | undefined;
+    if (!row) return null;
+    return {
+      deviceId: text(row, "device_id"),
+      name: text(row, "name"),
+      publicKeyBase64: text(row, "public_key"),
+      pairedAt: int(row, "paired_at"),
+    };
+  }
+
+  removePeer(deviceId: string): void {
+    this.db.prepare("DELETE FROM peers WHERE device_id = ?").run(deviceId);
   }
 
   clearPeer(): void {

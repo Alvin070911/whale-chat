@@ -1999,9 +1999,36 @@ button:not(:disabled):active {
   background: var(--chip);
 }
 
-/* 群聊发送者名字 */
-.msg-sender {
-  font-size: 11px;
-  color: var(--muted);
-  margin: 0 0 3px 2px;
+/* 已配对设备 */
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.device-main {
+  flex: 1;
+  font-size: 13px;
+}
+.device-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+  flex: none;
+}
+.device-dot.on {
+  background: #34c759;
+}
+.btn.danger {
+  color: #e5484d;
+  border-color: rgba(229, 72, 77, 0.35);
 }

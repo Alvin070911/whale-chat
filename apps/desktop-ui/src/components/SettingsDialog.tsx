@@ -32,6 +32,12 @@ export default function SettingsDialog({
   const quiet = (prefs.quiet ?? {}) as { from?: string; to?: string };
 
   const [tab, setTab] = useState<Tab>("look");
+  useEffect(() => {
+    api
+      .devices()
+      .then((result) => setDevices(result.devices))
+      .catch(() => undefined);
+  }, []);
   const [deviceName, setDeviceName] = useState(String(prefs.deviceName ?? "这台电脑"));
   const [theme, setTheme] = useState<"dark" | "light">((prefs.theme as "dark" | "light") ?? "light");
   const [accent, setAccent] = useState(String(prefs.accent ?? "#fb7299"));
@@ -45,6 +51,7 @@ export default function SettingsDialog({
   const [autoStart, setAutoStart] = useState(false);
   const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
   const [busy, setBusy] = useState(false);
+  const [devices, setDevices] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
   const [updating, setUpdating] = useState(false);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean; error?: string } | null>(null);
 
@@ -331,27 +338,32 @@ export default function SettingsDialog({
                 <label>数据目录</label>
                 <input readOnly value={health?.dataDir ?? ""} style={{ fontSize: 11.5, color: "var(--muted)" }} />
               </div>
-              <div className="row between">
-                <div>
-                  <div style={{ fontSize: 13 }}>解除手机配对</div>
-                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>解除后手机要重新扫码</div>
-                </div>
-                <button
-                  className="btn danger"
-                  onClick={async () => {
-                    await api.unpair();
-                    onToast("已解除配对");
-                    onClose();
-                  }}
-                >
-                  解除
-                </button>
+
+              <div className="dress-title" style={{ marginTop: 6 }}>已配对设备</div>
+              <div className="device-list">
+                {devices.length === 0 && <div className="hint" style={{ textAlign: "left" }}>还没有设备</div>}
+                {devices.map((device) => (
+                  <div className="device-row" key={device.deviceId}>
+                    <span className={"device-dot" + (device.online ? " on" : "")} />
+                    <div className="device-main">
+                      <div>{device.name}</div>
+                      <div className="hint" style={{ textAlign: "left" }}>
+                        {device.online ? "在线" : "离线"} · 配对于 {new Date(device.pairedAt).toLocaleDateString("zh-CN")}
+                      </div>
+                    </div>
+                    <button
+                      className="btn danger"
+                      onClick={async () => {
+                        await api.unpairDevice(device.deviceId);
+                        setDevices((current) => current.filter((item) => item.deviceId !== device.deviceId));
+                        onToast("已解除：" + device.name);
+                      }}
+                    >
+                      解除
+                    </button>
+                  </div>
+                ))}
               </div>
-              {health?.peer ? (
-                <div className="hint" style={{ textAlign: "left" }}>
-                  当前配对的设备：<strong>{health.peer}</strong>
-                </div>
-              ) : null}
             </>
           )}
         </div>
