@@ -52,6 +52,8 @@ export default function SettingsDialog({
   const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
   const [busy, setBusy] = useState(false);
   const [devices, setDevices] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
+  const [logLines, setLogLines] = useState<string[]>([]);
+  const [logOpen, setLogOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean; error?: string } | null>(null);
 
@@ -290,6 +292,50 @@ export default function SettingsDialog({
                 >
                   导出 TXT
                 </button>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      const [state, devices, logs] = await Promise.all([
+                        api.state(),
+                        api.devices(),
+                        api.logs(400),
+                      ]);
+                      const report = [
+                        "=== 鲸聊诊断 ===",
+                        "时间: " + new Date().toLocaleString("zh-CN"),
+                        "版本: " + ((await window.whale?.info())?.version ?? "unknown"),
+                        "平台: " + navigator.platform,
+                        "",
+                        "--- 状态 ---",
+                        JSON.stringify(state, null, 2),
+                        "",
+                        "--- 设备 ---",
+                        JSON.stringify(devices, null, 2),
+                        "",
+                        "--- 日志 (" + logs.lines.length + " 行, " + logs.path + ") ---",
+                        logs.lines.join("\n"),
+                      ].join("\n");
+                      const buffer = new TextEncoder().encode(report);
+                      const saved = await window.whale?.saveFile({ name: "鲸聊诊断.txt", data: buffer });
+                      onToast(saved ? "诊断包已导出" : "已取消");
+                    } catch (error) {
+                      onToast(error instanceof Error ? error.message : "导出失败");
+                    }
+                  }}
+                >
+                  导出诊断
+                </button>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const logs = await api.logs(80);
+                    setLogLines(logs.lines);
+                    setLogOpen(true);
+                  }}
+                >
+                  查看日志
+                </button>
               </div>
               <div className="field">
                 <label>这台电脑的名字（手机看到的）</label>
@@ -367,6 +413,16 @@ export default function SettingsDialog({
             </>
           )}
         </div>
+
+        {logOpen && (
+          <div className="log-panel">
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <strong style={{ fontSize: 12.5 }}>最近日志（{logLines.length} 行）</strong>
+              <button className="btn" onClick={() => setLogOpen(false)}>关闭</button>
+            </div>
+            <pre className="log-body">{logLines.join("\n") || "（空）"}</pre>
+          </div>
+        )}
 
         <div className="dialog-foot">
           <button className="btn" onClick={onClose}>{inline ? "返回" : "取消"}</button>

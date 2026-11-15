@@ -123,6 +123,7 @@ export const api = {
       method: "POST",
     }),
   pairCancel: () => request("/pair/cancel", { method: "POST" }),
+  logs: (tail = 200) => request<{ path: string; lines: string[] }>("/logs?tail=" + tail),
   devices: () => request<{ devices: { deviceId: string; name: string; pairedAt: number; online: boolean }[]; phoneOnline: boolean }>("/devices"),
   unpairDevice: (deviceId: string) =>
     request<{ ok: boolean }>("/unpair", { method: "POST", body: JSON.stringify({ deviceId }) }),

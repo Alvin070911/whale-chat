@@ -118,6 +118,13 @@ export class MessageStore {
       );
     `);
     db.exec(`
+      CREATE TABLE IF NOT EXISTS message_acks (
+        message_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (message_id, device_id)
+      );
       CREATE TABLE IF NOT EXISTS peers (
         device_id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -248,6 +255,34 @@ export class MessageStore {
 
   updateStatus(id: string, status: MessageStatus): void {
     this.db.prepare("UPDATE messages SET status = ? WHERE id = ?").run(status, id);
+  }
+
+  /** 记一条某台设备的回执，并把聚合状态写回 messages。 */
+  recordAck(messageId: string, deviceId: string, status: MessageStatus): MessageStatus {
+    this.db
+      .prepare("INSERT OR REPLACE INTO message_acks(message_id, device_id, status, at) VALUES(?, ?, ?, ?)")
+      .run(messageId, deviceId || "unknown", status, Date.now());
+    const rows = this.db
+      .prepare("SELECT status FROM message_acks WHERE message_id = ?")
+      .all(messageId) as Row[];
+    const statuses = rows.map((row) => text(row, "status"));
+    const aggregated: MessageStatus = statuses.includes("read")
+      ? "read"
+      : statuses.includes("delivered")
+        ? "delivered"
+        : statuses.includes("sent")
+          ? "sent"
+          : status;
+    this.db.prepare("UPDATE messages SET status = ? WHERE id = ?").run(aggregated, messageId);
+    return aggregated;
+  }
+
+  /** 某条消息在哪些设备上到了什么状态。 */
+  acksOf(messageId: string): { deviceId: string; status: string }[] {
+    const rows = this.db
+      .prepare("SELECT device_id, status FROM message_acks WHERE message_id = ?")
+      .all(messageId) as Row[];
+    return rows.map((row) => ({ deviceId: text(row, "device_id"), status: text(row, "status") }));
   }
 
   delete(id: string): void {

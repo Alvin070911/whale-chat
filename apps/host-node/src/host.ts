@@ -488,7 +488,7 @@ export class HostService extends EventEmitter {
         await this.onIncomingMessage(frame.message);
         return;
       case "ack":
-        this.onAck(frame);
+        this.onAck(frame, socket);
         return;
       case "typing":
         this.peerTyping = frame.typing;
@@ -786,11 +786,19 @@ export class HostService extends EventEmitter {
     this.send({ type: "ack", messageId: stored.id, status: "delivered" });
   }
 
-  private onAck(frame: AckFrame): void {
-    this.store.updateStatus(frame.messageId, frame.status);
+  private onAck(frame: AckFrame, socket?: WebSocket): void {
+    // 多设备：回执按设备记，消息状态取聚合值（任一设备已读即已读）
+    const deviceId = (socket ? this.connections.get(socket)?.peer.deviceId : undefined) ?? "unknown";
+    let status: WhaleMessage["status"] = frame.status;
+    try {
+      status = this.store.recordAck(frame.messageId, deviceId, frame.status);
+    } catch (error) {
+      log(this.paths, "记录回执失败: " + String(error));
+      this.store.updateStatus(frame.messageId, frame.status);
+    }
     const index = this.messages.findIndex((m) => m.id === frame.messageId);
-    if (index >= 0) this.messages[index] = { ...this.messages[index]!, status: frame.status };
-    this.publish("ack", { messageId: frame.messageId, status: frame.status });
+    if (index >= 0) this.messages[index] = { ...this.messages[index]!, status };
+    this.publish("ack", { messageId: frame.messageId, status, deviceId });
   }
 
   async markAllRead(): Promise<void> {

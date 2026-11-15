@@ -2130,3 +2130,7 @@ button:not(:disabled):active {
   animation: bubble-in 420ms var(--ease-spring) both;
   animation-delay: calc(var(--i, 0) * 26ms);
 }
+
+/* 日志面板 */
+.log-panel { margin: 0 20px 10px; }
+.log-body { max-height: 240px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; margin: 0; }

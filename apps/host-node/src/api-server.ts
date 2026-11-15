@@ -551,6 +551,20 @@ export class LocalApiServer {
       return;
     }
 
+    // 运行日志尾部（诊断用）
+    if (request.method === "GET" && route === "/logs") {
+      const tail = clampInt(url.searchParams.get("tail"), 200, 10, 2000);
+      try {
+        const { readFileSync } = await import("node:fs");
+        const text = readFileSync(this.host.paths.logPath, "utf8");
+        const lines = text.split("\n").filter((line) => line.length > 0);
+        this.json(response, 200, { path: this.host.paths.logPath, lines: lines.slice(-tail) });
+      } catch (error) {
+        this.json(response, 200, { path: this.host.paths.logPath, lines: [], error: String(error) });
+      }
+      return;
+    }
+
     if (request.method === "POST" && route === "/bridge/restart") {
       // AI 已经只走 DSH 插件（跑在 DSH 进程里），主机不再代管任何桥
       this.json(response, 410, { error: "已改为 DSH 插件模式，主机不再拉起桥" });
