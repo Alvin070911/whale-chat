@@ -31,6 +31,7 @@ import { HostPaths, log } from "./paths.js";
 import { MessageStore, MediaRecord, Peer } from "./store.js";
 import { handleSpace } from "./space-service.js";
 import { checkHello, checkPairRequest, createPairingSession, pairingUriOf, randomToken } from "./pairing-service.js";
+import { applyAck, type ReceiptDeps } from "./receipts-service.js";
 import { loadIdentity } from "./identity.js";
 import { MediaHttpServer } from "./media-server.js";
 import { LocalApiServer } from "./api-server.js";
@@ -702,20 +703,30 @@ export class HostService extends EventEmitter {
     this.send({ type: "ack", messageId: stored.id, status: "delivered" });
   }
 
-  private onAck(frame: AckFrame, socket?: WebSocket): void {
-    // 多设备：回执按设备记，消息状态取聚合值（任一设备已读即已读）
-    const deviceId = (socket ? this.connections.get(socket)?.peer.deviceId : undefined) ?? "unknown";
-    let status: WhaleMessage["status"] = frame.status;
-    try {
-      status = this.store.recordAck(frame.messageId, deviceId, frame.status);
-    } catch (error) {
-      log(this.paths, "记录回执失败: " + String(error));
-      this.store.updateStatus(frame.messageId, frame.status);
-    }
-    const index = this.messages.findIndex((m) => m.id === frame.messageId);
-    if (index >= 0) this.messages[index] = { ...this.messages[index]!, status };
-    this.publish("ack", { messageId: frame.messageId, status, deviceId });
+  /** 收发相关的依赖包，给 receipts-service 用（保持消息数组引用不变）。 */
+  private receiptDeps(): ReceiptDeps {
+    return {
+      store: this.store,
+      send: (frame) => this.send(frame),
+      publish: (topic, payload) => this.emit("event", { type: topic, data: payload }),
+      messages: () => this.messages,
+      replace: (id, patch) => {
+        const index = this.messages.findIndex((m) => m.id === id);
+        if (index >= 0) this.messages[index] = { ...this.messages[index]!, ...patch };
+      },
+      clearUnread: () => {
+        this.unread = 0;
+        this.unreadByChat = {};
+      },
+      log: (message) => log(this.paths, message),
+    };
   }
+
+  private onAck(frame: AckFrame, socket?: WebSocket): void {
+    const deviceId = (socket ? this.connections.get(socket)?.peer.deviceId : undefined) ?? "unknown";
+    applyAck(this.receiptDeps(), frame, deviceId);
+  }
+
 
   async markAllRead(): Promise<void> {
     const pending = this.messages.filter((m) => m.sender === "mobile" && m.status !== "read");

@@ -552,6 +552,13 @@ export class LocalApiServer {
       return;
     }
 
+    // 某条消息各设备的回执（多设备调试用）
+    if (request.method === "GET" && route === "/acks") {
+      const id = url.searchParams.get("id") ?? "";
+      this.json(response, 200, { messageId: id, acks: id ? this.host.store.acksOf(id) : [] });
+      return;
+    }
+
     // 运行日志尾部（诊断用）
     if (request.method === "GET" && route === "/logs") {
       const tail = clampInt(url.searchParams.get("tail"), 200, 10, 2000);

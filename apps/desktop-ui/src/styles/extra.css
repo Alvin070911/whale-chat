@@ -41,3 +41,26 @@
 /* 群成员行 */
 .member-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 4px; font-size: 13px; border-bottom: 1px solid var(--line); }
 .member-row.fixed { color: var(--muted); }
+
+/* 语音播放进度条 */
+.voice-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 96px;
+  padding: 2px 0;
+  overflow: hidden;
+}
+.voice-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: currentColor;
+  opacity: 0.18;
+  border-radius: 3px;
+  transition: width 120ms linear;
+  pointer-events: none;
+}
+.voice-track.playing .voice-bar span { opacity: 1; }

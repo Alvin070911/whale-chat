@@ -151,6 +151,40 @@ async function main() {
       try { reconnect.ws.close(); } catch {}
     }
   }
+  // ---- 两台设备同时在线：ack 要按设备聚合 ----
+  {
+    const second = await pairDevice('冒烟测试机二');
+    const devicesNow = await json('/devices');
+    const online = devicesNow.devices.filter((d) => d.online);
+    online.length >= 2 ? ok('两台设备同时在线', online.length + ' 台') : fail('只有 ' + online.length + ' 台在线');
+
+    const sentOne = await post('/send', { text: '多设备回执 ' + Date.now() });
+    const messageId = sentOne.message?.id;
+    const secretA = deriveSessionSecret(device.identity, Buffer.from(device.begin.publicKey, 'base64'));
+    const channelA = SecureChannel.forClient(secretA);
+    const secretB = deriveSessionSecret(second.identity, Buffer.from(second.begin.publicKey, 'base64'));
+    const channelB = SecureChannel.forClient(secretB);
+
+    if (messageId) {
+      device.ws.send(JSON.stringify(channelA.seal({ v: 1, type: 'ack', body: { messageId, status: 'delivered', chatId: 'chat' } })));
+      await new Promise((r) => setTimeout(r, 400));
+      const acksA = await json('/acks?id=' + encodeURIComponent(messageId));
+      acksA.acks.some((a) => a.deviceId === device.deviceId && a.status === 'delivered')
+        ? ok('A 的 delivered 记录了')
+        : fail('A 的回执没记上', JSON.stringify(acksA.acks));
+
+      second.ws.send(JSON.stringify(channelB.seal({ v: 1, type: 'ack', body: { messageId, status: 'read', chatId: 'chat' } })));
+      await new Promise((r) => setTimeout(r, 400));
+      const acksB = await json('/acks?id=' + encodeURIComponent(messageId));
+      acksB.acks.length === 2 ? ok('两条回执都在', JSON.stringify(acksB.acks.map((a) => a.status))) : fail('回执数量不对', String(acksB.acks.length));
+
+      const hist = await json('/history?limit=20');
+      const target = hist.messages.find((m) => m.id === messageId);
+      target?.status === 'read' ? ok('聚合状态为 read') : fail('聚合状态不对', target?.status);
+    }
+    try { second.ws.close(); } catch {}
+    await post('/unpair', { deviceId: second.deviceId });
+  }
   // ---- 日志 ----
   const logs = await json('/logs?tail=20');
   logs.lines?.length > 0 ? ok('日志可读', logs.lines.length + ' 行') : fail('日志为空');

@@ -46,22 +46,37 @@ async function saveMedia(message: WhaleMessage) {
 
 function VoicePlayer({ message }: { message: WhaleMessage }) {
   const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const bars = useMemo(
     () => Array.from({ length: 16 }, (_, index) => 4 + ((index * 7 + message.id.length * 3) % 13)),
     [message.id],
   );
 
+  const ensureAudio = () => {
+    if (audioRef.current) return audioRef.current;
+    const audio = new Audio(mediaUrl(message.payload.mediaId ?? ""));
+    audio.onended = () => {
+      setPlaying(false);
+      setProgress(0);
+    };
+    audio.ontimeupdate = () => {
+      const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      setProgress(total ? Math.min(1, audio.currentTime / total) : 0);
+    };
+    audioRef.current = audio;
+    return audio;
+  };
+
+  useEffect(() => () => audioRef.current?.pause(), []);
+
   const toggle = () => {
-    if (!audioRef.current) {
-      audioRef.current = new Audio(mediaUrl(message.payload.mediaId ?? ""));
-      audioRef.current.onended = () => setPlaying(false);
-    }
+    const audio = ensureAudio();
     if (playing) {
-      audioRef.current.pause();
+      audio.pause();
       setPlaying(false);
     } else {
-      void audioRef.current.play();
+      void audio.play();
       setPlaying(true);
     }
   };
@@ -71,12 +86,18 @@ function VoicePlayer({ message }: { message: WhaleMessage }) {
       <span style={{ display: "grid", placeItems: "center" }}>
         {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
       </span>
-      <span className="voice-bar">
-        {bars.map((height, index) => (
-          <span key={index} style={{ height }} />
-        ))}
+      {/* 播放进度：已播部分高亮，整条是底 */}
+      <span className={"voice-track" + (playing ? " playing" : "")} style={{ ["--p" as string]: String(progress) }}>
+        <span className="voice-bar">
+          {bars.map((height, index) => (
+            <span key={index} style={{ height }} />
+          ))}
+        </span>
+        <span className="voice-fill" style={{ width: Math.round(progress * 100) + "%" }} />
       </span>
-      <span className="voice-duration">{duration(message.payload.durationMs)}</span>
+      <span className="voice-duration">
+        {playing || progress > 0 ? duration(Math.round(progress * Number(message.payload.durationMs ?? 0))) : duration(message.payload.durationMs)}
+      </span>
     </button>
   );
 }

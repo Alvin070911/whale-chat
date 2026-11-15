@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -928,6 +929,17 @@ private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMess
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    // 播放中每 100ms 刷一次进度，播完归零
+    LaunchedEffect(playing, player) {
+        while (playing && player != null) {
+            val current = player?.currentPosition ?: 0
+            val total = player?.duration ?: 0
+            progress = if (total > 0) (current.toFloat() / total).coerceIn(0f, 1f) else 0f
+            kotlinx.coroutines.delay(100)
+        }
+        if (!playing) progress = 0f
+    }
     DisposableEffect(Unit) {
         onDispose {
             player?.release()
@@ -969,8 +981,29 @@ private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMess
             modifier = Modifier.size(15.dp),
         )
         Spacer(Modifier.width(8.dp))
+        // 进度条：底 + 填充
+        Box(
+            modifier = Modifier
+                .width(56.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(voiceColor.copy(alpha = 0.25f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress)
+                    .background(voiceColor),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
         Text(
-            (message.durationMs() / 1000).toString() + "\"",
+            if (playing || progress > 0f) {
+                val played = (message.durationMs() * progress / 1000f).toInt()
+                played.toString() + "\""
+            } else {
+                (message.durationMs() / 1000).toString() + "\""
+            },
             color = voiceColor,
             fontSize = 13.sp,
         )
