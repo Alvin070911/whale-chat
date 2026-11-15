@@ -865,13 +865,24 @@ export class HostService extends EventEmitter {
 
   // ---------------- 会话 ----------------
 
-  async createConversation(title: string, role: string, kind: "ai" | "group" = "ai"): Promise<ConversationInfo> {
+  async createConversation(
+    title: string,
+    role: string,
+    kind: "ai" | "group" = "ai",
+    members: string[] = [],
+  ): Promise<ConversationInfo> {
+    // 群默认成员：这台电脑 + 大肥鱼 + 当前所有已配对设备
+    const defaultMembers =
+      kind === "group"
+        ? ["pc", "dsh", ...this.store.listPeers().map((peer) => peer.deviceId)]
+        : [];
     const info: ConversationInfo = {
       id: (kind === "group" ? "group:" : "ai:") + randomToken(4),
       title: title.trim() || (kind === "group" ? "群聊" : "AI 会话"),
       kind,
       role: kind === "group" ? "" : role.trim(),
       updatedAt: Date.now(),
+      members: kind === "group" ? (members.length ? members : defaultMembers) : [],
     };
     this.store.saveConversation(info);
     this.conversations.push(info);
@@ -890,13 +901,18 @@ export class HostService extends EventEmitter {
     await this.pushConversations();
   }
 
-  updateConversation(id: string, patch: { title?: string; role?: string }): ConversationInfo | null {
+  updateConversation(
+    id: string,
+    patch: { title?: string; role?: string; members?: string[] },
+  ): ConversationInfo | null {
     const index = this.conversations.findIndex((c) => c.id === id);
     if (index < 0) return null;
+    const current = this.conversations[index]!;
     const next: ConversationInfo = {
-      ...this.conversations[index]!,
-      title: patch.title !== undefined ? patch.title : this.conversations[index]!.title,
-      role: patch.role !== undefined ? patch.role : this.conversations[index]!.role,
+      ...current,
+      title: patch.title !== undefined ? patch.title : current.title,
+      role: patch.role !== undefined ? patch.role : current.role,
+      members: patch.members !== undefined ? patch.members : current.members ?? [],
     };
     this.store.saveConversation(next);
     this.conversations[index] = next;

@@ -42,6 +42,7 @@ export interface ConversationInfo {
   id: string;
   title: string;
   kind: "chat" | "ai" | "group";
+  members?: string[];
   role: string;
   updatedAt: number;
 }

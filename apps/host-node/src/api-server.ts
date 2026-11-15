@@ -197,6 +197,7 @@ export class LocalApiServer {
         const updated = this.host.updateConversation(id, {
           title: typeof body.title === "string" ? body.title : undefined,
           role: typeof body.role === "string" ? body.role : undefined,
+          members: Array.isArray(body.members) ? body.members.filter((item) => typeof item === "string") : undefined,
         });
         if (!updated) {
           this.json(response, 404, { error: "会话不存在" });

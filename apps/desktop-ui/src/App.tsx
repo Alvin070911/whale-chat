@@ -11,7 +11,7 @@ import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
 import CallOverlay, { type CallSession } from "./components/CallOverlay";
-import { ChatIcon, ChevronLeft, CloseIcon, PencilIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon, VideoIcon } from "./Icons";
+import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, PencilIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon, VideoIcon } from "./Icons";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
 
@@ -59,6 +59,9 @@ export default function App() {
   const [nickname, setNickname] = useState(() => localStorage.getItem("whale.nickname") ?? "我");
   const [signature, setSignature] = useState(() => localStorage.getItem("whale.signature") ?? "");
   const [profileEditing, setProfileEditing] = useState(false);
+  const [groupFor, setGroupFor] = useState<string | null>(null);
+  const [groupMembers, setGroupMembers] = useState<string[]>([]);
+  const [deviceList, setDeviceList] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
   const [trayMuted, setTrayMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [call, setCall] = useState<CallSession | null>(null);
@@ -466,6 +469,24 @@ export default function App() {
                     <TrashIcon size={16} />
                   </button>
                 )}
+                {conversation?.kind === "group" && (
+                  <button
+                    className="icon-btn"
+                    title="群成员"
+                    onClick={async () => {
+                      setGroupFor(conversation.id);
+                      setGroupMembers(conversation.members ?? []);
+                      try {
+                        const result = await api.devices();
+                        setDeviceList(result.devices);
+                      } catch {
+                        setDeviceList([]);
+                      }
+                    }}
+                  >
+                    <ContactsIcon size={17} />
+                  </button>
+                )}
                 <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
                 <button className="icon-btn" title="设置" onClick={() => setTab("settings")}><SettingsIcon size={17} /></button>
               </div>
@@ -678,6 +699,78 @@ export default function App() {
         )}
       </Shell>
 
+      {groupFor && (
+        <div className="backdrop" onClick={() => setGroupFor(null)}>
+          <div className="dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <ContactsIcon size={16} />
+              <div className="dialog-title">群成员</div>
+              <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={() => setGroupFor(null)}>
+                <CloseIcon size={16} />
+              </button>
+            </div>
+            <div className="dialog-body">
+              <div className="member-row fixed">
+                <span>这台电脑</span>
+                <span className="hint">群主</span>
+              </div>
+              <div className="member-row">
+                <span>大肥鱼（AI）</span>
+                <button
+                  className={"switch" + (groupMembers.includes("dsh") ? " on" : "")}
+                  aria-label="大肥鱼"
+                  onClick={() =>
+                    setGroupMembers((current) =>
+                      current.includes("dsh") ? current.filter((id) => id !== "dsh") : [...current, "dsh"],
+                    )
+                  }
+                />
+              </div>
+              {deviceList.map((device) => (
+                <div className="member-row" key={device.deviceId}>
+                  <span>
+                    {device.name}
+                    {device.online ? "" : "（离线）"}
+                  </span>
+                  <button
+                    className={"switch" + (groupMembers.includes(device.deviceId) ? " on" : "")}
+                    aria-label={device.name}
+                    onClick={() =>
+                      setGroupMembers((current) =>
+                        current.includes(device.deviceId)
+                          ? current.filter((id) => id !== device.deviceId)
+                          : [...current, device.deviceId],
+                      )
+                    }
+                  />
+                </div>
+              ))}
+              {deviceList.length === 0 && <div className="hint" style={{ textAlign: "left" }}>还没有配对设备</div>}
+            </div>
+            <div className="dialog-foot">
+              <button className="btn" onClick={() => setGroupFor(null)}>取消</button>
+              <button
+                className="btn primary"
+                onClick={async () => {
+                  try {
+                    const members = Array.from(new Set(["pc", ...groupMembers.filter((id) => id !== "pc")]));
+                    const result = await api.patchConversation(groupFor, { members });
+                    setConversations((current) =>
+                      current.map((item) => (item.id === result.conversation.id ? result.conversation : item)),
+                    );
+                    setGroupFor(null);
+                    showToast("群成员已更新");
+                  } catch (cause) {
+                    showToast(cause instanceof Error ? cause.message : "保存失败");
+                  }
+                }}
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {menu && (
         <>

@@ -58,6 +58,15 @@ const nodeRequire = createRequire(import.meta.url);
 const { DatabaseSync } = nodeRequire("node:sqlite") as typeof import("node:sqlite");
 type DatabaseSync = InstanceType<typeof DatabaseSync>;
 
+function parseMembers(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function text(row: Row, key: string): string {
   const value = row[key];
   return typeof value === "string" ? value : "";
@@ -114,9 +123,15 @@ export class MessageStore {
         title TEXT NOT NULL,
         kind TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT '',
-        updated_at INTEGER NOT NULL DEFAULT 0
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        members TEXT NOT NULL DEFAULT '[]'
       );
     `);
+    try {
+      db.exec("ALTER TABLE conversations ADD COLUMN members TEXT NOT NULL DEFAULT '[]'");
+    } catch {
+      // 老库已经有这一列
+    }
     db.exec(`
       CREATE TABLE IF NOT EXISTS message_acks (
         message_id TEXT NOT NULL,
@@ -296,16 +311,17 @@ export class MessageStore {
     return rows.map(rowToMessage).reverse();
   }
 
-  conversations(): { id: string; title: string; kind: "chat" | "ai"; role: string; updatedAt: number }[] {
+  conversations(): { id: string; title: string; kind: "chat" | "ai" | "group"; role: string; updatedAt: number; members: string[] }[] {
     const rows = this.db
       .prepare("SELECT * FROM conversations ORDER BY kind DESC, updated_at DESC")
       .all() as Row[];
     return rows.map((row) => ({
       id: text(row, "id"),
       title: text(row, "title"),
-      kind: (text(row, "kind") === "ai" ? "ai" : "chat") as "chat" | "ai",
+      kind: (["ai", "group"].includes(text(row, "kind")) ? text(row, "kind") : "chat") as "chat" | "ai" | "group",
       role: text(row, "role"),
       updatedAt: int(row, "updated_at"),
+      members: parseMembers(text(row, "members")),
     }));
   }
 
@@ -315,13 +331,14 @@ export class MessageStore {
     kind: string;
     role: string;
     updatedAt: number;
+    members?: string[];
   }): void {
     this.db
       .prepare(
-        "INSERT INTO conversations(id, title, kind, role, updated_at) VALUES(?, ?, ?, ?, ?) " +
-          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at",
+        "INSERT INTO conversations(id, title, kind, role, updated_at, members) VALUES(?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at, members = excluded.members",
       )
-      .run(info.id, info.title, info.kind, info.role, info.updatedAt);
+      .run(info.id, info.title, info.kind, info.role, info.updatedAt, JSON.stringify(info.members ?? []));
   }
 
   touchConversation(id: string, updatedAt: number): void {

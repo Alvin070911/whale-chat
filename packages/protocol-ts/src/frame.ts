@@ -11,6 +11,8 @@ export interface ConversationInfo {
   title: string;
   kind: ConversationKind;
   role: string;
+  /** 群聊成员：设备 id 或 "dsh"（大肥鱼）。 */
+  members?: string[];
   updatedAt: number;
 }
 
