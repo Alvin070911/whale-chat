@@ -342,8 +342,15 @@ internal fun ChatScreen(
     val context = LocalContext.current
 
     LaunchedEffect(chatId) { client.selectChat(chatId) }
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
+    // 切换会话时直接落到最底，不做滚动动画
+    LaunchedEffect(chatId) {
+        if (shown.isNotEmpty()) {
+            listState.scrollToItem(shown.size - 1)
+        }
+    }
+    // 新消息到也直接落底（scrollToItem 无动画，不弹）
+    LaunchedEffect(messages.size, chatId) {
+        if (messages.isNotEmpty()) listState.scrollToItem(messages.size - 1)
     }
     LaunchedEffect(chatId, messages.size) { client.markRead() }
 

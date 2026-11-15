@@ -196,6 +196,7 @@ export default function MessageList({
   onDelete,
   onRetry,
   group = false,
+  chatId,
 }: {
   messages: WhaleMessage[];
   typing: boolean;
@@ -204,14 +205,25 @@ export default function MessageList({
   onRetry?: (item: { id: string; chatId: string; text: string }) => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
+  /** 当前会话 id：变了就瞬间落底，不做动画 */
+  chatId?: string;
 }) {
   const scroller = useSpringScroller();
   const stickRef = useRef(true);
   const [preview, setPreview] = useState<string | null>(null);
 
+  // 切会话：直接落底，不跑弹簧
+  useEffect(() => {
+    stickRef.current = true;
+    scroller.jumpToBottom();
+    const raf = requestAnimationFrame(() => scroller.jumpToBottom());
+    return () => cancelAnimationFrame(raf);
+  }, [chatId]);
+
+  // 新消息：粘着底部时直接落底（不做弹跳）
   useEffect(() => {
     if (!stickRef.current) return;
-    scroller.scrollToBottom(false);
+    scroller.jumpToBottom();
   }, [messages.length, typing]);
 
   // 图片/视频加载完会把内容撑高，粘着底部时要跟过去
@@ -219,10 +231,10 @@ export default function MessageList({
     const content = scroller.contentRef.current;
     if (!content) return;
     const observer = new ResizeObserver(() => {
-      if (stickRef.current) scroller.scrollToBottom(false);
+      if (stickRef.current) scroller.jumpToBottom();
     });
     observer.observe(content);
-    const raf = requestAnimationFrame(() => scroller.scrollToBottom(true));
+    const raf = requestAnimationFrame(() => scroller.jumpToBottom());
     return () => {
       observer.disconnect();
       cancelAnimationFrame(raf);

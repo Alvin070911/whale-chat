@@ -176,7 +176,11 @@ async function main() {
       second.ws.send(JSON.stringify(channelB.seal({ v: 1, type: 'ack', body: { messageId, status: 'read', chatId: 'chat' } })));
       await new Promise((r) => setTimeout(r, 400));
       const acksB = await json('/acks?id=' + encodeURIComponent(messageId));
-      acksB.acks.length === 2 ? ok('两条回执都在', JSON.stringify(acksB.acks.map((a) => a.status))) : fail('回执数量不对', String(acksB.acks.length));
+      const hasA = acksB.acks.some((a) => a.deviceId === device.deviceId);
+      const hasB = acksB.acks.some((a) => a.deviceId === second.deviceId && a.status === 'read');
+      hasA && hasB
+        ? ok('两台测试机的回执都在', JSON.stringify(acksB.acks.map((a) => a.status)))
+        : fail('回执不完整', JSON.stringify(acksB.acks));
 
       const hist = await json('/history?limit=20');
       const target = hist.messages.find((m) => m.id === messageId);

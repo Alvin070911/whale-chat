@@ -214,6 +214,29 @@ export function useSpringScroller() {
     };
   }, [apply, maxScroll]);
 
+  /** 直接落到最底：不跑弹簧、不留惯性，切会话时用。 */
+  const jumpToBottom = useCallback(() => {
+    const state = readState.current;
+    const max = maxScroll();
+    state.target = max;
+    state.pos = max;
+    state.vel = 0;
+    state.dragVel = 0;
+    // 清掉时间基准，避免残留的 tick 用旧 dt 继续推位置
+    lastRef.current = 0;
+    apply();
+    requestAnimationFrame(() => {
+      const again = maxScroll();
+      const s = readState.current;
+      if (Math.abs(again - s.pos) > 1) {
+        s.pos = again;
+        s.target = again;
+        s.vel = 0;
+        apply();
+      }
+    });
+  }, [apply, maxScroll]);
+
   const scrollToBottom = useCallback(
     (instant = false) => {
       const state = readState.current;
@@ -235,5 +258,5 @@ export function useSpringScroller() {
     return maxScroll() - state.pos < 120;
   }, [maxScroll]);
 
-  return { containerRef, contentRef, barRef, scrollToBottom, isAtBottom };
+  return { containerRef, contentRef, barRef, scrollToBottom, jumpToBottom, isAtBottom };
 }

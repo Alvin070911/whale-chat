@@ -493,6 +493,7 @@ export default function App() {
             </header>
 
             <MessageList
+              chatId={active}
               messages={messages}
               typing={typing}
               failed={failedSends.filter((item) => item.chatId === active)}
