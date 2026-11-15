@@ -225,10 +225,14 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                     ) {
                         Icon(
                             painter = androidx.compose.ui.res.painterResource(
-                                if (conversation.kind == "ai") R.drawable.ic_whale else R.drawable.ic_chat,
+                                when (conversation.kind) {
+                                    "ai" -> R.drawable.ic_whale
+                                    "group" -> R.drawable.ic_contacts
+                                    else -> R.drawable.ic_chat
+                                },
                             ),
                             contentDescription = null,
-                            tint = if (conversation.kind == "ai") colors.accent else colors.muted,
+                            tint = if (conversation.kind == "chat") colors.muted else colors.accent,
                             modifier = Modifier.size(19.dp),
                         )
                     }

@@ -2,7 +2,7 @@
 ; 编译：ISCC.exe installer\whalechat-electron.iss（npm run package 会自动调用）
 
 #define MyAppName "鲸聊 WhaleChat"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "Alvin"
 #define MyAppExeName "WhaleChat.exe"
 #define MyAppId "8F3C1B62-5A4D-4E19-9B21-7C5E2D0A4F31"
