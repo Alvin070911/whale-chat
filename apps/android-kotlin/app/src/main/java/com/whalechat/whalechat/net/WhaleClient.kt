@@ -100,6 +100,14 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         send(Wire.space(op, payload))
     }
 
+    /** 删除会话（走 space 通道，主机删除后回推会话列表）。 */
+    fun deleteConversation(id: String) {
+        sendSpace(
+            "conversation.delete",
+            kotlinx.serialization.json.JsonObject(mapOf("id" to kotlinx.serialization.json.JsonPrimitive(id))),
+        )
+    }
+
     val connected: Boolean get() = _status.value == ClientStatus.Connected
     val paired: Boolean get() = prefs.paired
 

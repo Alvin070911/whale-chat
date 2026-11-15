@@ -41,7 +41,7 @@ export interface WhaleMessage {
 export interface ConversationInfo {
   id: string;
   title: string;
-  kind: "chat" | "ai";
+  kind: "chat" | "ai" | "group";
   role: string;
   updatedAt: number;
 }

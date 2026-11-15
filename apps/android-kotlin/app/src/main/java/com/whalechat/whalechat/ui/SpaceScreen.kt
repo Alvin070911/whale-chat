@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.whalechat.whalechat.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -241,7 +243,14 @@ fun SpaceFeed(
                         .padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (item.author == "dsh") "🐋" else "我", fontSize = 15.sp)
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(
+                                if (item.author == "dsh") R.drawable.ic_whale else R.drawable.ic_user,
+                            ),
+                            contentDescription = null,
+                            tint = if (item.author == "dsh") colors.accent else colors.muted,
+                            modifier = Modifier.size(16.dp),
+                        )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(if (item.author == "dsh") "大肥鱼" else "我", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
@@ -574,7 +583,14 @@ fun SpaceMomentDetail(client: WhaleClient, momentId: String, onClose: () -> Unit
         LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (moment.author == "dsh") "🐋" else "我", fontSize = 18.sp)
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(
+                            if (moment.author == "dsh") R.drawable.ic_whale else R.drawable.ic_user,
+                        ),
+                        contentDescription = null,
+                        tint = if (moment.author == "dsh") colors.accent else colors.muted,
+                        modifier = Modifier.size(19.dp),
+                    )
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(if (moment.author == "dsh") "大肥鱼" else "我", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text)

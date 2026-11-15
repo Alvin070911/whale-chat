@@ -33,6 +33,11 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("masterKey", null)
         set(value) = prefs.edit().putString("masterKey", value).apply()
 
+    /** 置顶的会话 id（逗号分隔）。 */
+    var pinnedIds: Set<String>
+        get() = (prefs.getString("pinnedIds", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()
+        set(value) = prefs.edit().putString("pinnedIds", value.joinToString(",")).apply()
+
     /** 昵称 / 签名 / 鲸聊号（"我的"页用）。 */
     var nickname: String
         get() = prefs.getString("nickname", "") ?: ""

@@ -384,7 +384,7 @@ export default function App() {
         version={version}
         onAvatar={() => setTab("profile")}
         onPair={() => setDialog("pair")}
-        onSettings={() => setDialog("settings")}
+        onSettings={() => setTab("settings")}
         list={
           tab === "chat" ? (
             <ConversationList
@@ -422,7 +422,7 @@ export default function App() {
           ) : (
             <MeEntries
               onHelp={() => showToast("有问题就在聊天里说")}
-              onSettings={() => setDialog("settings")}
+              onSettings={() => setTab("settings")}
               onProfile={() => setTab("profile")}
             />
           )
@@ -467,7 +467,7 @@ export default function App() {
                   </button>
                 )}
                 <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
-                <button className="icon-btn" title="设置" onClick={() => setDialog("settings")}><SettingsIcon size={17} /></button>
+                <button className="icon-btn" title="设置" onClick={() => setTab("settings")}><SettingsIcon size={17} /></button>
               </div>
             </header>
 
@@ -475,6 +475,7 @@ export default function App() {
               messages={messages}
               typing={typing}
               failed={failedSends.filter((item) => item.chatId === active)}
+              group={conversation?.kind === "group"}
               onDelete={(id) => void deleteMessage(id)}
               onRetry={async (item) => {
                 try {
@@ -624,7 +625,7 @@ export default function App() {
               <div className="profile-actions">
                 <button className="btn primary" onClick={() => setProfileEditing(true)}>编辑资料</button>
                 <button className="btn" onClick={() => setDialog("pair")}>配对手机</button>
-                <button className="btn" onClick={() => setDialog("settings")}>设置</button>
+                <button className="btn" onClick={() => setTab("settings")}>设置</button>
               </div>
             )}
 
@@ -635,18 +636,29 @@ export default function App() {
           </div>
         )}
 
+        {tab === "settings" && (
+          <SettingsDialog
+            inline
+            health={health}
+            prefs={prefs}
+            onClose={() => setTab("chat")}
+            onPrefs={setPrefs}
+            onToast={showToast}
+          />
+        )}
+
         {tab === "me" && (
           <div className="profile-pane">
             <div className="settings-title">设置</div>
             <div className="settings-group">
               <div className="settings-group-title">通用</div>
-              <div className="settings-row" onClick={() => setDialog("settings")}>
+              <div className="settings-row" onClick={() => setTab("settings")}>
                 <span>外观与主题</span><em>›</em>
               </div>
-              <div className="settings-row" onClick={() => setDialog("settings")}>
+              <div className="settings-row" onClick={() => setTab("settings")}>
                 <span>开机自启 / 托盘</span><em>›</em>
               </div>
-              <div className="settings-row" onClick={() => setDialog("settings")}>
+              <div className="settings-row" onClick={() => setTab("settings")}>
                 <span>通知与免打扰</span><em>›</em>
               </div>
             </div>
@@ -658,7 +670,7 @@ export default function App() {
               <div className="settings-row" onClick={() => setDialog("pair")}>
                 <span>配对手机</span><em>›</em>
               </div>
-              <div className="settings-row" onClick={() => setDialog("settings")}>
+              <div className="settings-row" onClick={() => setTab("settings")}>
                 <span>解除配对</span><em>›</em>
               </div>
             </div>
@@ -769,6 +781,23 @@ export default function App() {
             </div>
             <div className="dialog-foot">
               <button className="btn" onClick={() => setDialog(null)}>取消</button>
+              <button
+                className="btn"
+                onClick={async () => {
+                  try {
+                    const result = await api.createConversation(newTitle || "群聊", "", "group");
+                    setNewTitle("");
+                    setNewRole("");
+                    setDialog(null);
+                    setConversations((current) => [...current, result.conversation]);
+                    await selectChat(result.conversation.id);
+                  } catch (cause) {
+                    showToast(cause instanceof Error ? cause.message : "创建失败");
+                  }
+                }}
+              >
+                建群
+              </button>
               <button
                 className="btn primary"
                 onClick={async () => {

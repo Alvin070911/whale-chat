@@ -620,8 +620,9 @@ internal fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
         ) {
+            val groupChat = conversations.firstOrNull { it.id == chatId }?.kind == "group"
             items(shown, key = { it.id }) { message ->
-                MessageRow(context, client, message)
+                MessageRow(context, client, message, groupChat)
             }
             if (typing) {
                 item {
@@ -850,7 +851,7 @@ private fun queryName(context: Context, uri: Uri): String? {
 }
 
 @Composable
-private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessage) {
+private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessage, group: Boolean = false) {
     val mine = message.sender == "mobile"
     if (message.type == "system") {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -875,6 +876,18 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             modifier = Modifier.widthIn(max = 300.dp),
         ) {
+            if (group && !mine) {
+                Text(
+                    when (message.sender) {
+                        "dsh" -> "大肥鱼"
+                        "mobile" -> "手机"
+                        else -> "电脑"
+                    },
+                    fontSize = 11.sp,
+                    color = WhaleColors.current.muted,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                )
+            }
             if (!message.reasoning.isNullOrEmpty() && !mine) {
                 ReasoningBox(message.reasoning ?: "")
                 Spacer(Modifier.height(4.dp))

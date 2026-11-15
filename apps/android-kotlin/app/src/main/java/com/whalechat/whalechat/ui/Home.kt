@@ -160,11 +160,18 @@ private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
     val colors = WhaleColors.current
     val conversations by client.conversations.collectAsState()
     val messages by client.messages.collectAsState()
+    val prefs = remember { Whale.prefs }
+    var pinned by remember { mutableStateOf(prefs.pinnedIds) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    val ordered = conversations.sortedWith(
+        compareByDescending<com.whalechat.whalechat.protocol.ConversationInfo> { pinned.contains(it.id) },
+    )
 
     Column(Modifier.fillMaxSize().background(colors.bg)) {
         Row(
@@ -175,12 +182,39 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
             Text("+", fontSize = 24.sp, color = colors.muted)
         }
         LazyColumn(Modifier.weight(1f)) {
-            items(conversations) { conversation ->
+            items(ordered) { conversation ->
                 val last = messages.lastOrNull { it.chatId == conversation.id }
+                Box {
+                androidx.compose.material3.DropdownMenu(
+                    expanded = menuFor == conversation.id,
+                    onDismissRequest = { menuFor = null },
+                ) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (pinned.contains(conversation.id)) "取消置顶" else "置顶") },
+                        onClick = {
+                            val next = if (pinned.contains(conversation.id)) pinned - conversation.id else pinned + conversation.id
+                            pinned = next
+                            prefs.pinnedIds = next
+                            menuFor = null
+                        },
+                    )
+                    if (conversation.id != "chat") {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("删除会话", color = colors.danger) },
+                            onClick = {
+                                client.deleteConversation(conversation.id)
+                                menuFor = null
+                            },
+                        )
+                    }
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onOpen(conversation.id) }
+                        .combinedClickable(
+                            onClick = { onOpen(conversation.id) },
+                            onLongClick = { menuFor = conversation.id },
+                        )
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -218,6 +252,7 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                         fontSize = 11.sp,
                         color = colors.muted,
                     )
+                }
                 }
             }
         }

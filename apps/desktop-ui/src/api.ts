@@ -92,10 +92,10 @@ export const api = {
     }),
   read: (seq: number) => request("/read", { method: "POST", body: JSON.stringify({ seq }) }),
   typing: (typing: boolean) => request("/typing", { method: "POST", body: JSON.stringify({ typing }) }),
-  createConversation: (title: string, role: string) =>
+  createConversation: (title: string, role: string, kind: "ai" | "group" = "ai") =>
     request<{ conversation: ConversationInfo }>("/conversations", {
       method: "POST",
-      body: JSON.stringify({ title, role }),
+      body: JSON.stringify({ title, role, kind }),
     }),
   updateConversation: (id: string, patch: { title?: string; role?: string }) =>
     request<{ conversation: ConversationInfo }>("/conversations", {

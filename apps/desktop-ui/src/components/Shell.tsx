@@ -14,7 +14,7 @@ import {
   WhaleLogo,
 } from "../Icons";
 
-export type Tab = "chat" | "contacts" | "moments" | "me" | "profile";
+export type Tab = "chat" | "contacts" | "moments" | "me" | "profile" | "settings";
 
 const TABS: { id: Tab; Icon: (props: { size?: number }) => JSX.Element; label: string }[] = [
   { id: "chat", Icon: ChatIcon, label: "聊天" },

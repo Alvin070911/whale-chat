@@ -497,6 +497,15 @@ export class HostService extends EventEmitter {
             notes: this.store.listGuestbook(100),
           });
           return;
+        case "conversation.delete": {
+          const id = text(payload.id);
+          if (id && id !== "chat") {
+            await this.deleteConversation(id);
+            await this.pushConversations();
+          }
+          reply({ ok: true });
+          return;
+        }
         case "moment.add": {
           const moment = this.store.addMoment({
             author: text(payload.author) === "dsh" ? "dsh" : "pc",
@@ -788,12 +797,12 @@ export class HostService extends EventEmitter {
 
   // ---------------- 会话 ----------------
 
-  async createConversation(title: string, role: string): Promise<ConversationInfo> {
+  async createConversation(title: string, role: string, kind: "ai" | "group" = "ai"): Promise<ConversationInfo> {
     const info: ConversationInfo = {
-      id: "ai:" + randomToken(4),
-      title: title.trim() || "AI 会话",
-      kind: "ai",
-      role: role.trim(),
+      id: (kind === "group" ? "group:" : "ai:") + randomToken(4),
+      title: title.trim() || (kind === "group" ? "群聊" : "AI 会话"),
+      kind,
+      role: kind === "group" ? "" : role.trim(),
       updatedAt: Date.now(),
     };
     this.store.saveConversation(info);

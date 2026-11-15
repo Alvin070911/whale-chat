@@ -186,6 +186,7 @@ export class LocalApiServer {
         const info = await this.host.createConversation(
           String(body.title ?? ""),
           String(body.role ?? ""),
+          body.kind === "group" ? "group" : "ai",
         );
         this.json(response, 200, { conversation: info });
         return;
@@ -219,6 +220,33 @@ export class LocalApiServer {
         ? this.host.store.messagesOf(chatId, limit)
         : this.host.store.recent(limit);
       this.json(response, 200, { messages: messages.map(messageToJson) });
+      return;
+    }
+
+    // 导出聊天记录：?chatId=&format=json|txt
+    if (request.method === "GET" && route === "/export") {
+      const chatId = url.searchParams.get("chatId") ?? "";
+      const format = (url.searchParams.get("format") ?? "json").toLowerCase();
+      const messages = chatId ? this.host.store.messagesOf(chatId, 100000) : this.host.store.recent(100000);
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      const who = (sender: string) => (sender === "mobile" ? "手机" : sender === "dsh" ? "大肥鱼" : "电脑");
+      const body =
+        format === "txt"
+          ? messages
+              .map((message) => {
+                const at = new Date(message.ts).toLocaleString("zh-CN");
+                const payload = message.payload as { type: string; text?: string };
+                const text = payload.type === "text" ? payload.text ?? "" : "[" + payload.type + "]";
+                return at + "  " + who(message.sender) + ": " + text;
+              })
+              .join("\n")
+          : JSON.stringify({ exportedAt: Date.now(), chatId, messages: messages.map(messageToJson) }, null, 2);
+      const name = "whalechat-" + (chatId || "all") + "-" + stamp + (format === "txt" ? ".txt" : ".json");
+      response.writeHead(200, {
+        "content-type": format === "txt" ? "text/plain; charset=utf-8" : "application/json; charset=utf-8",
+        "content-disposition": 'attachment; filename="' + name + '"',
+      });
+      response.end(body);
       return;
     }
 

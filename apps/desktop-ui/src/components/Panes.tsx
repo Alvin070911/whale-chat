@@ -3,7 +3,7 @@ import { api, mediaUrl } from "../api";
 import type { ConversationInfo, SpaceMoment, SpaceNote, SpacePhoto, WhaleMessage } from "../types";
 import { PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
 import { useSpringScroller } from "../spring";
-import { ChatIcon, ChevronRight, UserIcon, WhaleLogo } from "../Icons";
+import { ChatIcon, ChevronRight, ContactsIcon, UserIcon, WhaleLogo } from "../Icons";
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
@@ -90,7 +90,7 @@ export function ConversationList({
               onContextMenu={(event) => onContextMenu(event, item.id)}
             >
               <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
-                {item.kind === "ai" ? <WhaleLogo size={16} /> : <ChatIcon size={15} />}
+                {item.kind === "ai" ? <WhaleLogo size={16} /> : item.kind === "group" ? <ContactsIcon size={15} /> : <ChatIcon size={15} />}
               </div>
               <div className="conv-main">
                 <div className="conv-title">

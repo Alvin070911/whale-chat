@@ -4,7 +4,7 @@ import { Json, asObject, optBool, optInt, optString, parseJsonObject, reqBool, r
 
 export const PROTOCOL_VERSION = 1;
 
-export type ConversationKind = "chat" | "ai";
+export type ConversationKind = "chat" | "ai" | "group";
 
 export interface ConversationInfo {
   id: string;

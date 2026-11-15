@@ -174,12 +174,15 @@ export default function MessageList({
   failed = [],
   onDelete,
   onRetry,
+  group = false,
 }: {
   messages: WhaleMessage[];
   typing: boolean;
   failed?: { id: string; chatId: string; text: string }[];
   onDelete: (id: string) => void;
   onRetry?: (item: { id: string; chatId: string; text: string }) => void;
+  /** 群聊：非连续消息上方显示发送者名字 */
+  group?: boolean;
 }) {
   const scroller = useSpringScroller();
   const stickRef = useRef(true);
@@ -247,9 +250,14 @@ export default function MessageList({
                     className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
                     style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
                   >
-                    {message.sender === "dsh" ? <WhaleLogo size={17} /> : mine ? <LaptopIcon size={16} /> : <SmartphoneIcon size={16} />}
+                    {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
                   </div>
                   <div className="msg-col">
+                    {group && !grouped && !mine && (
+                      <div className="msg-sender">
+                        {message.sender === "dsh" ? "大肥鱼" : message.sender === "mobile" ? "手机" : "电脑"}
+                      </div>
+                    )}
                     {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
                     <Bubble message={message} onPreview={setPreview} mine={mine} />
                     <div className="msg-meta">

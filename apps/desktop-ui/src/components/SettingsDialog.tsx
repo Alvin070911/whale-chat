@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
+import { api, getApiBase } from "../api";
 import type { Health, Prefs } from "../types";
 import { CloseIcon, SettingsIcon } from "../Icons";
 
@@ -18,12 +18,15 @@ export default function SettingsDialog({
   onClose,
   onPrefs,
   onToast,
+  inline = false,
 }: {
   health: Health | null;
   prefs: Prefs;
   onClose: () => void;
   onPrefs: (prefs: Prefs) => void;
   onToast: (text: string) => void;
+  /** 作为整页使用时不套弹窗外壳 */
+  inline?: boolean;
 }) {
   const ai = (prefs.ai ?? {}) as { maxBubbles?: number; bubbleDelayMs?: number; showReasoning?: boolean };
   const quiet = (prefs.quiet ?? {}) as { from?: string; to?: string };
@@ -80,8 +83,8 @@ export default function SettingsDialog({
     }
   };
 
-  return (
-    <div className="backdrop" onClick={onClose}>
+  const body = (
+      <>
       <div className="dialog wide" onClick={(event) => event.stopPropagation()}>
         <div className="dialog-head">
           <SettingsIcon size={17} />
@@ -256,6 +259,31 @@ export default function SettingsDialog({
 
           {tab === "conn" && (
             <>
+              <div className="dress-title">数据</div>
+              <div className="row" style={{ gap: 8, marginBottom: 14 }}>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const response = await fetch(getApiBase() + "/export?format=json");
+                    const buffer = new Uint8Array(await response.arrayBuffer());
+                    const saved = await window.whale?.saveFile({ name: "鲸聊记录.json", data: buffer });
+                    onToast(saved ? "已导出 JSON" : "已取消");
+                  }}
+                >
+                  导出 JSON
+                </button>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const response = await fetch(getApiBase() + "/export?format=txt");
+                    const buffer = new Uint8Array(await response.arrayBuffer());
+                    const saved = await window.whale?.saveFile({ name: "鲸聊记录.txt", data: buffer });
+                    onToast(saved ? "已导出 TXT" : "已取消");
+                  }}
+                >
+                  导出 TXT
+                </button>
+              </div>
               <div className="field">
                 <label>这台电脑的名字（手机看到的）</label>
                 <input value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
@@ -329,10 +357,20 @@ export default function SettingsDialog({
         </div>
 
         <div className="dialog-foot">
-          <button className="btn" onClick={onClose}>取消</button>
+          <button className="btn" onClick={onClose}>{inline ? "返回" : "取消"}</button>
           <button className="btn primary" disabled={busy} onClick={() => void save()}>保存</button>
         </div>
       </div>
+      </>
+  );
+
+  if (inline) {
+    return <div className="settings-page">{body}</div>;
+  }
+
+  return (
+    <div className="backdrop" onClick={onClose}>
+      {body}
     </div>
   );
 }
