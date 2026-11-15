@@ -107,6 +107,50 @@ async function main() {
     }
   }
 
+
+  // ---- 重连：同一设备重新 hello 应该被接受 ----
+  {
+    const identity = device.identity;
+    const begin = device.begin;
+    const reconnect = await new Promise((resolve) => {
+      const ws = new WebSocket('ws://' + begin.host + ':' + begin.port);
+      const timer = setTimeout(() => resolve({ ok: false, reason: '超时' }), 10000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ v: 1, type: 'hello', body: { deviceId: device.deviceId, deviceName: '冒烟测试机', platform: 'node', appVersion: '9.9.9', since: 0 } }));
+      });
+      ws.on('message', (raw) => {
+        const frame = JSON.parse(raw.toString());
+        if (frame.type === 'error') { clearTimeout(timer); resolve({ ok: false, reason: JSON.stringify(frame.body) }); }
+        try {
+          const secret = deriveSessionSecret(identity, Buffer.from(begin.publicKey, 'base64'));
+          const channel = SecureChannel.forClient(secret);
+          const clear = channel.open(frame);
+          if (clear.type === 'welcome') { clearTimeout(timer); resolve({ ok: true, ws }); }
+        } catch {
+          // 不是加密帧就忽略（welcome 明文也可能）
+          if (frame.type === 'welcome') { clearTimeout(timer); resolve({ ok: true, ws }); }
+        }
+      });
+      ws.on('error', (error) => { clearTimeout(timer); resolve({ ok: false, reason: error.message }); });
+    });
+    reconnect.ok ? ok('重连被接受') : fail('重连失败', reconnect.reason);
+    if (reconnect.ws) {
+      // ---- 通话信令：发 call 帧不应报协议错 ----
+      const callOk = await new Promise((resolve) => {
+        const ws = reconnect.ws;
+        const secret = deriveSessionSecret(identity, Buffer.from(begin.publicKey, 'base64'));
+        const channel = SecureChannel.forClient(secret);
+        const timer = setTimeout(() => resolve(true), 1500);
+        ws.send(JSON.stringify(channel.seal({ v: 1, type: 'call', body: { callId: 'smoke-call', signal: 'offer', media: 'audio', sdp: 'v=0' } })));
+        ws.on('message', (raw) => {
+          const frame = JSON.parse(raw.toString());
+          if (frame.type === 'error') { clearTimeout(timer); resolve(false); }
+        });
+      });
+      callOk ? ok('通话信令被接受') : fail('通话信令触发协议错误');
+      try { reconnect.ws.close(); } catch {}
+    }
+  }
   // ---- 日志 ----
   const logs = await json('/logs?tail=20');
   logs.lines?.length > 0 ? ok('日志可读', logs.lines.length + ' 行') : fail('日志为空');
@@ -115,6 +159,26 @@ async function main() {
   try { device.ws.close(); } catch {}
   const revoked = await post('/unpair', { deviceId: device.deviceId });
   revoked.devices?.some((d) => d.deviceId === device.deviceId) ? fail('解除后设备还在') : ok('测试设备已解除');
+
+  // ---- 解除配对后，同一设备再连必须被拒 ----
+  {
+    const identity = device.identity;
+    const begin = device.begin;
+    const refused = await new Promise((resolve) => {
+      const ws = new WebSocket('ws://' + begin.host + ':' + begin.port);
+      const timer = setTimeout(() => resolve(false), 8000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ v: 1, type: 'hello', body: { deviceId: device.deviceId, deviceName: '冒烟测试机', platform: 'node', appVersion: '9.9.9', since: 0 } }));
+      });
+      ws.on('message', (raw) => {
+        const frame = JSON.parse(raw.toString());
+        if (frame.type === 'error' && frame.body?.code === 'unpaired') { clearTimeout(timer); resolve(true); }
+      });
+      ws.on('close', () => { clearTimeout(timer); resolve(true); });
+      ws.on('error', () => { clearTimeout(timer); resolve(true); });
+    });
+    refused ? ok('解除后重连被拒') : fail('解除后竟然还能连上');
+  }
 
   const failed = steps.filter((s) => !s.ok);
   console.log('');
