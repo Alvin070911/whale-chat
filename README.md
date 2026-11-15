@@ -3,14 +3,15 @@
 局域网内的 1 对 1 即时通讯：**Windows 当主机，Android 当手机端**，不联云、不需要域名和证书。
 主用途是给 PC 上的 DeepSeek Harness 当「嘴和耳朵」，同时也能当跨设备的文件 / 笔记传输工具。
 
-> 状态：**已换成 Electron + Kotlin 新栈**（v0.2.0 桌面 / v0.3.0 安卓）。
+> 状态：**已换成 Electron + Kotlin 新栈**（v0.3.0 桌面 / v0.9.0 安卓）。
 > 协议与端口完全兼容旧版，旧 APK 仍可连接新主机。
 > 新栈怎么构建、接口有哪些，见 [docs/新栈说明.md](docs/新栈说明.md)；MVP 时期的设计见 [docs/MVP-交付说明.md](docs/MVP-交付说明.md)。
 
 | 交付物 | 说明 |
 |---|---|
-| `dist/WhaleChatSetup-0.2.0.exe` | Windows 安装包（Electron，安装后常驻托盘） |
-| `dist/whalechat-kotlin-0.3.0.apk` | Android 安装包（Kotlin + Compose，Android 10+） |
+| `dist/WhaleChatSetup-0.3.0.exe` | Windows 安装包（Electron，安装后常驻托盘） |
+| `dist/whalechat-kotlin-0.9.0.apk` | Android 安装包（Kotlin + Compose，Android 10+） |
+| `dist/latest.json` | 自动更新清单（版本 + 下载地址 + sha256），由 `npm run release` 生成 |
 
 ## 目录结构
 
@@ -42,7 +43,13 @@ node apps/host-node/dist/bin.js              # 主机服务
 cd apps/desktop-ui; npm run package          # 出 exe 安装包
 
 cd apps/android-kotlin; .\gradlew.bat :app:assembleRelease   # 出 APK
+
+npm run test:smoke                            # 19 项回归（主机要在跑）
+npm run release                               # 生成 dist/latest.json
 ```
+
+回归覆盖：配对 / 未配对被拒 / 重连 / 解除后重连被拒 / 发消息 / 历史 / 删除 /
+说说赞评删 / 建群改成员 / 通话信令 / 导出 / 日志，共 19 条断言。
 
 ## 现在能干什么
 
@@ -54,6 +61,11 @@ cd apps/android-kotlin; .\gradlew.bat :app:assembleRelease   # 出 APK
 - 文件拖进输入框先停在上面，写完文字一起发；Enter 发送、Shift+Enter 换行
 - 语音 / 视频通话（WebRTC，信令走同一条加密连接）
 - 主题编辑器（深浅色、强调色、圆角、字号）、托盘常驻、开机启动按需
+- 空间：说说 / 相册 / 留言板 / 信息，桌面和手机都能发、点赞、评论
+- 群聊：建群、群成员管理（开关「大肥鱼」与每台手机），群消息显示发送者
+- 多设备：可以同时配多台手机，每台独立密钥与通道，配新设备不会挤掉旧的
+- 导出聊天记录（JSON / TXT）、查看运行日志、一键导出诊断包
+- 桌面设置是整页（外观 / AI / 通知 / 连接与更新），「我的主页」与设置分开
 
 ## 老的 Flutter 版本
 
