@@ -30,6 +30,7 @@ import {
 import { HostPaths, log } from "./paths.js";
 import { MessageStore, MediaRecord, Peer } from "./store.js";
 import { handleSpace } from "./space-service.js";
+import { checkHello, checkPairRequest, createPairingSession, pairingUriOf, randomToken } from "./pairing-service.js";
 import { loadIdentity } from "./identity.js";
 import { MediaHttpServer } from "./media-server.js";
 import { LocalApiServer } from "./api-server.js";
@@ -66,9 +67,7 @@ export function newMessageId(): string {
   return "m_" + Date.now().toString(36) + "_" + randomBytes(3).toString("hex");
 }
 
-export function randomToken(bytes = 8): string {
-  return randomBytes(bytes).toString("base64url");
-}
+export { randomToken } from "./pairing-service.js";
 
 export function sha256Hex(input: Buffer | string): string {
   return createHash("sha256").update(input).digest("hex");
@@ -175,14 +174,7 @@ export class HostService extends EventEmitter {
 
   /** 配对二维码内容。 */
   get pairingCode(): string | null {
-    if (!this.pairing) return null;
-    return pairingUri({
-      host: this.pairing.hostAddress,
-      port: this.pairing.port,
-      token: this.pairing.token,
-      publicKeyBase64: this.pairing.publicKeyBase64,
-      name: this.pairing.deviceName,
-    });
+    return this.pairing ? pairingUriOf(this.pairing) : null;
   }
 
   // ---------------- 初始化 ----------------
@@ -357,14 +349,12 @@ export class HostService extends EventEmitter {
   // ---------------- 配对 ----------------
 
   beginPairing(): PairingSession {
-    const session: PairingSession = {
-      token: randomToken(16),
-      expiresAt: Date.now() + 5 * 60 * 1000,
-      hostAddress: this.lanIp ?? "127.0.0.1",
-      port: this.wsPort,
+    const session = createPairingSession({
+      lanIp: this.lanIp,
+      wsPort: this.wsPort,
       publicKeyBase64: this.publicKeyBase64,
       deviceName: this.deviceName,
-    };
+    });
     this.pairing = session;
     this.publish("pairing");
     return session;
@@ -544,17 +534,14 @@ export class HostService extends EventEmitter {
       socket.close();
       return;
     }
-    let channel: SecureChannel;
-    try {
-      const peerKey = fromB64(known.publicKeyBase64);
-      const secret = deriveSessionSecret(this.identity, peerKey);
-      channel = SecureChannel.forHost(secret);
-      this.sessionSecret = secret;
-    } catch (error) {
-      log(this.paths, "会话密钥推导失败: " + String(error));
+    const check = checkHello(known.publicKeyBase64, this.identity);
+    if (!check.ok) {
+      log(this.paths, check.message);
       socket.close();
       return;
     }
+    const channel = check.channel;
+    this.sessionSecret = check.secret;
     this.peer = known;
     this.channel = channel;
     this.connections.set(socket, { peer: known, channel });
@@ -566,26 +553,13 @@ export class HostService extends EventEmitter {
   }
 
   private async onPairRequest(socket: WebSocket, request: PairRequestFrame): Promise<void> {
-    const session = this.pairing;
-    if (!session || Date.now() > session.expiresAt || session.token !== request.token) {
-      this.rawSend(socket, {
-        v: 1, type: "error",
-        body: { code: "pair-failed", message: "配对码无效或已过期，请重新生成" },
-      });
+    const check = checkPairRequest(this.pairing, request.token, request.devicePublicKey, this.identity);
+    if (!check.ok) {
+      this.rawSend(socket, { v: 1, type: "error", body: { code: check.code, message: check.message } });
       socket.close();
       return;
     }
-    let peerKey: Buffer;
-    try {
-      peerKey = fromB64(request.devicePublicKey);
-      if (peerKey.length !== 32) throw new Error("设备公钥长度不对");
-    } catch (error) {
-      this.rawSend(socket, {
-        v: 1, type: "error",
-        body: { code: "pair-failed", message: error instanceof Error ? error.message : "设备公钥不对" },
-      });
-      return;
-    }
+    const peerKey = check.peerKey;
     const nextPeer: Peer = {
       deviceId: "dev_" + randomToken(6),
       name: request.deviceName.trim() || "手机",
@@ -594,8 +568,8 @@ export class HostService extends EventEmitter {
     };
     this.store.savePeer(nextPeer);
     this.peer = nextPeer;
-    this.sessionSecret = deriveSessionSecret(this.identity, peerKey);
-    this.channel = SecureChannel.forHost(this.sessionSecret);
+    this.sessionSecret = check.secret;
+    this.channel = check.channel;
     this.connections.set(socket, { peer: nextPeer, channel: this.channel });
     this.pairing = null;
     this.phoneOnline = true;
