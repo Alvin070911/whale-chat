@@ -189,6 +189,34 @@ async function main() {
     try { second.ws.close(); } catch {}
     await post('/unpair', { deviceId: second.deviceId });
   }
+  // ---- 媒体上传鉴权：配了新设备，老设备也不能 401 ----
+  {
+    const mediaPort = health.mediaPort ?? 47801;
+    const tokenOf = (dev) => deriveSessionSecret(dev.identity, Buffer.from(dev.begin.publicKey, 'base64')).toString('base64');
+    const upload = async (token) => {
+      const form = new FormData();
+      form.append('file', new Blob([Buffer.alloc(2048, 3)], { type: 'audio/mp4' }), 'smoke.m4a');
+      const res = await fetch('http://127.0.0.1:' + mediaPort + '/upload?name=smoke.m4a&mime=audio/mp4', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token },
+        body: form,
+      });
+      return res.status;
+    };
+    const statusA = await upload(tokenOf(device));
+    statusA === 200 ? ok('已配对设备能上传媒体') : fail('上传被拒', String(statusA));
+
+    // 再配一台，然后解除它：老设备的 token 必须依然有效
+    const extra = await pairDevice('媒体测试机');
+    const statusExtra = await upload(tokenOf(extra));
+    statusExtra === 200 ? ok('新设备也能上传') : fail('新设备上传失败', String(statusExtra));
+    await post('/unpair', { deviceId: extra.deviceId });
+    try { extra.ws.close(); } catch {}
+    const statusAfter = await upload(tokenOf(device));
+    statusAfter === 200 ? ok('解除别的设备后老设备仍可上传') : fail('老设备被误伤', String(statusAfter));
+    const statusDead = await upload(tokenOf(extra));
+    statusDead === 401 ? ok('被解除设备的上传已失效') : fail('被解除设备还能上传', String(statusDead));
+  }
   // ---- 日志 ----
   const logs = await json('/logs?tail=20');
   logs.lines?.length > 0 ? ok('日志可读', logs.lines.length + ' 行') : fail('日志为空');

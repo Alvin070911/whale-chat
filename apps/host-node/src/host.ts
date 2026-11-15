@@ -169,8 +169,28 @@ export class HostService extends EventEmitter {
       : SETTINGS_DEFAULT.deviceName;
   }
 
+  /** 当前会话的媒体 token（最后一次握手的那台设备）。 */
   get mediaToken(): string | null {
     return this.sessionSecret ? this.sessionSecret.toString("base64") : null;
+  }
+
+  /**
+   * 所有已配对设备的媒体 token。
+   * 多设备时不能只认最后一次握手——否则配完新设备，老手机的图片/语音就 401。
+   */
+  private mediaTokens = new Set<string>();
+
+  refreshMediaTokens(): void {
+    const next = new Set<string>();
+    for (const peer of this.store.listPeers()) {
+      try {
+        const secret = deriveSessionSecret(this.identity, fromB64(peer.publicKeyBase64));
+        next.add(secret.toString("base64"));
+      } catch {
+        // 单个设备密钥坏了不影响其他设备
+      }
+    }
+    this.mediaTokens = next;
   }
 
   /** 配对二维码内容。 */
@@ -370,6 +390,7 @@ export class HostService extends EventEmitter {
   async unpair(deviceId?: string): Promise<void> {
     if (!deviceId) {
       this.store.clearPeer();
+      this.refreshMediaTokens();
       this.connections.clear();
       this.peer = null;
       this.channel = null;
@@ -385,6 +406,7 @@ export class HostService extends EventEmitter {
       return;
     }
     this.store.removePeer(deviceId);
+    this.refreshMediaTokens();
     for (const [socket, entry] of this.connections) {
       if (entry.peer.deviceId !== deviceId) continue;
       this.connections.delete(socket);
@@ -544,6 +566,7 @@ export class HostService extends EventEmitter {
     const channel = check.channel;
     this.sessionSecret = check.secret;
     this.peer = known;
+    this.refreshMediaTokens();
     this.channel = channel;
     this.connections.set(socket, { peer: known, channel });
     this.peerAppVersion = hello.appVersion ?? "";
@@ -568,6 +591,7 @@ export class HostService extends EventEmitter {
       pairedAt: Date.now(),
     };
     this.store.savePeer(nextPeer);
+    this.refreshMediaTokens();
     this.peer = nextPeer;
     this.sessionSecret = check.secret;
     this.channel = check.channel;
@@ -850,13 +874,14 @@ export class HostService extends EventEmitter {
   // ---------------- 媒体授权 ----------------
 
   private authorizeMedia(headers: IncomingMessage["headers"], query?: string): boolean {
-    const token = this.mediaToken;
-    if (!token) return false;
+    if (this.mediaTokens.size === 0) this.refreshMediaTokens();
     const auth = headers["authorization"];
-    if (typeof auth === "string" && auth === "Bearer " + token) return true;
+    const bearer = typeof auth === "string" && auth.startsWith("Bearer ") ? auth.slice(7) : null;
     // 手机端播视频时把 token 放在 query 里
-    if (query && query === token) return true;
-    return false;
+    const candidate = bearer ?? query ?? null;
+    if (!candidate) return false;
+    if (this.mediaTokens.has(candidate)) return true;
+    return this.mediaToken === candidate;
   }
 
   /** DSH 插件接入 / 断开。 */

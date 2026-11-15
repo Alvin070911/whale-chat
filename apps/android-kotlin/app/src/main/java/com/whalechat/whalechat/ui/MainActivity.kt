@@ -601,7 +601,6 @@ internal fun ChatScreen(
                                 Toast.makeText(context, "没连上主机，先等连接好", Toast.LENGTH_SHORT).show()
                             } else if (recorder.start()) {
                                 recording = true
-                                Toast.makeText(context, "录音中，再点一下结束", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "没拿到麦克风权限，去系统设置里开一下", Toast.LENGTH_SHORT).show()
                             }
