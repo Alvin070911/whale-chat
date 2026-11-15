@@ -18,6 +18,10 @@
 ```
 whale-chat/
 ├─ apps/host-node/         电脑主机服务（Node + TS：WebSocket / 媒体 / 本地 API / SQLite）
+│    ├─ host.ts           主体：连接、收发、会话
+│    ├─ pairing-service.ts 配对会话与 hello 校验（纯函数，好测）
+│    ├─ space-service.ts   空间的全部读写（说说/相册/留言）
+│    └─ api-server.ts      本地 HTTP API（127.0.0.1:47802）
 ├─ apps/desktop-ui/        电脑界面（Electron + React + TS + Vite）+ 打包脚本
 ├─ apps/android-kotlin/    安卓客户端（Kotlin + Jetpack Compose，协议自带向量测试）
 ├─ packages/protocol/      协议的 Dart 实现（旧 Flutter 端仍在用，也是黄金向量来源）
