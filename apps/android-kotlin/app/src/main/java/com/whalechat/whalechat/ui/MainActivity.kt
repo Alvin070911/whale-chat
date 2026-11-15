@@ -589,12 +589,21 @@ internal fun ChatScreen(
                         if (recording) {
                             val result = recorder.stop()
                             recording = false
-                            if (result != null) client.sendVoice(result.first, result.second, "audio/mp4")
-                        } else {
-                            if (recorder.start()) {
-                                recording = true
+                            if (result == null) {
+                                Toast.makeText(context, "录音太短，按住久一点再点一下结束", Toast.LENGTH_SHORT).show()
+                            } else if (!client.connected) {
+                                Toast.makeText(context, "没连上主机，语音没发出去", Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "没拿到麦克风权限", Toast.LENGTH_SHORT).show()
+                                client.sendVoice(result.first, result.second, "audio/mp4")
+                            }
+                        } else {
+                            if (!client.connected) {
+                                Toast.makeText(context, "没连上主机，先等连接好", Toast.LENGTH_SHORT).show()
+                            } else if (recorder.start()) {
+                                recording = true
+                                Toast.makeText(context, "录音中，再点一下结束", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "没拿到麦克风权限，去系统设置里开一下", Toast.LENGTH_SHORT).show()
                             }
                         }
                     },

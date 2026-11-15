@@ -48,7 +48,7 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             val bytes = file?.takeIf { it.exists() }?.readBytes()
             file?.delete()
-            if (bytes == null || bytes.isEmpty() || duration < 400) null else bytes to duration
+            if (bytes == null || bytes.isEmpty() || duration < 300) null else bytes to duration
         } catch (error: Exception) {
             try {
                 current.release()
