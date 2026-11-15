@@ -285,9 +285,54 @@ function start(ctx, config = {}) {
     return name;
   }
 
+  /**
+   * 给 dsh-liuying-voice 打补丁：RVC 结果按歌缓存。
+   * 那个包在 node_modules 里，重装会覆盖，所以每次唱歌前检查一次。
+   */
+  function ensureSingPatch() {
+    try {
+      const { readFileSync, writeFileSync, copyFileSync, existsSync } = process.getBuiltinModule('node:fs');
+      const file = LIUYING_SING.replace('file:///', '').replace(/%20/g, ' ');
+      if (!existsSync(file)) return;
+      let text = readFileSync(file, 'utf8');
+      if (text.includes('[whale] RVC 结果缓存')) return;
+      const target = '  // RVC 换声：优先常驻进程（模型已加载），失败再走命令行';
+      if (!text.includes(target)) return;
+      copyFileSync(file, file + '.whale-bak');
+      const outLine = text.match(/ {2}const rvcOut = path\.join\(workDir, `rvc-\$\{stamp\}\.wav`\);/);
+      if (outLine) text = text.replace(outLine[0], '');
+      const inject = [
+        '  // [whale] RVC 结果缓存：同歌 + 同音高 + 同 f0 算法只转一次',
+        outLine ? outLine[0] : '',
+        '  const songCacheDir = path.join(cacheRoot, String(song.id));',
+        "  const rvcKey = 'rvc-' + (settings.pitch ?? 0) + '-' + (settings.f0Method || 'rmvpe') + '.wav';",
+        '  const rvcCached = path.join(songCacheDir, rvcKey);',
+        '  let rvcReady = false;',
+        '  if (existsSync(rvcCached) && statSync(rvcCached).size > 100 * 1024) {',
+        '    copyFileSync(rvcCached, rvcOut);',
+        '    rvcReady = true;',
+        "    console.log('[whale] 命中 RVC 缓存：' + rvcKey);",
+        '  }',
+        '',
+        target,
+      ].join('\n');
+      text = text.replace(target, inject);
+      text = text.replace('  await cliInfer();', '  if (!rvcReady) await cliInfer();');
+      text = text.replace(
+        '  // 混音：人声 1.0 + 伴奏 0.8',
+        '  try {\n    if (!rvcReady && existsSync(rvcOut) && statSync(rvcOut).size > 100 * 1024) {\n      mkdirSync(songCacheDir, { recursive: true });\n      copyFileSync(rvcOut, rvcCached);\n    }\n  } catch {}\n\n  // 混音：人声 1.0 + 伴奏 0.8',
+      );
+      writeFileSync(file, text);
+      logLine('已给唱歌流程加上 RVC 缓存');
+    } catch (error) {
+      logLine('唱歌补丁没打上：' + String(error).slice(0, 120));
+    }
+  }
+
   /** 唱歌：网易云下载 → demucs 分离 → RVC 换成流萤音色。CPU 上好几分钟。 */
   async function singFile(songName) {
     try {
+      ensureSingPatch();
       const { readFileSync } = process.getBuiltinModule('node:fs');
       const settings = JSON.parse(readFileSync(LIUYING_SETTINGS, 'utf8'));
       const module = await import(LIUYING_SING);
