@@ -479,6 +479,9 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         }
     }
 
+    /** 媒体发送失败时回调（由界面弹 Toast），默认把错误写进 error 状态。 */
+    var onSendError: ((String) -> Unit)? = null
+
     fun sendVoice(bytes: ByteArray, durationMs: Long, mime: String = "audio/mp4") {
         scope.launch {
             try {
@@ -487,7 +490,9 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                     ChatMessage.media(activeChatId, "voice", id, "voice.m4a", bytes.size.toLong(), mime, durationMs = durationMs),
                 )
             } catch (error: Exception) {
-                _error.value = "发送语音失败：" + (error.message ?: "")
+                val reason = "发语音失败：" + (error.message ?: "未知错误")
+                _error.value = reason
+                onSendError?.invoke(reason)
             }
         }
     }

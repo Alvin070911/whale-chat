@@ -879,9 +879,23 @@ export class HostService extends EventEmitter {
     const bearer = typeof auth === "string" && auth.startsWith("Bearer ") ? auth.slice(7) : null;
     // 手机端播视频时把 token 放在 query 里
     const candidate = bearer ?? query ?? null;
-    if (!candidate) return false;
+    if (!candidate) {
+      this.noteMediaReject("没有带 token");
+      return false;
+    }
     if (this.mediaTokens.has(candidate)) return true;
-    return this.mediaToken === candidate;
+    if (this.mediaToken === candidate) return true;
+    this.noteMediaReject("token 不属于任何已配对设备");
+    return false;
+  }
+
+  /** 媒体鉴权失败只记一条，避免刷屏；下次“图/语音发不出去”能从日志看出来。 */
+  private lastMediaReject = 0;
+  private noteMediaReject(reason: string): void {
+    const now = Date.now();
+    if (now - this.lastMediaReject < 5000) return;
+    this.lastMediaReject = now;
+    log(this.paths, "媒体鉴权被拒：" + reason + "（已配对设备 " + this.store.listPeers().length + " 台）");
   }
 
   /** DSH 插件接入 / 断开。 */

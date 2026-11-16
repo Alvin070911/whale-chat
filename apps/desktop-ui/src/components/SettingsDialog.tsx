@@ -385,6 +385,24 @@ export default function SettingsDialog({
                 <input readOnly value={health?.dataDir ?? ""} style={{ fontSize: 11.5, color: "var(--muted)" }} />
               </div>
 
+              <div className="row between" style={{ marginTop: 4 }}>
+                <div>
+                  <div style={{ fontSize: 13 }}>手机发不出图片/语音</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                    通常是 Windows 防火墙挡住了 47801 端口
+                  </div>
+                </div>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const result = await window.whale?.openFirewall();
+                    onToast(result?.ok ? (result.elevated ? "已请求管理员权限，确认后生效" : "已开放端口 47800-47802") : "没加上：" + (result?.reason ?? "未知错误"));
+                  }}
+                >
+                  开放端口
+                </button>
+              </div>
+
               <div className="dress-title" style={{ marginTop: 6 }}>已配对设备</div>
               <div className="device-list">
                 {devices.length === 0 && <div className="hint" style={{ textAlign: "left" }}>还没有设备</div>}

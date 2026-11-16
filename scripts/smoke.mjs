@@ -216,6 +216,13 @@ async function main() {
     statusAfter === 200 ? ok('解除别的设备后老设备仍可上传') : fail('老设备被误伤', String(statusAfter));
     const statusDead = await upload(tokenOf(extra));
     statusDead === 401 ? ok('被解除设备的上传已失效') : fail('被解除设备还能上传', String(statusDead));
+
+    const statusBogus = await upload('bm90LWEtcmVhbC10b2tlbg==');
+    statusBogus === 401 ? ok('伪造 token 被拒') : fail('伪造 token 竟然通过', String(statusBogus));
+    const logsAfter = await json('/logs?tail=40');
+    logsAfter.lines.some((line) => line.includes('媒体鉴权被拒'))
+      ? ok('鉴权失败写进日志')
+      : fail('日志里没有鉴权失败记录');
   }
   // ---- 日志 ----
   const logs = await json('/logs?tail=20');

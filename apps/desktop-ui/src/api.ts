@@ -18,6 +18,7 @@ declare global {
       openFiles(): Promise<{ name: string; path: string; size: number; data: Uint8Array }[]>;
       readFile(filePath: string): Promise<Uint8Array>;
       saveFile(payload: { name: string; data: Uint8Array }): Promise<boolean>;
+      openFirewall(): Promise<{ ok: boolean; elevated?: boolean; reason?: string }>;
       openExternal(url: string): Promise<void>;
       reveal(target: string): Promise<void>;
       quit(): Promise<void>;

@@ -49,6 +49,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{group}\{#MyAppName} · DSH 桥"; Filename: "{app}\resources\plugins\dsh-whale-chat\start-bridge.cmd"; WorkingDir: "{app}\resources\plugins\dsh-whale-chat"
 
 [Run]
+; 防火墙规则不在安装时加（安装器是普通权限，netsh 会失败弹窗），
+; 改由应用内的「设置 → 开放端口」按钮按需申请管理员。
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

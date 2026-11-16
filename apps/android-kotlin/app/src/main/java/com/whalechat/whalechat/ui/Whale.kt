@@ -41,6 +41,11 @@ object Whale {
         client.init()
         calls = com.whalechat.whalechat.net.CallController(context, client)
         client.onCall = { frame -> calls.onSignal(frame) }
+        client.onSendError = { reason ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context, reason, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
         darkState.value = prefs.theme == "dark"
         accentState.value = androidx.compose.ui.graphics.Color(prefs.accentColor)
         bubbleState.value = prefs.bubbleRadius ?: 14

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("whale", {
   openFiles: () => ipcRenderer.invoke("file:open"),
   readFile: (filePath: string) => ipcRenderer.invoke("file:read", filePath),
   saveFile: (payload: { name: string; data: Uint8Array }) => ipcRenderer.invoke("file:save", payload),
+  openFirewall: () => ipcRenderer.invoke("net:openFirewall") as Promise<{ ok: boolean; elevated?: boolean; reason?: string }>,
   openExternal: (url: string) => ipcRenderer.invoke("shell:openExternal", url),
   reveal: (target: string) => ipcRenderer.invoke("shell:showItem", target),
   quit: () => ipcRenderer.invoke("app:quit"),

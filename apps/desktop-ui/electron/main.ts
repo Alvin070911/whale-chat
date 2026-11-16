@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeIm
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 
@@ -329,6 +329,37 @@ function registerIpc(): void {
     return win.isMaximized();
   });
   ipcMain.handle("win:close", () => win?.close());
+
+  // 开放局域网端口（手机连不上时用；需要管理员）
+  ipcMain.handle("net:openFirewall", async () => {
+    const args = [
+      "advfirewall",
+      "firewall",
+      "add",
+      "rule",
+      'name=WhaleChat LAN',
+      "dir=in",
+      "action=allow",
+      "protocol=TCP",
+      "localport=47800-47802",
+      "profile=private,domain",
+    ];
+    const run = () =>
+      new Promise<{ ok: boolean; text: string }>((resolve) => {
+        execFile("netsh", args, { windowsHide: true }, (error, stdout, stderr) => {
+          resolve({ ok: !error, text: String(error ? stderr || error.message : stdout || "") });
+        });
+      });
+    const first = await run();
+    if (first.ok) return { ok: true, elevated: false };
+    // 没权限就弹一次 UAC 再试
+    try {
+      execFile("powershell", ["-NoProfile", "-Command", "Start-Process netsh -Verb RunAs -ArgumentList '" + args.map((a) => "'" + a + "'").join(",") + "'"], { windowsHide: true }, () => undefined);
+      return { ok: true, elevated: true, reason: "已请求管理员权限，确认弹窗后规则会加上" };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  });
 
   // 新消息系统通知；点通知回到对应会话
   ipcMain.handle("notify:show", (_event, payload: { title: string; body: string; chatId: string }) => {
