@@ -164,6 +164,19 @@ export const api = {
   addGuestbook: (text: string, author = "pc") =>
     request<{ note: SpaceNote }>("/guestbook", { method: "POST", body: JSON.stringify({ text, author }) }),
   deleteGuestbook: (id: string) => request(`/guestbook?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deco: () =>
+    request<{
+      enabled: boolean;
+      catalog: import("./deco/model").DecoCatalog;
+      selection: import("./deco/model").DecoSelection;
+      self: unknown;
+      peer: unknown;
+    }>("/deco"),
+  setDeco: (selection: Partial<import("./deco/model").DecoSelection>) =>
+    request<{ ok: boolean; selection: import("./deco/model").DecoSelection }>("/deco", {
+      method: "POST",
+      body: JSON.stringify(selection),
+    }),
 };
 
 export function mediaUrl(mediaId: string): string {

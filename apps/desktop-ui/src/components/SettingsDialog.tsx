@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { api, getApiBase } from "../api";
 import type { Health, Prefs } from "../types";
 import { CloseIcon, SettingsIcon } from "../Icons";
+import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
 
-type Tab = "look" | "ai" | "notify" | "conn";
+type Tab = "look" | "deco" | "ai" | "notify" | "conn";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "look", label: "外观" },
+  { id: "deco", label: "装扮" },
   { id: "ai", label: "AI" },
   { id: "notify", label: "通知" },
   { id: "conn", label: "连接与更新" },
@@ -51,6 +53,12 @@ export default function SettingsDialog({
   const [autoStart, setAutoStart] = useState(false);
   const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
   const [busy, setBusy] = useState(false);
+  const [catalog, setCatalog] = useState<DecoCatalog | null>(null);
+  const [selection, setSelection] = useState<DecoSelection | null>(null);
+  const [motion, setMotionState] = useState<"auto" | "full" | "reduced">(
+    ((prefs as { motion?: string }).motion as "auto" | "full" | "reduced") ?? "auto",
+  );
+  const [decoOn, setDecoOn] = useState((prefs as { decoEnabled?: boolean }).decoEnabled !== false);
   const [devices, setDevices] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [logOpen, setLogOpen] = useState(false);
@@ -58,6 +66,13 @@ export default function SettingsDialog({
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean; error?: string } | null>(null);
 
   useEffect(() => {
+    api
+      .deco()
+      .then((data) => {
+        setCatalog(data.catalog);
+        setSelection(data.selection);
+      })
+      .catch(() => undefined);
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
     window.whale?.dshPlugin("status")
       .then((result) => {
@@ -67,6 +82,17 @@ export default function SettingsDialog({
       .catch(() => setDshPlugin({ installed: false, enabled: false, error: "检测失败" }));
   }, []);
 
+
+  const patchDeco = async (patch: Partial<DecoSelection>) => {
+    if (!selection) return;
+    const next = { ...selection, ...patch };
+    setSelection(next);
+    try {
+      await api.setDeco(next);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "装扮没保存上");
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -80,7 +106,9 @@ export default function SettingsDialog({
         ai: { maxBubbles, bubbleDelayMs: delay, showReasoning: reasoning },
         quiet: { from: quietFrom, to: quietTo },
         updateFeed: feed.trim(),
-      });
+        motion,
+        decoEnabled: decoOn,
+      } as Prefs);
       if (window.whale) await window.whale.setLoginItem(autoStart);
       onPrefs(result.prefs);
       onToast("设置已保存");
@@ -143,6 +171,152 @@ export default function SettingsDialog({
               <div className="field">
                 <label>字号：{fontSize}px</label>
                 <input type="range" min={13} max={17} step={0.5} value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} />
+              </div>
+            </>
+          )}
+
+          {tab === "deco" && (
+            <>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>显示装扮</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                    关掉后两端都回到原生样式（协议 enable_decoration）
+                  </div>
+                </div>
+                <button
+                  className={"switch" + (decoOn ? " on" : "")}
+                  onClick={() => setDecoOn(!decoOn)}
+                  aria-label="显示装扮"
+                />
+              </div>
+
+              <div className="dress-title">头像框</div>
+              <div className="deco-grid">
+                <button
+                  className={"deco-card" + (selection?.frame === null ? " on" : "")}
+                  onClick={() => void patchDeco({ frame: null })}
+                >
+                  <span className="deco-thumb" />
+                  <span className="deco-name">不戴</span>
+                </button>
+                {(catalog?.frames ?? []).map((item) => (
+                  <button
+                    key={item.id}
+                    className={"deco-card" + (selection?.frame === item.id ? " on" : "")}
+                    onClick={() => void patchDeco({ frame: item.id })}
+                  >
+                    <span className="deco-thumb">
+                      {item.doc.layers.map((layer) => (
+                        <img key={layer.role} src={mediaUrlOf(layer.media.url, getApiBase())} alt="" />
+                      ))}
+                    </span>
+                    <span className="deco-name">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="dress-title">聊天气泡</div>
+              <div className="deco-grid">
+                <button
+                  className={"deco-card" + (selection?.bubble === null ? " on" : "")}
+                  onClick={() => void patchDeco({ bubble: null })}
+                >
+                  <span className="deco-bub" style={{ background: "var(--surface2, #1b2334)", borderRadius: 10 }} />
+                  <span className="deco-name">默认</span>
+                </button>
+                {(catalog?.bubbles ?? []).map((item) => (
+                  <button
+                    key={item.id}
+                    className={"deco-card" + (selection?.bubble === item.id ? " on" : "")}
+                    onClick={() => void patchDeco({ bubble: item.id })}
+                  >
+                    <span
+                      className="deco-bub"
+                      style={{
+                        borderWidth: 5,
+                        borderStyle: "solid",
+                        borderColor: "transparent",
+                        borderImageSource: "url(" + mediaUrlOf(item.doc.outgoing.bg_url_web, getApiBase()) + ")",
+                        borderImageSlice: item.doc.outgoing.slice + " fill",
+                        borderImageWidth: "5px",
+                        borderImageRepeat: "stretch",
+                      }}
+                    />
+                    <span className="deco-name">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="dress-title">挂件（最多 3 个）</div>
+              <div className="deco-grid">
+                {(catalog?.pendants ?? []).map((item) => {
+                  const on = (selection?.pendants ?? []).includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      className={"deco-card" + (on ? " on" : "")}
+                      onClick={() => {
+                        const current = selection?.pendants ?? [];
+                        const next = on ? current.filter((id) => id !== item.id) : [...current, item.id].slice(0, 3);
+                        void patchDeco({ pendants: next });
+                      }}
+                    >
+                      <img src={mediaUrlOf(item.doc.media.url, getApiBase())} alt="" style={{ width: 34, height: 34 }} />
+                      <span className="deco-name">{item.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="dress-title">聊天背景</div>
+              <div className="deco-grid">
+                <button
+                  className={"deco-card" + (selection?.background === null ? " on" : "")}
+                  onClick={() => void patchDeco({ background: null })}
+                >
+                  <span className="deco-bub" style={{ background: "var(--surface2, #1b2334)", borderRadius: 8 }} />
+                  <span className="deco-name">无</span>
+                </button>
+                {(catalog?.backgrounds ?? [])
+                  .filter((item) => item.id !== "bg_none")
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      className={"deco-card" + (selection?.background === item.id ? " on" : "")}
+                      onClick={() => void patchDeco({ background: item.id })}
+                    >
+                      <span
+                        className="deco-bub"
+                        style={{
+                          borderRadius: 8,
+                          background: "linear-gradient(120deg," + item.colors.join(",") + ")",
+                        }}
+                      />
+                      <span className="deco-name">{item.name}</span>
+                    </button>
+                  ))}
+              </div>
+
+              <div className="dress-title">动效</div>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>动效强度</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                    跟随系统时读的是 Windows「减少动画」开关
+                  </div>
+                </div>
+                <div className="row">
+                  {(["auto", "full", "reduced"] as const).map((id) => (
+                    <button
+                      key={id}
+                      className={"btn" + (motion === id ? " primary" : "")}
+                      onClick={() => setMotionState(id)}
+                    >
+                      {id === "auto" ? "跟随系统" : id === "full" ? "全开" : "减弱"}
+                    </button>
+                  ))}
+                </div>
               </div>
             </>
           )}

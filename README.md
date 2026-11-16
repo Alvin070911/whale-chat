@@ -3,14 +3,14 @@
 局域网内的 1 对 1 即时通讯：**Windows 当主机，Android 当手机端**，不联云、不需要域名和证书。
 主用途是给 PC 上的 DeepSeek Harness 当「嘴和耳朵」，同时也能当跨设备的文件 / 笔记传输工具。
 
-> 状态：**已换成 Electron + Kotlin 新栈**（v0.3.0 桌面 / v0.9.0 安卓）。
+> 状态：**已换成 Electron + Kotlin 新栈**（v0.4.0 桌面 / v0.4.0 安卓）。0.4.0 起支持装扮（头像框 / 九宫格气泡 / 挂件 / 动态背景）与减弱动效。
 > 协议与端口完全兼容旧版，旧 APK 仍可连接新主机。
 > 新栈怎么构建、接口有哪些，见 [docs/新栈说明.md](docs/新栈说明.md)；MVP 时期的设计见 [docs/MVP-交付说明.md](docs/MVP-交付说明.md)。
 
 | 交付物 | 说明 |
 |---|---|
-| `dist/WhaleChatSetup-0.3.0.exe` | Windows 安装包（Electron，安装后常驻托盘） |
-| `dist/whalechat-kotlin-0.9.0.apk` | Android 安装包（Kotlin + Compose，Android 10+） |
+| `dist/WhaleChatSetup-0.4.0.exe` | Windows 安装包（Electron，安装后常驻托盘） |
+| `dist/whalechat-kotlin-0.4.0.apk` | Android 安装包（Kotlin + Compose，Android 10+） |
 | `dist/latest.json` | 自动更新清单（版本 + 下载地址 + sha256），由 `npm run release` 生成 |
 
 ## 目录结构
@@ -21,7 +21,11 @@ whale-chat/
 │    ├─ host.ts           主体：连接、收发、会话
 │    ├─ pairing-service.ts 配对会话与 hello 校验（纯函数，好测）
 │    ├─ space-service.ts   空间的全部读写（说说/相册/留言）
-│    └─ api-server.ts      本地 HTTP API（127.0.0.1:47802）
+│    ├─ deco-catalog.ts    装扮协议组装（按规范第 4 章 clamp 后下发）
+│    ├─ deco-service.ts    装扮帧读写（set / get / catalog）
+│    ├─ assets/deco/       装扮资源（程序化生成的 PNG，随包发布）
+│    ├─ api-server.ts      本地 HTTP API（127.0.0.1:47802，含 /deco 与 /deco/*）
+│    └─ media-server.ts    47801：媒体上传下载 + 装扮静态资源
 ├─ apps/desktop-ui/        电脑界面（Electron + React + TS + Vite）+ 打包脚本
 ├─ apps/android-kotlin/    安卓客户端（Kotlin + Jetpack Compose，协议自带向量测试）
 ├─ packages/protocol/      协议的 Dart 实现（旧 Flutter 端仍在用，也是黄金向量来源）
@@ -48,6 +52,9 @@ cd apps/desktop-ui; npm run package          # 出 exe 安装包
 
 cd apps/android-kotlin; .\gradlew.bat :app:assembleRelease   # 出 APK
 
+# 重新生成装扮资源（改脚本后跑一次即可）
+node scripts/gen-deco-assets.mjs
+
 npm run test:smoke                            # 19 项回归（主机要在跑）
 npm run release                               # 生成 dist/latest.json
 ```
@@ -70,6 +77,20 @@ npm run release                               # 生成 dist/latest.json
 - 多设备：可以同时配多台手机，每台独立密钥与通道，配新设备不会挤掉旧的
 - 导出聊天记录（JSON / TXT）、查看运行日志、一键导出诊断包
 - 桌面设置是整页（外观 / AI / 通知 / 连接与更新），「我的主页」与设置分开
+
+## 装扮与动效（0.4.0 起）
+
+按 [聊天窗口视觉与动效规范 v2.2] 实现，落地说明与偏差清单见
+[docs/装扮与动效-实现说明.md](docs/装扮与动效-实现说明.md)。
+
+- **装扮**：头像框（三层：框在头像后 / 头像上）、九宫格聊天气泡、装饰挂件（8 个锚点）、
+  动态聊天背景。全部走协议下发，两端一致。
+- **动效**：输入框聚焦、发送飞入、输入框高度自适应、表情面板、新消息滑入、录音波纹、
+  发送按钮状态、聊天背景漂移，共 8 类。
+- **减弱动效**：设置 → 装扮 → 动效强度（跟随系统 / 全开 / 减弱），
+  系统「减少动画」开关也会被识别。
+- **资源**：`node scripts/gen-deco-assets.mjs` 程序化生成 PNG（含 `.9.png` 与 `_web.png` 两份），
+  随安装包发布，不需要 CDN。
 
 ## 老的 Flutter 版本
 

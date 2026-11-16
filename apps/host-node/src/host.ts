@@ -8,6 +8,7 @@ import path from "node:path";
 
 import {
   AckFrame,
+  Json,
   CallFrame,
   ConversationInfo,
   HelloFrame,
@@ -30,8 +31,19 @@ import {
 import { HostPaths, log } from "./paths.js";
 import { MessageStore, MediaRecord, Peer } from "./store.js";
 import { handleSpace } from "./space-service.js";
+import { handleDeco } from "./deco-service.js";
 import { checkHello, checkPairRequest, createPairingSession, pairingUriOf, randomToken } from "./pairing-service.js";
 import { applyAck, type ReceiptDeps } from "./receipts-service.js";
+import {
+  DecoCatalog,
+  DecoSelection,
+  DecorationDoc,
+  DEFAULT_SELECTION,
+  buildDecorationDoc,
+  loadCatalog,
+  normalizeSelection,
+  resolveDecoDir,
+} from "./deco-catalog.js";
 import { loadIdentity } from "./identity.js";
 import { MediaHttpServer } from "./media-server.js";
 import { LocalApiServer } from "./api-server.js";
@@ -62,6 +74,10 @@ export interface HostPrefs {
 export const SETTINGS_DEFAULT = {
   deviceName: "这台电脑",
   closeToTray: true,
+  /** 装扮总开关（对应协议 enable_decoration）。 */
+  decoEnabled: true,
+  /** 动效强度：auto 跟随系统，full 全开，reduced 减弱。 */
+  motion: "auto" as "auto" | "full" | "reduced",
 };
 
 export function newMessageId(): string {
@@ -127,6 +143,10 @@ export class HostService extends EventEmitter {
 
   prefs: HostPrefs = {};
 
+  /** 装扮目录（随安装包发布的静态资源清单）。 */
+  catalog: DecoCatalog;
+  decoDir: string;
+
   private pairing: PairingSession | null = null;
   private socket: WebSocket | null = null;
   /** 多设备：每条连接一个通道（密钥按各自公钥推导）。 */
@@ -148,7 +168,59 @@ export class HostService extends EventEmitter {
     this.paths = paths;
     this.store = MessageStore.open(paths.dbPath);
     this.identity = loadIdentity(paths);
+    this.decoDir = resolveDecoDir();
+    this.catalog = loadCatalog(this.decoDir);
     this.loadPrefs();
+  }
+
+  // ---------------- 装扮 ----------------
+
+  get decoEnabled(): boolean {
+    return this.prefs.decoEnabled !== false;
+  }
+
+  /** ownerId：本机是 "pc"，手机是自己的 deviceId。 */
+  decorationSelection(ownerId: string): DecoSelection {
+    const raw = this.store.getDecoration(ownerId);
+    if (!raw) return { ...DEFAULT_SELECTION, pendants: [] };
+    try {
+      return normalizeSelection(JSON.parse(raw));
+    } catch {
+      return { ...DEFAULT_SELECTION, pendants: [] };
+    }
+  }
+
+  saveDecorationSelection(ownerId: string, input: unknown): DecoSelection {
+    const next = normalizeSelection(input);
+    this.store.setDecoration(ownerId, JSON.stringify(next));
+    return next;
+  }
+
+  decorationDoc(ownerId: string): DecorationDoc {
+    return buildDecorationDoc(this.catalog, this.decorationSelection(ownerId), ownerId, Date.now(), this.decoEnabled);
+  }
+
+  /** viewer 视角：self 是这台设备，peer 是电脑（或反过来）。 */
+  decoStateFor(viewerId: string): { self: DecorationDoc; peer: DecorationDoc } {
+    const otherId = viewerId === "pc" ? (this.peer?.deviceId ?? "mobile") : "pc";
+    return { self: this.decorationDoc(viewerId), peer: this.decorationDoc(otherId) };
+  }
+
+  /** 给每条连接推各自的 self/peer 文档。 */
+  pushDecoState(): void {
+    this.publish("deco");
+    for (const [socket, entry] of this.connections) {
+      const state = this.decoStateFor(entry.peer.deviceId);
+      const frame: WireFrame = {
+        type: "deco", op: "state", payload: state as unknown as Json,
+      };
+      try {
+        const sealed: SealedFrame = entry.channel.seal(frameToJson(frame));
+        socket.send(JSON.stringify(sealed));
+      } catch (error) {
+        log(this.paths, "推装扮失败: " + String(error));
+      }
+    }
   }
 
   get running(): boolean {
@@ -294,6 +366,7 @@ export class HostService extends EventEmitter {
         store: this.store,
         mediaDir: this.paths.mediaDir,
         authorize: (request) => this.authorizeMediaRequest(request),
+        decoDir: this.decoDir,
       });
       await this.mediaServer.start(this.mediaPort);
       this.mediaPort = this.mediaServer.port;
@@ -521,6 +594,9 @@ export class HostService extends EventEmitter {
       case "space":
         await this.onSpace(frame.op, frame.payload);
         return;
+      case "deco":
+        await this.onDeco(frame.op, frame.payload, socket);
+        return;
       case "ping":
         this.send({ type: "pong" });
         return;
@@ -544,6 +620,42 @@ export class HostService extends EventEmitter {
       },
       op,
       payload,
+    );
+  }
+
+  /** 手机上的装扮：一条 deco 帧处理所有读写。 */
+  private async onDeco(op: string, payload: Record<string, unknown>, socket: WebSocket): Promise<void> {
+    await handleDeco(
+      {
+        catalog: this.catalog,
+        enabled: () => this.decoEnabled,
+        getSelection: (ownerId) => this.decorationSelection(ownerId),
+        setSelection: (ownerId, selection) => {
+          this.store.setDecoration(ownerId, JSON.stringify(selection));
+        },
+        stateFor: (viewerId) => this.decoStateFor(viewerId),
+        pushState: () => this.pushDecoState(),
+        publish: (topic, data) => this.publish(topic, data),
+        viewerOf: (target) => {
+          const entry = this.connections.get(target as WebSocket);
+          return entry?.peer.deviceId ?? "mobile";
+        },
+        socketOf: (target) => target,
+        sendTo: (target, frame) => {
+          const entry = this.connections.get(target as WebSocket);
+          if (!entry) return;
+          try {
+            const sealed: SealedFrame = entry.channel.seal(frameToJson(frame));
+            (target as WebSocket).send(JSON.stringify(sealed));
+          } catch (error) {
+            log(this.paths, "回装扮失败: " + String(error));
+          }
+        },
+        log: (message) => log(this.paths, message),
+      },
+      op,
+      payload,
+      socket,
     );
   }
 
@@ -574,6 +686,7 @@ export class HostService extends EventEmitter {
     this.publish("status");
     this.send({ type: "welcome", serverName: this.deviceName, cursor: this.maxSeq, paired: true });
     this.pushConversations();
+    this.pushDecoState();
   }
 
   private async onPairRequest(socket: WebSocket, request: PairRequestFrame): Promise<void> {
@@ -605,6 +718,7 @@ export class HostService extends EventEmitter {
     this.publish("peer");
     this.send({ type: "welcome", serverName: this.deviceName, cursor: this.maxSeq, paired: true });
     this.pushConversations();
+    this.pushDecoState();
     await this.addOutgoing({ type: "system", text: nextPeer.name + " 已和这台电脑配对", code: "paired" }, { chatId: "chat" });
   }
 
@@ -960,6 +1074,11 @@ export class HostService extends EventEmitter {
           }
         : null,
       prefs: this.prefsJson(),
+      deco: {
+        enabled: this.decoEnabled,
+        self: this.decorationDoc("pc"),
+        peer: this.decorationDoc(this.peer?.deviceId ?? "mobile"),
+      },
     };
   }
 

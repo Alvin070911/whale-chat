@@ -12,6 +12,12 @@ const REQUIRED = [
   '.settings-row',
   '.profile-hero',
   '.call-btn.hangup',
+  '.avatar-frame.front',
+  '.pendant-float',
+  '.bubble.deco',
+  '.chat-bg-blob',
+  ':root',
+  '--duration-fly',
 ];
 
 const base = new URL('../src/styles.css', import.meta.url);

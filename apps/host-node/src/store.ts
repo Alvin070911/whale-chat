@@ -201,6 +201,13 @@ export class MessageStore {
       );
     `);
     db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS decorations (
+        owner_id TEXT PRIMARY KEY,
+        selection TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
     return new MessageStore(db);
   }
 
@@ -218,6 +225,23 @@ export class MessageStore {
       .prepare("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
       .run(key, value);
   }
+  /** 装扮选择（每个 owner 一行：pc 是本机，其余是设备 id）。 */
+  getDecoration(ownerId: string): string | null {
+    const row = this.db.prepare("SELECT selection FROM decorations WHERE owner_id = ?").get(ownerId) as
+      | { selection: string }
+      | undefined;
+    return row?.selection ?? null;
+  }
+
+  setDecoration(ownerId: string, selection: string): void {
+    this.db
+      .prepare(
+        "INSERT INTO decorations (owner_id, selection, updated_at) VALUES (?, ?, ?) " +
+          "ON CONFLICT(owner_id) DO UPDATE SET selection = excluded.selection, updated_at = excluded.updated_at",
+      )
+      .run(ownerId, selection, Date.now());
+  }
+
 
   maxSeq(): number {
     const row = this.db.prepare("SELECT MAX(seq) AS m FROM messages").get() as Row | undefined;

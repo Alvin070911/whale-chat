@@ -214,6 +214,52 @@ export class LocalApiServer {
       }
     }
 
+    // ---- 装扮资源（给渲染进程直接用，和 47801 的 /deco 同一份文件） ----
+    if ((request.method === "GET" || request.method === "HEAD") && route.startsWith("/deco/")) {
+      const name = route.slice("/deco/".length);
+      if (!/^[A-Za-z0-9_.-]+$/.test(name)) {
+        this.json(response, 404, { error: "没有这个资源" });
+        return;
+      }
+      const file = path.join(this.host.decoDir, name);
+      if (!existsSync(file)) {
+        this.json(response, 404, { error: "没有这个资源" });
+        return;
+      }
+      const stat = statSync(file);
+      response.writeHead(200, {
+        "content-type": name.endsWith(".png") ? "image/png" : "application/octet-stream",
+        "content-length": String(stat.size),
+        "cache-control": "public, max-age=31536000, immutable",
+        "access-control-allow-origin": "*",
+      });
+      createReadStream(file).pipe(response);
+      return;
+    }
+
+    // ---- 装扮 ----
+    if (route === "/deco") {
+      if (request.method === "GET") {
+        this.json(response, 200, {
+          enabled: this.host.decoEnabled,
+          catalog: this.host.catalog,
+          selection: this.host.decorationSelection("pc"),
+          self: this.host.decorationDoc("pc"),
+          peer: this.host.decorationDoc(this.host.peer?.deviceId ?? "mobile"),
+        });
+        return;
+      }
+      if (request.method === "POST" || request.method === "PATCH") {
+        const body = await this.body(request);
+        // ?owner=mobile 可以替对端写测试数据；正常流程里手机走 deco 帧自己上报
+        const owner = url.searchParams.get("owner") || "pc";
+        const next = this.host.saveDecorationSelection(owner, body);
+        this.host.pushDecoState();
+        this.json(response, 200, { ok: true, selection: next });
+        return;
+      }
+    }
+
     if (request.method === "GET" && route === "/history") {
       const chatId = url.searchParams.get("chatId") ?? "";
       const limit = clampInt(url.searchParams.get("limit"), 300, 1, 2000);

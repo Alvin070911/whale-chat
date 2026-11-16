@@ -1,7 +1,7 @@
 {
   "name": "whale-chat",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "鲸聊 WhaleChat — 局域网一对一聊天 + DSH AI 对话",
   "type": "module",
   "workspaces": [

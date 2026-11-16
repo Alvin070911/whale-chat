@@ -61,7 +61,8 @@ export default function Composer({
   onSendFailed,
 }: {
   chatId: string;
-  onSent: () => void;
+  /** 发出去了；带上发送按钮的视口坐标，供「飞入」动画当起点（7.2） */
+  onSent: (from?: { x: number; y: number } | null) => void;
   onToast: (text: string) => void;
   onSendFailed?: (text: string) => void;
 }) {
@@ -69,12 +70,15 @@ export default function Composer({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const sendRef = useRef<HTMLButtonElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recordStart = useRef(0);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const typingTimer = useRef<number | null>(null);
   const enterWasTyping = useRef(false);
 
@@ -278,7 +282,8 @@ export default function Composer({
       if (typingTimer.current) window.clearTimeout(typingTimer.current);
       enterWasTyping.current = false;
       api.typing(false).catch(() => undefined);
-      onSent();
+      const rect = sendRef.current?.getBoundingClientRect();
+      onSent(rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null);
     } catch (error) {
       onToast(error instanceof Error ? error.message : "发送失败");
     } finally {
@@ -323,7 +328,31 @@ export default function Composer({
             ))}
           </div>
         )}
+        {panelOpen && (
+          <div className="composer-panel" ref={panelRef}>
+            <div className="emoji-row">
+              {["🐳", "😊", "🥲", "😴", "👍", "🎉", "🌙", "☕", "🍜", "❤️"].map((emoji) => (
+                <button
+                  key={emoji}
+                  onClick={() => {
+                    setText((current) => current + emoji);
+                    areaRef.current?.focus();
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <div className="composer-hint" style={{ marginTop: 6 }}>
+              <span>点一下插进输入框</span>
+              <span>文件也可以直接拖进来</span>
+            </div>
+          </div>
+        )}
         <div className="composer-row">
+          <button className="icon-btn" title="表情和更多" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
+            <span style={{ fontSize: 16, lineHeight: 1 }}>🙂</span>
+          </button>
           <button className="icon-btn" title="添加文件（拖进来也行）" onClick={() => void addFromDialog()}>
             <PaperclipIcon size={17} />
           </button>
@@ -331,9 +360,10 @@ export default function Composer({
             className="icon-btn"
             title={recording ? "停止录音" : "录一段语音"}
             onClick={() => void toggleRecord()}
-            style={recording ? { color: "var(--danger)" } : undefined}
+            style={recording ? { color: "var(--danger)", position: "relative" } : undefined}
           >
             <MicIcon size={17} />
+            {recording && <span className="voice-ripple" />}
           </button>
           <textarea
             ref={areaRef}
@@ -356,7 +386,8 @@ export default function Composer({
             }}
           />
           <button
-            className="send-btn"
+            ref={sendRef}
+            className={"send-btn" + (text.trim() || attachments.length ? " armed" : "")}
             disabled={busy || (!text.trim() && attachments.length === 0)}
             onClick={() => void submit()}
             title="发送（Enter）"

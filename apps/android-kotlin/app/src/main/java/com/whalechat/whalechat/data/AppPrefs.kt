@@ -72,6 +72,38 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("theme", "light") ?: "light"
         set(value) = prefs.edit().putString("theme", value).apply()
 
+    /** 动效强度：auto 跟随系统 / full 全开 / reduced 减弱。 */
+    var motionMode: String
+        get() = prefs.getString("motionMode", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("motionMode", value).apply()
+
+    // ---- 装扮（规范第 4 章）：本机选择，连上主机后同步过去 ----
+
+    var decoFrame: String
+        get() = prefs.getString("decoFrame", "") ?: ""
+        set(value) = prefs.edit().putString("decoFrame", value).apply()
+
+    var decoBubble: String
+        get() = prefs.getString("decoBubble", "") ?: ""
+        set(value) = prefs.edit().putString("decoBubble", value).apply()
+
+    var decoBackground: String
+        get() = prefs.getString("decoBackground", "") ?: ""
+        set(value) = prefs.edit().putString("decoBackground", value).apply()
+
+    var decoPendants: List<String>
+        get() = (prefs.getString("decoPendants", "") ?: "").split(",").filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString("decoPendants", value.joinToString(",")).apply()
+
+    var decoEnable: Boolean
+        get() = prefs.getBoolean("decoEnable", true)
+        set(value) = prefs.edit().putBoolean("decoEnable", value).apply()
+
+    /** 用户动过装扮没有：动过才在重连时把本机选择推回主机。 */
+    var decoTouched: Boolean
+        get() = prefs.getBoolean("decoTouched", false)
+        set(value) = prefs.edit().putBoolean("decoTouched", value).apply()
+
     /** 强调色，ARGB 整数。默认 B 站粉。 */
     var accentColor: Int
         get() = prefs.getInt("accent", 0xFFFB7299.toInt())

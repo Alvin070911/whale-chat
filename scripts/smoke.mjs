@@ -253,6 +253,124 @@ async function main() {
     refused ? ok('解除后重连被拒') : fail('解除后竟然还能连上');
   }
 
+  // ---- 装扮（规范 v2.2） ----
+  {
+    const deco = await json('/deco');
+    const catalog = deco.catalog ?? {};
+    const okCatalog =
+      (catalog.frames?.length ?? 0) > 0 &&
+      (catalog.bubbles?.length ?? 0) > 0 &&
+      (catalog.pendants?.length ?? 0) > 0;
+    okCatalog ? ok('装扮目录下发', catalog.frames.length + ' 框 / ' + catalog.bubbles.length + ' 气泡 / ' + catalog.pendants.length + ' 挂件') : fail('装扮目录是空的');
+
+    const firstFrameId = catalog.frames?.[0]?.id ?? null;
+    const frame = catalog.frames?.[0];
+    const bubble = catalog.bubbles?.[0];
+    const pendant = catalog.pendants?.[0];
+    const saved = await post('/deco', {
+      frame: frame?.id ?? null,
+      bubble: bubble?.id ?? null,
+      pendants: [pendant?.id].filter(Boolean),
+      background: 'bg_aurora',
+    });
+    const reload = await json('/deco');
+    const applied =
+      reload.self?.avatar_frame?.id === frame?.id &&
+      reload.self?.bubble_theme?.id === bubble?.id &&
+      reload.self?.pendants?.length === 1;
+    applied ? ok('装扮选择保存并生效') : fail('装扮选择没生效：' + JSON.stringify(reload.selection));
+
+    // 九宫格双文件都要能下载，且 android 版要比 web 版大 2px（带黑线）
+    const webUrl = bubble?.doc?.incoming?.bg_url_web ?? '';
+    const apkUrl = bubble?.doc?.incoming?.bg_url_android ?? '';
+    const webName = webUrl.split('/').pop();
+    const apkName = apkUrl.split('/').pop();
+    const webRes = await fetch(API + '/deco/' + webName);
+    const apkRes = await fetch(API + '/deco/' + apkName);
+    const webBuf = Buffer.from(await webRes.arrayBuffer());
+    const apkBuf = Buffer.from(await apkRes.arrayBuffer());
+    const nineOk =
+      webRes.ok &&
+      apkRes.ok &&
+      webRes.headers.get('content-type')?.includes('image/png') &&
+      apkBuf.length > webBuf.length &&
+      // PNG 头里的宽高：web 96，android 98（左右各 1px 黑线）
+      webBuf.readUInt32BE(16) === 96 &&
+      apkBuf.readUInt32BE(16) === 98;
+    nineOk ? ok('九宫格双文件可下载且尺寸正确', 'web 96px / android 98px') : fail('九宫格资源不对：' + webRes.status + '/' + apkRes.status + ' w=' + webBuf.readUInt32BE(16) + ' a=' + apkBuf.readUInt32BE(16));
+
+    const badDeco = await fetch(API + '/deco/../host.mjs');
+    (badDeco.status === 404 || badDeco.status === 400) ? ok('装扮资源目录穿越被拒') : fail('装扮资源目录穿越没挡住：' + badDeco.status);
+
+    // 配对后主机要主动推 deco/state
+    const pushed = await new Promise(async (resolve) => {
+      const begin = await post('/pair/begin');
+      const identity = WhaleIdentity.generate();
+      const ws = new WebSocket('ws://' + begin.host + ':' + begin.port);
+      // 主机推的是密封帧，要先建通道；明文帧（pair.ok）直接放过
+      const secret = deriveSessionSecret(identity, Buffer.from(begin.publicKey, 'base64'));
+      const channel = SecureChannel.forClient(secret);
+      const open = (raw) => {
+        const frame = JSON.parse(raw.toString());
+        return frame.c && frame.e && frame.m ? channel.open(frame) : frame;
+      };
+      const timer = setTimeout(() => { try { ws.close(); } catch {} resolve(false); }, 8000);
+      ws.on('open', () => ws.send(JSON.stringify({ v: 1, type: 'pair.request', body: { token: begin.token, deviceName: '装扮测试机', devicePublicKey: identity.publicKeyBase64 } })));
+      ws.on('message', (raw) => {
+        const frame = open(raw);
+        if (frame.type === 'deco' && frame.body?.op === 'state') {
+          const self = frame.body.payload?.self;
+          if (self && self.v === 2 && 'avatar_frame' in self) {
+            clearTimeout(timer);
+            try { ws.close(); } catch {}
+            resolve(true);
+          }
+        }
+      });
+      ws.on('error', () => { clearTimeout(timer); resolve(false); });
+    });
+    pushed ? ok('新设备握手后收到 deco/state 推送') : fail('没收到 deco/state');
+
+    // 手机上报自己的选择 → 主机回推更新后的 state
+    const setOk = await new Promise(async (resolve) => {
+      const begin = await post('/pair/begin');
+      const identity = WhaleIdentity.generate();
+      const ws = new WebSocket('ws://' + begin.host + ':' + begin.port);
+      let secret = null;
+      let channel = null;
+      const timer = setTimeout(() => { try { ws.close(); } catch {} resolve(false); }, 8000);
+      ws.on('open', () => ws.send(JSON.stringify({ v: 1, type: 'pair.request', body: { token: begin.token, deviceName: '装扮写入机', devicePublicKey: identity.publicKeyBase64 } })));
+      ws.on('message', (raw) => {
+        let frame = JSON.parse(raw.toString());
+        if (frame.c && frame.e && frame.m) {
+          if (!channel) return;
+          frame = channel.open(frame);
+        }
+        if (frame.type === 'pair.ok') {
+          secret = deriveSessionSecret(identity, Buffer.from(frame.body.serverPublicKey, 'base64'));
+          channel = SecureChannel.forClient(secret);
+          ws.send(JSON.stringify(channel.seal({
+            v: 1, type: 'deco',
+            body: { op: 'set', payload: { frame: firstFrameId, bubble: bubble?.id ?? null, pendants: [], background: null } },
+          })));
+          return;
+        }
+        if (frame.type === 'deco' && frame.body?.op === 'state' && frame.body.payload?.self?.avatar_frame?.id === firstFrameId) {
+          clearTimeout(timer);
+          try { ws.close(); } catch {}
+          resolve(true);
+        }
+      });
+      ws.on('error', () => { clearTimeout(timer); resolve(false); });
+    });
+    // 变量名 frame 被上面复用了，这里用声明顺序保证可用
+    void 0;
+    setOk ? ok('手机上报装扮后主机回推 state') : fail('装扮 set 之后没回推');
+
+    // 收尾：把本机装扮清掉，避免影响下次
+    await post('/deco', { frame: null, bubble: null, pendants: [], background: null });
+  }
+
   const failed = steps.filter((s) => !s.ok);
   console.log('');
   console.log(failed.length === 0 ? '全部通过（' + steps.length + ' 项）' : failed.length + ' 项失败：' + failed.map((s) => s.name).join('、'));

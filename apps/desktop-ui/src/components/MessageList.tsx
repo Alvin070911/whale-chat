@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WhaleMessage } from "../types";
-import { mediaUrl } from "../api";
+import { getApiBase, mediaUrl } from "../api";
 import { bytes, dayLabel, duration, hourMinute } from "../format";
 import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
 import { useSpringScroller } from "../spring";
+import { EASE, MOTION, isReduced, useReducedMotion } from "../motion";
+import type { DecorationDoc } from "../deco/model";
+import { FramedAvatar } from "../deco/AvatarFrame";
+import { DecoBubble } from "../deco/BubbleBox";
+import { PendantLayer } from "../deco/Pendant";
 
 function reasoningTitle(text: string): string {
   const firstLine = text.split("\n").find((line) => line.trim().length > 0) ?? "";
@@ -86,7 +91,6 @@ function VoicePlayer({ message }: { message: WhaleMessage }) {
       <span style={{ display: "grid", placeItems: "center" }}>
         {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
       </span>
-      {/* 播放进度：已播部分高亮，整条是底 */}
       <span className={"voice-track" + (playing ? " playing" : "")} style={{ ["--p" as string]: String(progress) }}>
         <span className="voice-bar">
           {bars.map((height, index) => (
@@ -118,58 +122,36 @@ function FileCard({ message }: { message: WhaleMessage }) {
   );
 }
 
-function Bubble({
-  message,
-  onPreview,
-  mine,
-}: {
-  message: WhaleMessage;
-  onPreview: (url: string) => void;
-  mine: boolean;
-}) {
+function kindOf(message: WhaleMessage): string {
+  return message.type || (message.payload as { type?: string }).type || "text";
+}
+
+/** 气泡里的内容。外层容器（九宫格/挂件）由 renderBubble 统一包。 */
+function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
   const payload = message.payload;
-  const kind = message.type || (payload as { type?: string }).type;
-  if (kind === "system") {
-    return (
-      <div className="msg-row system">
-        <div className="bubble system">{payload.text}</div>
-      </div>
-    );
-  }
+  const kind = kindOf(message);
   if (kind === "sticker") {
-    return <div className="bubble" style={{ fontSize: 34, background: "transparent", border: "none" }}>🐳</div>;
+    return <span style={{ fontSize: 34 }}>🐳</span>;
   }
   if (kind === "image") {
     const url = mediaUrl(payload.mediaId ?? "");
     return (
-      <div className="bubble media">
+      <>
         <img src={url} alt="" onClick={() => onPreview(url)} style={{ cursor: "zoom-in" }} />
         {payload.caption ? <div style={{ padding: "7px 8px 3px" }}>{payload.caption}</div> : null}
-      </div>
+      </>
     );
   }
   if (kind === "video") {
-    return (
-      <div className="bubble media">
-        <video src={mediaUrl(payload.mediaId ?? "")} controls preload="metadata" />
-      </div>
-    );
+    return <video src={mediaUrl(payload.mediaId ?? "")} controls preload="metadata" />;
   }
   if (kind === "voice") {
-    return (
-      <div className="bubble">
-        <VoicePlayer message={message} />
-      </div>
-    );
+    return <VoicePlayer message={message} />;
   }
   if (kind === "file") {
-    return (
-      <div className="bubble">
-        <FileCard message={message} />
-      </div>
-    );
+    return <FileCard message={message} />;
   }
-  return <div className="bubble">{payload.text}</div>;
+  return <>{payload.text}</>;
 }
 
 function statusMark(message: WhaleMessage): string {
@@ -197,6 +179,10 @@ export default function MessageList({
   onRetry,
   group = false,
   chatId,
+  deco,
+  dark = true,
+  flyId,
+  flyFrom,
 }: {
   messages: WhaleMessage[];
   typing: boolean;
@@ -207,10 +193,20 @@ export default function MessageList({
   group?: boolean;
   /** 当前会话 id：变了就瞬间落底，不做动画 */
   chatId?: string;
+  /** 装扮：自己一份、对端一份（规范第 4 章） */
+  deco?: { self: DecorationDoc | null; peer: DecorationDoc | null };
+  dark?: boolean;
+  /** 刚发出的一条：做「飞入」（7.2） */
+  flyId?: string | null;
+  /** 飞入起点（发送按钮的视口矩形） */
+  flyFrom?: { x: number; y: number } | null;
 }) {
   const scroller = useSpringScroller();
   const stickRef = useRef(true);
   const [preview, setPreview] = useState<string | null>(null);
+  const [freshIds, setFreshIds] = useState<string[]>([]);
+  const reduced = useReducedMotion();
+  const base = getApiBase();
 
   // 切会话：直接落底，不跑弹簧
   useEffect(() => {
@@ -255,9 +251,63 @@ export default function MessageList({
     };
   }, [scroller]);
 
+  // 5. 新消息滑入：只在「已经在看这个会话」时给新到的消息加一次入场
+  const seenRef = useRef<Set<string>>(new Set());
+  const chatKeyRef = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (chatKeyRef.current !== chatId) {
+      chatKeyRef.current = chatId;
+      seenRef.current = new Set(messages.map((item) => item.id));
+      setFreshIds([]);
+      return;
+    }
+    const added = messages.filter((item) => !seenRef.current.has(item.id)).map((item) => item.id);
+    for (const item of messages) seenRef.current.add(item.id);
+    if (added.length > 0) setFreshIds(added);
+  }, [messages, chatId]);
+
+  // 2. 发送飞入（7.2）：只对「自己刚发的一条」做，历史/接收一律不做
+  useLayoutEffect(() => {
+    if (!flyId || reduced || isReduced()) return;
+    const target = scroller.contentRef.current?.querySelector<HTMLElement>('[data-mid="' + flyId + '"] .bubble');
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.width === 0) return;
+    const ghost = target.cloneNode(true) as HTMLElement;
+    ghost.classList.add("fly-ghost");
+    ghost.style.width = rect.width + "px";
+    ghost.style.height = rect.height + "px";
+    ghost.style.left = rect.left + "px";
+    ghost.style.top = rect.top + "px";
+    const layer = document.createElement("div");
+    layer.className = "fly-layer";
+    layer.appendChild(ghost);
+    document.body.appendChild(layer);
+    const from = flyFrom ?? { x: rect.left + rect.width / 2, y: window.innerHeight - 40 };
+    const dx = from.x - rect.left - rect.width / 2;
+    const dy = from.y - rect.top - rect.height / 2;
+    target.style.opacity = "0";
+    const animation = ghost.animate(
+      [
+        { transform: "translate(" + dx + "px," + dy + "px) scale(0.55)", opacity: 0.2 },
+        { transform: "translate(0,0) scale(1)", opacity: 1 },
+      ],
+      { duration: MOTION.fly, easing: EASE.enter, fill: "both" },
+    );
+    const cleanup = () => {
+      target.style.opacity = "";
+      layer.remove();
+    };
+    animation.finished.then(cleanup).catch(cleanup);
+    return cleanup;
+  }, [flyId, flyFrom, reduced, scroller]);
+
   let lastDay = "";
   let lastSender = "";
   let lastTs = 0;
+
+  const docFor = (sender: string): DecorationDoc | null =>
+    sender === "pc" ? deco?.self ?? null : deco?.peer ?? null;
 
   return (
     <div className="messages" ref={scroller.containerRef}>
@@ -270,44 +320,68 @@ export default function MessageList({
           const grouped = !showDay && message.sender === lastSender && message.ts - lastTs < 180000;
           lastSender = message.sender;
           lastTs = message.ts;
+          const doc = docFor(message.sender);
+          const kind = kindOf(message);
+          if (kind === "system") {
+            return (
+              <div key={message.id} style={{ display: "contents" }}>
+                {showDay && <div className="day">{day}</div>}
+                <div className="msg-row system">
+                  <div className="bubble system">{message.payload.text}</div>
+                </div>
+              </div>
+            );
+          }
+          const entering = freshIds.includes(message.id) && message.sender !== "pc";
           return (
             <div key={message.id} style={{ display: "contents" }}>
               {showDay && <div className="day">{day}</div>}
-              {message.type === "system" || message.payload.type === "system" ? (
-                <Bubble message={message} onPreview={setPreview} mine={mine} />
-              ) : (
-                <div
-                  className={"msg-row" + (mine ? " mine" : "") + (message.sender === "dsh" ? " dsh" : "")}
-                >
+              <div
+                className={"msg-row" + (mine ? " mine" : "") + (message.sender === "dsh" ? " dsh" : "") + (entering ? " slide-in" : "")}
+                data-mid={message.id}
+              >
+                <FramedAvatar doc={doc} size={32} base={base} className="">
                   <div
                     className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
                     style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
                   >
                     {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
                   </div>
-                  <div className="msg-col">
-                    {group && !grouped && !mine && (
-                      <div className="msg-sender">
-                        {message.sender === "dsh" ? "大肥鱼" : message.sender === "mobile" ? "手机" : "电脑"}
-                      </div>
-                    )}
-                    {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
-                    <Bubble message={message} onPreview={setPreview} mine={mine} />
-                    <div className="msg-meta">
-                      <span>{hourMinute(message.ts)}</span>
-                      {mine && <span>{statusMark(message)}</span>}
-                      <button
-                        className="icon-btn"
-                        style={{ width: 20, height: 20 }}
-                        title="删除消息"
-                        onClick={() => onDelete(message.id)}
-                      >
-                        <TrashIcon size={12} />
-                      </button>
+                  <PendantLayer pendants={doc?.pendants ?? []} scope="avatar" base={base} />
+                </FramedAvatar>
+                <div className="msg-col">
+                  {group && !grouped && !mine && (
+                    <div className="msg-sender">
+                      {message.sender === "dsh" ? "大肥鱼" : message.sender === "mobile" ? "手机" : "电脑"}
                     </div>
+                  )}
+                  {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
+                  <div className="bubble-wrap">
+                    <DecoBubble
+                      doc={doc}
+                      mine={mine}
+                      dark={dark}
+                      base={base}
+                      className={kind === "image" || kind === "video" ? "media" : kind === "sticker" ? "sticker" : ""}
+                    >
+                      {bubbleInner(message, setPreview)}
+                    </DecoBubble>
+                    <PendantLayer pendants={doc?.pendants ?? []} scope="bubble" base={base} />
+                  </div>
+                  <div className="msg-meta">
+                    <span>{hourMinute(message.ts)}</span>
+                    {mine && <span>{statusMark(message)}</span>}
+                    <button
+                      className="icon-btn"
+                      style={{ width: 20, height: 20 }}
+                      title="删除消息"
+                      onClick={() => onDelete(message.id)}
+                    >
+                      <TrashIcon size={12} />
+                    </button>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
           );
         })}

@@ -8,6 +8,8 @@ export interface MediaOptions {
   store: MessageStore;
   mediaDir: string;
   authorize: (request: IncomingMessage) => boolean;
+  /** 装扮资源目录：/deco/* 不需要鉴权（都是随安装包发的公开美术资源）。 */
+  decoDir?: string;
 }
 
 /** 47801：手机上传/下载媒体。会话密钥的 base64 当 Bearer token。 */
@@ -60,11 +62,42 @@ export class MediaHttpServer {
     return record;
   }
 
+  private serveDeco(name: string, response: ServerResponse): void {
+    const dir = this.options.decoDir;
+    if (!dir || !/^[A-Za-z0-9_.-]+$/.test(name) || name.includes("..")) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    const file = path.join(dir, name);
+    if (!existsSync(file) || !statSync(file).isFile()) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    const stat = statSync(file);
+    const ext = path.extname(name).toLowerCase();
+    const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".json" ? "application/json; charset=utf-8" : "application/octet-stream";
+    response.writeHead(200, {
+      "content-type": mime,
+      "content-length": String(stat.size),
+      // 资源名带内容语义，可以放心长缓存
+      "cache-control": "public, max-age=31536000, immutable",
+      "access-control-allow-origin": "*",
+    });
+    createReadStream(file).pipe(response);
+  }
+
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (url.pathname === "/ping") {
       response.writeHead(200, { "content-type": "text/plain" });
       response.end("whalechat-media");
+      return;
+    }
+    // 装扮资源公开可读，不校验 token —— 手机重连时也要能立刻拉到
+    if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/deco/")) {
+      this.serveDeco(url.pathname.slice("/deco/".length), response);
       return;
     }
     if (!this.options.authorize(request)) {

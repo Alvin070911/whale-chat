@@ -1,0 +1,387 @@
+{
+  "version": 2,
+  "base_avatar": 48,
+  "unit": "dp",
+  "frames": [
+    {
+      "id": "frame_halo",
+      "name": "光环",
+      "doc": {
+        "id": "frame_halo",
+        "outer_ratio": 1.4,
+        "inner_safe_ratio": 0.78,
+        "mask_shape": "circle",
+        "layers": [
+          {
+            "role": "behind",
+            "z": -1,
+            "media": {
+              "type": "static",
+              "url": "bundled://deco/frame_halo_b_1.png"
+            },
+            "decoded_bytes_estimate": 166464
+          },
+          {
+            "role": "front",
+            "z": 1,
+            "media": {
+              "type": "static",
+              "url": "bundled://deco/frame_halo_f_1.png"
+            },
+            "decoded_bytes_estimate": 166464
+          }
+        ],
+        "floating": {
+          "enabled": true,
+          "amplitude_dp": 3,
+          "duration_ms": 3000
+        }
+      }
+    },
+    {
+      "id": "frame_cat",
+      "name": "猫耳",
+      "doc": {
+        "id": "frame_cat",
+        "outer_ratio": 1.5,
+        "inner_safe_ratio": 0.8,
+        "mask_shape": "circle",
+        "layers": [
+          {
+            "role": "front",
+            "z": 1,
+            "media": {
+              "type": "static",
+              "url": "bundled://deco/frame_cat_f_1.png"
+            },
+            "decoded_bytes_estimate": 186624
+          }
+        ],
+        "floating": {
+          "enabled": true,
+          "amplitude_dp": 3,
+          "duration_ms": 3000
+        }
+      }
+    },
+    {
+      "id": "frame_flame",
+      "name": "火焰",
+      "doc": {
+        "id": "frame_flame",
+        "outer_ratio": 1.6,
+        "inner_safe_ratio": 0.76,
+        "mask_shape": "circle",
+        "layers": [
+          {
+            "role": "behind",
+            "z": -1,
+            "media": {
+              "type": "static",
+              "url": "bundled://deco/frame_flame_b_1.png"
+            },
+            "decoded_bytes_estimate": 211600
+          },
+          {
+            "role": "front",
+            "z": 1,
+            "media": {
+              "type": "static",
+              "url": "bundled://deco/frame_flame_f_1.png"
+            },
+            "decoded_bytes_estimate": 211600
+          }
+        ],
+        "floating": {
+          "enabled": true,
+          "amplitude_dp": 3,
+          "duration_ms": 3000
+        }
+      }
+    }
+  ],
+  "bubbles": [
+    {
+      "id": "bubble_cloud",
+      "name": "云白",
+      "doc": {
+        "id": "bubble_cloud",
+        "incoming": {
+          "bg_url_android": "bundled://deco/b_in_cloud.9.png",
+          "bg_url_web": "bundled://deco/b_in_cloud_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 15,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#1B2430",
+            "dark": "#1B2430"
+          }
+        },
+        "outgoing": {
+          "bg_url_android": "bundled://deco/b_out_cloud.9.png",
+          "bg_url_web": "bundled://deco/b_out_cloud_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 15,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#FFFFFF",
+            "dark": "#FFFFFF"
+          }
+        },
+        "text_color": {
+          "light": "#1B2430",
+          "dark": "#1B2430"
+        },
+        "bubble_max_width_ratio": 0.62,
+        "gradient_policy": "none"
+      }
+    },
+    {
+      "id": "bubble_mint",
+      "name": "薄荷",
+      "doc": {
+        "id": "bubble_mint",
+        "incoming": {
+          "bg_url_android": "bundled://deco/b_in_mint.9.png",
+          "bg_url_web": "bundled://deco/b_in_mint_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#12352A",
+            "dark": "#12352A"
+          }
+        },
+        "outgoing": {
+          "bg_url_android": "bundled://deco/b_out_mint.9.png",
+          "bg_url_web": "bundled://deco/b_out_mint_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#FFFFFF",
+            "dark": "#FFFFFF"
+          }
+        },
+        "text_color": {
+          "light": "#12352A",
+          "dark": "#12352A"
+        },
+        "bubble_max_width_ratio": 0.62,
+        "gradient_policy": "none"
+      }
+    },
+    {
+      "id": "bubble_cat",
+      "name": "猫耳",
+      "doc": {
+        "id": "bubble_cat",
+        "incoming": {
+          "bg_url_android": "bundled://deco/b_in_cat.9.png",
+          "bg_url_web": "bundled://deco/b_in_cat_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#3A1526",
+            "dark": "#3A1526"
+          }
+        },
+        "outgoing": {
+          "bg_url_android": "bundled://deco/b_out_cat.9.png",
+          "bg_url_web": "bundled://deco/b_out_cat_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#FFFFFF",
+            "dark": "#FFFFFF"
+          }
+        },
+        "text_color": {
+          "light": "#3A1526",
+          "dark": "#3A1526"
+        },
+        "bubble_max_width_ratio": 0.62,
+        "gradient_policy": "none"
+      }
+    },
+    {
+      "id": "bubble_night",
+      "name": "夜航",
+      "doc": {
+        "id": "bubble_night",
+        "incoming": {
+          "bg_url_android": "bundled://deco/b_in_night.9.png",
+          "bg_url_web": "bundled://deco/b_in_night_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#E8EEF9",
+            "dark": "#E8EEF9"
+          }
+        },
+        "outgoing": {
+          "bg_url_android": "bundled://deco/b_out_night.9.png",
+          "bg_url_web": "bundled://deco/b_out_night_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#E8EEF9",
+            "dark": "#E8EEF9"
+          }
+        },
+        "text_color": {
+          "light": "#E8EEF9",
+          "dark": "#E8EEF9"
+        },
+        "bubble_max_width_ratio": 0.62,
+        "gradient_policy": "none"
+      }
+    }
+  ],
+  "pendants": [
+    {
+      "id": "pendant_star",
+      "name": "星星",
+      "doc": {
+        "id": "pendant_star",
+        "anchor": "bubble_top_right@outer",
+        "offset": {
+          "x": -8,
+          "y": -10
+        },
+        "size_dp": 24,
+        "media": {
+          "type": "static",
+          "url": "bundled://deco/pendant_star.png"
+        },
+        "motion": {
+          "type": "float",
+          "amplitude_dp": 5,
+          "duration_ms": 3000
+        }
+      }
+    },
+    {
+      "id": "pendant_heart",
+      "name": "爱心",
+      "doc": {
+        "id": "pendant_heart",
+        "anchor": "bubble_top_left@outer",
+        "offset": {
+          "x": -8,
+          "y": -10
+        },
+        "size_dp": 24,
+        "media": {
+          "type": "static",
+          "url": "bundled://deco/pendant_heart.png"
+        },
+        "motion": {
+          "type": "float",
+          "amplitude_dp": 5,
+          "duration_ms": 3000
+        }
+      }
+    },
+    {
+      "id": "pendant_sparkle",
+      "name": "闪光",
+      "doc": {
+        "id": "pendant_sparkle",
+        "anchor": "bubble_bottom_right@outer",
+        "offset": {
+          "x": -6,
+          "y": -8
+        },
+        "size_dp": 24,
+        "media": {
+          "type": "static",
+          "url": "bundled://deco/pendant_sparkle.png"
+        },
+        "motion": {
+          "type": "float",
+          "amplitude_dp": 5,
+          "duration_ms": 3000
+        }
+      }
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "bg_none",
+      "name": "无",
+      "colors": []
+    },
+    {
+      "id": "bg_aurora",
+      "name": "极光",
+      "colors": [
+        "#3FD2C7",
+        "#7C5CFF",
+        "#22D3EE"
+      ]
+    },
+    {
+      "id": "bg_sunset",
+      "name": "落日",
+      "colors": [
+        "#FFB86B",
+        "#FF6B9D",
+        "#8B5CF6"
+      ]
+    },
+    {
+      "id": "bg_forest",
+      "name": "森林",
+      "colors": [
+        "#34D399",
+        "#0EA5A5",
+        "#1E3A34"
+      ]
+    }
+  ]
+}

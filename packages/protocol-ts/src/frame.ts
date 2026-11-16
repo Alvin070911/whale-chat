@@ -74,6 +74,8 @@ export interface CallFrame extends FrameBase {
 }
 /** 空间：一条帧走所有操作，payload 是任意 JSON。 */
 export interface SpaceFrame extends FrameBase { type: "space"; op: string; payload: Json }
+/** 装扮：同样用 op + payload，op 有 set / get / catalog / state。 */
+export interface DecoFrame extends FrameBase { type: "deco"; op: string; payload: Json }
 export interface PingFrame extends FrameBase { type: "ping" }
 export interface PongFrame extends FrameBase { type: "pong" }
 export interface ErrorFrame extends FrameBase { type: "error"; code: string; message: string }
@@ -81,7 +83,7 @@ export interface ErrorFrame extends FrameBase { type: "error"; code: string; mes
 export type WireFrame =
   | HelloFrame | WelcomeFrame | PairRequestFrame | PairOkFrame | MessageFrame
   | AckFrame | TypingFrame | SyncRequestFrame | SyncResponseFrame | ConversationsFrame
-  | DeleteFrame | CallFrame | SpaceFrame | PingFrame | PongFrame | ErrorFrame;
+  | DeleteFrame | CallFrame | SpaceFrame | DecoFrame | PingFrame | PongFrame | ErrorFrame;
 
 export function frameToJson(frame: WireFrame): Json {
   return {
@@ -133,6 +135,7 @@ function bodyToJson(frame: WireFrame): Json {
     case "delete":
       return { messageId: frame.messageId, chatId: frame.chatId };
     case "space":
+    case "deco":
       return { op: frame.op, payload: frame.payload };
     case "ping":
     case "pong":
@@ -247,6 +250,7 @@ export function frameFromJson(json: Json): WireFrame {
         chatId: reqString(body, "chatId"),
       };
     case "space":
+    case "deco":
       return {
         ...base,
         type,

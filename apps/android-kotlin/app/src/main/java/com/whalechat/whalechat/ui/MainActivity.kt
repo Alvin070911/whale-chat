@@ -45,8 +45,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.graphics.toArgb
 import com.whalechat.whalechat.net.VoiceRecorder
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,7 +76,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -79,6 +102,14 @@ import com.whalechat.whalechat.net.WhaleClient
 import com.whalechat.whalechat.protocol.ChatMessage
 import com.whalechat.whalechat.protocol.ConversationInfo
 import com.whalechat.whalechat.protocol.PairingPayload
+import com.whalechat.whalechat.ui.deco.ChatBackdrop
+import com.whalechat.whalechat.ui.deco.Decoration
+import com.whalechat.whalechat.ui.deco.FramedAvatar
+import com.whalechat.whalechat.ui.deco.NineSlicePainter
+import com.whalechat.whalechat.ui.deco.PendantOverlay
+import com.whalechat.whalechat.ui.deco.loadDecoBitmap
+import com.whalechat.whalechat.ui.deco.parseColor
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,6 +138,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Whale.init(applicationContext)
+        // 3.5.1：用户手动覆盖优先，否则跟随系统（areAnimatorsEnabled + 动画倍率）
+        Motion.override = when (Whale.prefs.motionMode) {
+            "reduced" -> true
+            "full" -> false
+            else -> null
+        }
         Notifications.ensureChannel(applicationContext)
         Notifications.quietFrom = Whale.prefs.quietFrom
         Notifications.quietTo = Whale.prefs.quietTo
@@ -328,6 +365,7 @@ internal fun ChatScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showTheme by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    var emojiOpen by remember { mutableStateOf(false) }
     val recorderContext = LocalContext.current
     val recorder = remember { VoiceRecorder(recorderContext) }
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
@@ -340,6 +378,10 @@ internal fun ChatScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val decoState by client.deco.collectAsState()
+    val reduced = remember { Motion.isReduced(context) }
+    // 第一次进入这个会话时整屏都算「已见」，只有之后新到的才播入场
+    val seenIds = remember(chatId) { mutableSetOf<String>().apply { addAll(shown.map { it.id }) } }
 
     LaunchedEffect(chatId) { client.selectChat(chatId) }
     // 切换会话时直接落到最底，不做滚动动画
@@ -365,13 +407,18 @@ internal fun ChatScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
+    ChatBackdrop(
+        background = decoState?.self?.background,
+        reduced = reduced,
+        modifier = Modifier.matchParentSize(),
+    )
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .background(WhaleColors.current.bg),
+            .background(WhaleColors.current.bg.copy(alpha = 0.86f)),
     ) {
         Row(
             modifier = Modifier
@@ -525,7 +572,17 @@ internal fun ChatScreen(
         ) {
             val groupChat = conversations.firstOrNull { it.id == chatId }?.kind == "group"
             items(shown, key = { it.id }) { message ->
-                MessageRow(context, client, message, groupChat)
+                val isNew = remember(message.id) { !seenIds.contains(message.id) }
+                SideEffect { seenIds.add(message.id) }
+                MessageRow(
+                    context = context,
+                    client = client,
+                    message = message,
+                    group = groupChat,
+                    doc = decoState?.of(message.sender == "mobile"),
+                    reduced = reduced,
+                    animateEnter = isNew,
+                )
             }
             if (typing) {
                 item {
@@ -539,12 +596,43 @@ internal fun ChatScreen(
             }
         }
 
+        // 4. 表情面板：滑入 + 淡入，不是直接蹦出来
+        AnimatedVisibility(
+            visible = emojiOpen,
+            enter = slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(Motion.ENTER, easing = Motion.EASE_ENTER)) + fadeIn(tween(Motion.ENTER)),
+            exit = slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = tween(Motion.FAST)) + fadeOut(tween(Motion.FAST)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf("🐳", "😊", "🥲", "😴", "👍", "🎉", "🌙", "🍜").forEach { emoji ->
+                    Text(
+                        emoji,
+                        fontSize = 20.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                input += emoji
+                                emojiOpen = false
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
+            TextButton(onClick = { emojiOpen = !emojiOpen }) {
+                Text("🙂", fontSize = 17.sp)
+            }
             var attachOpen by remember { mutableStateOf(false) }
             Box {
                 TextButton(onClick = { attachOpen = true }) {
@@ -570,16 +658,61 @@ internal fun ChatScreen(
                     })
                 }
             }
+            // 1. 聚焦动效：边框颜色和高亮渐变都走 animate，不瞬变
+            val interaction = remember { MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
+            val focusColor by animateColorAsState(
+                targetValue = if (focused) WhaleColors.current.accent else WhaleColors.current.surface2,
+                animationSpec = tween(Motion.FAST, easing = Motion.EASE_STANDARD),
+                label = "focus",
+            )
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
                 maxLines = 4,
+                interactionSource = interaction,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = focusColor,
+                    unfocusedBorderColor = WhaleColors.current.surface2,
+                ),
                 placeholder = { Text(if (chatId == "chat") "发消息…" else "和她说点什么…", fontSize = 13.sp) },
                 shape = RoundedCornerShape(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Surface(
+            // 6. 录音波纹：录的时候一圈圈扩散
+            Box(contentAlignment = Alignment.Center) {
+                if (recording && !reduced) {
+                    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "ripple")
+                    val scale by pulse.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 2.1f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = tween(1200, easing = Motion.EASE_STANDARD),
+                        ),
+                        label = "ripple-scale",
+                    )
+                    val alpha by pulse.animateFloat(
+                        initialValue = 0.5f,
+                        targetValue = 0f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = tween(1200, easing = Motion.EASE_STANDARD),
+                        ),
+                        label = "ripple-alpha",
+                    )
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                            }
+                            .clip(CircleShape)
+                            .background(WhaleColors.current.danger),
+                    )
+                }
+                Surface(
                 shape = CircleShape,
                 color = if (recording) WhaleColors.current.danger else WhaleColors.current.surface2,
                 modifier = Modifier
@@ -616,12 +749,23 @@ internal fun ChatScreen(
                 )
                 }
             }
+            }
             Spacer(Modifier.width(6.dp))
+            // 7. 发送按钮状态：由灰到亮时带一点弹
+            val sendScale by animateFloatAsState(
+                targetValue = if (input.isNotBlank()) 1f else 0.94f,
+                animationSpec = tween(Motion.FAST, easing = Motion.EASE_SPRING_SOFT),
+                label = "send-scale",
+            )
             Surface(
                 shape = CircleShape,
                 color = if (input.isBlank()) WhaleColors.current.surface2 else WhaleColors.current.accent,
                 modifier = Modifier
                     .size(42.dp)
+                    .graphicsLayer {
+                        scaleX = sendScale
+                        scaleY = sendScale
+                    }
                     .clip(CircleShape)
                     .clickable(enabled = input.isNotBlank()) {
                         client.sendText(input)
@@ -641,7 +785,7 @@ internal fun ChatScreen(
         }
 
         if (showTheme) {
-            ThemeDialog(onClose = { showTheme = false })
+            ThemeDialog(client, onClose = { showTheme = false })
         }
 
     }
@@ -650,7 +794,7 @@ internal fun ChatScreen(
 }
 
 @Composable
-private fun ThemeDialog(onClose: () -> Unit) {
+private fun ThemeDialog(client: WhaleClient, onClose: () -> Unit) {
     val accents = listOf(
         "B 站粉" to Color(0xFFFB7299),
         "B 站蓝" to Color(0xFF00A1D6),
@@ -677,7 +821,9 @@ private fun ThemeDialog(onClose: () -> Unit) {
                         },
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
+                DecoPicker(client)
+                Spacer(Modifier.height(14.dp))
                 Text("免打扰（留空不启用）", fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -732,6 +878,170 @@ private fun ThemeDialog(onClose: () -> Unit) {
     )
 }
 
+@Composable
+private fun DecoPicker(client: WhaleClient) {
+    val catalog by client.decoCatalog.collectAsState()
+    val context = LocalContext.current
+    val reduced = remember { Motion.isReduced(context) }
+    var frame by remember { mutableStateOf(Whale.prefs.decoFrame) }
+    var bubble by remember { mutableStateOf(Whale.prefs.decoBubble) }
+    var background by remember { mutableStateOf(Whale.prefs.decoBackground) }
+    var pendants by remember { mutableStateOf(Whale.prefs.decoPendants) }
+
+    fun push() {
+        Whale.prefs.decoFrame = frame
+        Whale.prefs.decoBubble = bubble
+        Whale.prefs.decoBackground = background
+        Whale.prefs.decoPendants = pendants
+        Whale.prefs.decoTouched = true
+        client.sendDeco(
+            com.whalechat.whalechat.ui.deco.DecoSelection(
+                enable = Whale.prefs.decoEnable,
+                frame = frame.ifEmpty { null },
+                bubble = bubble.ifEmpty { null },
+                pendants = pendants,
+                background = background.ifEmpty { null },
+            ),
+        )
+    }
+
+    fun rows(key: String): List<kotlinx.serialization.json.JsonObject> {
+        val arr = catalog?.get(key) as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return arr.mapNotNull { it as? kotlinx.serialization.json.JsonObject }
+    }
+
+    fun text(entry: kotlinx.serialization.json.JsonObject, key: String): String? =
+        (entry[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+
+    fun previewUrl(entry: kotlinx.serialization.json.JsonObject): String? {
+        val doc = entry["doc"] as? kotlinx.serialization.json.JsonObject ?: return null
+        val layers = doc["layers"] as? kotlinx.serialization.json.JsonArray
+        val first = layers?.firstOrNull() as? kotlinx.serialization.json.JsonObject
+        val media = (first?.get("media") ?: doc["media"]) as? kotlinx.serialization.json.JsonObject
+        val url = (media?.get("url") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: return null
+        return client.decoUrl(url)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("装扮", fontSize = 13.sp)
+        if (catalog == null) {
+            Text("还没拿到装扮目录，连上电脑后自动加载", fontSize = 11.sp, color = WhaleColors.current.muted)
+        }
+
+        if (rows("frames").isNotEmpty()) {
+            Text("头像框", fontSize = 11.sp, color = WhaleColors.current.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DecoChip("不戴", frame.isEmpty(), reduced) { frame = ""; push() }
+                rows("frames").take(3).forEach { entry ->
+                    val id = text(entry, "id") ?: return@forEach
+                    DecoChip(text(entry, "name") ?: id, frame == id, reduced, previewUrl(entry)) { frame = id; push() }
+                }
+            }
+        }
+
+        if (rows("bubbles").isNotEmpty()) {
+            Text("气泡", fontSize = 11.sp, color = WhaleColors.current.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DecoChip("默认", bubble.isEmpty(), reduced) { bubble = ""; push() }
+                rows("bubbles").take(4).forEach { entry ->
+                    val id = text(entry, "id") ?: return@forEach
+                    DecoChip(text(entry, "name") ?: id, bubble == id, reduced) { bubble = id; push() }
+                }
+            }
+        }
+
+        if (rows("pendants").isNotEmpty()) {
+            Text("挂件（最多 3 个）", fontSize = 11.sp, color = WhaleColors.current.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows("pendants").take(3).forEach { entry ->
+                    val id = text(entry, "id") ?: return@forEach
+                    DecoChip(text(entry, "name") ?: id, pendants.contains(id), reduced, previewUrl(entry)) {
+                        pendants = if (pendants.contains(id)) pendants - id else (pendants + id).take(3)
+                        push()
+                    }
+                }
+            }
+        }
+
+        if (rows("backgrounds").isNotEmpty()) {
+            Text("聊天背景", fontSize = 11.sp, color = WhaleColors.current.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DecoChip("无", background.isEmpty(), reduced) { background = ""; push() }
+                rows("backgrounds")
+                    .filter { text(it, "id") != "bg_none" }
+                    .take(3)
+                    .forEach { entry ->
+                        val id = text(entry, "id") ?: return@forEach
+                        DecoChip(text(entry, "name") ?: id, background == id, reduced) { background = id; push() }
+                    }
+            }
+        }
+
+        Text("动效", fontSize = 11.sp, color = WhaleColors.current.muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "跟随系统", "full" to "全开", "reduced" to "减弱").forEach { pair ->
+                val on = Whale.prefs.motionMode == pair.first
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (on) WhaleColors.current.accent else WhaleColors.current.surface2,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            Whale.prefs.motionMode = pair.first
+                            Motion.override = when (pair.first) {
+                                "reduced" -> true
+                                "full" -> false
+                                else -> null
+                            }
+                        },
+                ) {
+                    Text(
+                        pair.second,
+                        fontSize = 11.sp,
+                        color = if (on) Color.White else WhaleColors.current.text,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DecoChip(
+    label: String,
+    selected: Boolean,
+    reduced: Boolean,
+    imageUrl: String? = null,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) WhaleColors.current.accent else WhaleColors.current.surface2,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() },
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            if (imageUrl != null) {
+                com.whalechat.whalechat.ui.deco.DecoImage(
+                    url = imageUrl,
+                    modifier = Modifier.size(24.dp),
+                    reduced = reduced,
+                )
+            }
+            Text(
+                label,
+                fontSize = 10.sp,
+                color = if (selected) Color.White else WhaleColors.current.text,
+            )
+        }
+    }
+}
+
 private fun conversationTitle(conversations: List<ConversationInfo>, chatId: String): String =
     conversations.firstOrNull { it.id == chatId }?.title ?: "聊天"
 
@@ -762,7 +1072,40 @@ private fun queryName(context: Context, uri: Uri): String? {
 }
 
 @Composable
-private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessage, group: Boolean = false) {
+private fun RowAvatar(doc: Decoration?, reduced: Boolean, mine: Boolean, ai: Boolean) {
+    FramedAvatar(
+        frame = if (doc?.enabled == true) doc.frame else null,
+        size = 30.dp,
+        reduced = reduced,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (ai) WhaleColors.current.ai else WhaleColors.current.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (ai) "🐳" else "💬", fontSize = 14.sp)
+        }
+        PendantOverlay(
+            pendants = doc?.pendants ?: emptyList(),
+            scope = "avatar",
+            reduced = reduced,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun MessageRow(
+    context: Context,
+    client: WhaleClient,
+    message: ChatMessage,
+    group: Boolean = false,
+    doc: Decoration? = null,
+    reduced: Boolean = false,
+    animateEnter: Boolean = false,
+) {
     val mine = message.sender == "mobile"
     if (message.type == "system") {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -779,10 +1122,30 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
         return
     }
 
+    // 5. 新消息滑入：只在「第一次被组合」的那条上播一次
+    val enter = remember { Animatable(if (animateEnter && !reduced) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (enter.value < 1f) {
+            enter.animateTo(1f, tween(durationMillis = Motion.ENTER, easing = Motion.EASE_ENTER))
+        }
+    }
+    val density = LocalDensity.current
+    val enterPx = with(density) { Motion.SLIDE_DP.dp.toPx() }
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * enterPx
+            },
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom,
     ) {
+        if (!mine) {
+            RowAvatar(doc, reduced, false, message.sender == "dsh")
+            Spacer(Modifier.width(6.dp))
+        }
         Column(
             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             modifier = Modifier.widthIn(max = 300.dp),
@@ -803,28 +1166,14 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                 ReasoningBox(message.reasoning ?: "")
                 Spacer(Modifier.height(4.dp))
             }
-            Surface(
-                color = when {
-                    mine -> WhaleColors.current.mine
-                    message.sender == "dsh" -> WhaleColors.current.ai
-                    else -> WhaleColors.current.other
-                },
-                shape = RoundedCornerShape(Whale.bubbleState.value.dp),
-            ) {
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    when (message.type) {
-                        "image" -> ImageBubble(context, client, message)
-                        "voice" -> VoiceBubble(context, client, message, mine)
-                        "video", "file" -> FileBubble(context, client, message, mine)
-                        "sticker" -> Text("🐳", fontSize = 28.sp)
-                        else -> Text(
-                            message.text(),
-                            color = if (mine) Color.White else WhaleColors.current.text,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
-                        )
-                    }
-                }
+            Box {
+                BubbleSurface(context, client, message, mine, doc, reduced)
+                PendantOverlay(
+                    pendants = doc?.pendants ?: emptyList(),
+                    scope = "bubble",
+                    reduced = reduced,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -848,6 +1197,93 @@ private fun MessageRow(context: Context, client: WhaleClient, message: ChatMessa
                         modifier = Modifier.clickable { client.retry(message) },
                     )
                 }
+            }
+        }
+        if (mine) {
+            Spacer(Modifier.width(6.dp))
+            RowAvatar(doc, reduced, true, false)
+        }
+    }
+}
+
+/** 气泡本体：有装扮走九宫格，没有就走原来的圆角 Surface。 */
+@Composable
+private fun BubbleSurface(
+    context: Context,
+    client: WhaleClient,
+    message: ChatMessage,
+    mine: Boolean,
+    doc: Decoration?,
+    reduced: Boolean,
+) {
+    val theme = doc?.takeIf { it.enabled }?.bubble
+    val side = if (mine) theme?.outgoing else theme?.incoming
+    // 没有深色资源时底图没变，文字色也沿用浅色那套，避免白底白字
+    val hasDark = !side?.bgUrlDarkWeb.isNullOrEmpty()
+    val themed = if (side == null) null else parseColor(
+        if (hasDark) (side.textDark ?: side.textLight ?: "#1B2430")
+        else (side.textLight ?: "#1B2430"),
+    )
+    val ink = themed ?: (if (mine) Color.White else WhaleColors.current.text)
+    val content: @Composable () -> Unit = {
+        when (message.type) {
+            "image" -> ImageBubble(context, client, message)
+            "voice" -> VoiceBubble(context, client, message, mine, ink)
+            "video", "file" -> FileBubble(context, client, message, mine, ink)
+            "sticker" -> Text("🐳", fontSize = 28.sp)
+            else -> Text(
+                message.text(),
+                color = ink,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+            )
+        }
+    }
+
+    if (theme == null || side == null) {
+        Surface(
+            color = when {
+                mine -> WhaleColors.current.mine
+                message.sender == "dsh" -> WhaleColors.current.ai
+                else -> WhaleColors.current.other
+            },
+            shape = RoundedCornerShape(Whale.bubbleState.value.dp),
+        ) {
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { content() }
+        }
+        return
+    }
+
+    val bitmap by produceState<ImageBitmap?>(null, side.bgUrlWeb) {
+        value = loadDecoBitmap(context, side.bgUrlWeb)
+    }
+    val density = LocalDensity.current
+    val borderPx = with(density) { side.borderWidthDp.dp.toPx() }
+    val painter = bitmap?.let { bmp ->
+        remember(bmp, side.slice, borderPx) { NineSlicePainter(bmp, side.slice, borderPx) }
+    }
+    val pad = { value: Float -> (value - side.borderWidthDp).coerceAtLeast(0f).dp }
+
+    Box(
+        Modifier
+            .drawBehind {
+                val p = painter
+                if (p != null) {
+                    with(p) { draw(size) }
+                }
+            }
+            .padding(
+                start = pad(side.padLeft),
+                end = pad(side.padRight),
+                top = pad(side.padTop),
+                bottom = pad(side.padBottom),
+            ),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalContentColor provides ink,
+        ) {
+            Box(Modifier.widthIn(max = 260.dp)) {
+                content()
             }
         }
     }
@@ -901,9 +1337,15 @@ private fun ImageBubble(context: Context, client: WhaleClient, message: ChatMess
 }
 
 @Composable
-private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessage, mine: Boolean) {
-    val titleColor = if (mine) Color.White else WhaleColors.current.text
-    val subColor = if (mine) Color.White.copy(alpha = 0.85f) else WhaleColors.current.muted
+private fun FileBubble(
+    context: Context,
+    client: WhaleClient,
+    message: ChatMessage,
+    mine: Boolean,
+    tint: Color? = null,
+) {
+    val titleColor = tint ?: if (mine) Color.White else WhaleColors.current.text
+    val subColor = (tint ?: if (mine) Color.White else WhaleColors.current.muted).copy(alpha = 0.78f)
     val scope = rememberCoroutineScope()
     Row(
         modifier = Modifier
@@ -939,8 +1381,14 @@ private fun FileBubble(context: Context, client: WhaleClient, message: ChatMessa
 }
 
 @Composable
-private fun VoiceBubble(context: Context, client: WhaleClient, message: ChatMessage, mine: Boolean) {
-    val voiceColor = if (mine) Color.White else WhaleColors.current.text
+private fun VoiceBubble(
+    context: Context,
+    client: WhaleClient,
+    message: ChatMessage,
+    mine: Boolean,
+    tint: Color? = null,
+) {
+    val voiceColor = tint ?: if (mine) Color.White else WhaleColors.current.text
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }

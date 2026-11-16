@@ -85,6 +85,16 @@ object Wire {
             },
         ).toString()
 
+    /** 装扮：和 space 同构，op + payload。 */
+    fun deco(op: String, payload: JsonObject = JsonObject(emptyMap())): String =
+        frame(
+            "deco",
+            buildJsonObject {
+                put("op", JsonPrimitive(op))
+                put("payload", payload)
+            },
+        ).toString()
+
     fun message(message: ChatMessage): JsonObject = frame("msg", message.toJson())
 
     fun ack(messageId: String, status: String): String =

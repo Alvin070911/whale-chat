@@ -7,6 +7,9 @@ import QRCode from "qrcode";
 import SpaceView, { NotifyPanel } from "./components/SpaceView";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
+import { ChatBackground } from "./deco/ChatBackground";
+import { normalizeDecoDoc, type DecoCatalog, type DecorationDoc, type DecoSelection } from "./deco/model";
+import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
@@ -64,6 +67,12 @@ export default function App() {
   const [deviceList, setDeviceList] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
   const [trayMuted, setTrayMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [deco, setDeco] = useState<{ self: DecorationDoc | null; peer: DecorationDoc | null }>({ self: null, peer: null });
+  const [decoCatalog, setDecoCatalog] = useState<DecoCatalog | null>(null);
+  const [decoSelection, setDecoSelection] = useState<DecoSelection | null>(null);
+  const [flyTarget, setFlyTarget] = useState<{ id: string; from: { x: number; y: number } } | null>(null);
+  const pendingFly = useRef<{ x: number; y: number } | null>(null);
+  const reducedMotion = useReducedMotion();
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<WhaleMessage[] | null>(null);
@@ -100,6 +109,21 @@ export default function App() {
     }
   }, []);
 
+  /** 拉一次装扮（自己 + 对端）以及目录/选择，供设置页和渲染共用。 */
+  const loadDeco = useCallback(async () => {
+    try {
+      const data = await api.deco();
+      setDeco({
+        self: normalizeDecoDoc(data.self),
+        peer: normalizeDecoDoc(data.peer),
+      });
+      setDecoCatalog(data.catalog);
+      setDecoSelection(data.selection);
+    } catch {
+      // 装扮拉不到不影响聊天（3.6：装扮加载永不允许阻塞消息渲染）
+    }
+  }, []);
+
   useEffect(() => {
     window.whale?.info().then((info) => setVersion(info.version)).catch(() => undefined);
   }, []);
@@ -120,8 +144,10 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      let base = "http://127.0.0.1:47802";
-      if (window.whale) {
+      // 调试用：浏览器里打开 ?api=http://127.0.0.1:47902 可以连到另一台主机实例
+      const override = new URLSearchParams(location.search).get("api");
+      let base = override && /^http:\/\/127\.0\.0\.1:\d+$/.test(override) ? override : "http://127.0.0.1:47802";
+      if (window.whale && !override) {
         try {
           const info = await window.whale.info();
           base = info.apiBase;
@@ -131,6 +157,7 @@ export default function App() {
       }
       setApiBase(base);
       try {
+        void loadDeco();
         const snapshot = await api.state();
         applySnapshot(snapshot);
         const stored = localStorage.getItem("whale.active") ?? "chat";
@@ -187,6 +214,12 @@ export default function App() {
           }
           if (message.chatId === activeRef.current && message.sender === "pc") {
             setFailedSends((current) => current.filter((row) => row.text !== message.payload.text));
+            const from = pendingFly.current;
+            if (from) {
+              pendingFly.current = null;
+              setFlyTarget({ id: message.id, from });
+              window.setTimeout(() => setFlyTarget(null), 900);
+            }
           }
           if (message.chatId === activeRef.current) {
             setMessages((current) => {
@@ -233,6 +266,9 @@ export default function App() {
         case "typing":
           setTyping(Boolean((data as unknown as { typing: boolean }).typing));
           break;
+        case "deco":
+          void loadDeco();
+          break;
         case "pairing":
           setPairing((data as unknown as { pairing: PairingState | null }).pairing);
           break;
@@ -278,6 +314,8 @@ export default function App() {
     if (prefs.accent) root.style.setProperty("--accent", String(prefs.accent));
     if (prefs.bubbleRadius) root.style.setProperty("--bubble-radius", Number(prefs.bubbleRadius) + "px");
     if (prefs.fontSize) root.style.setProperty("--font-size", Number(prefs.fontSize) + "px");
+    const motionPref = (prefs as { motion?: string }).motion;
+    setMotionPref(motionPref === "reduced" ? "reduced" : motionPref === "full" ? "full" : "auto");
   }, [prefs]);
 
   useEffect(() => {
@@ -432,7 +470,8 @@ export default function App() {
         }
       >
         {tab === "chat" && (
-          <>
+          <div className="chat-surface">
+            <ChatBackground doc={deco.self?.chat_background ?? null} />
             <header className="chat-header">
               <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? <WhaleLogo size={20} /> : <ChatIcon size={18} />}</div>
               <div>
@@ -494,6 +533,10 @@ export default function App() {
 
             <MessageList
               chatId={active}
+              deco={deco}
+              dark={(prefs.theme as string) !== "light"}
+              flyId={flyTarget?.id ?? null}
+              flyFrom={flyTarget?.from ?? null}
               messages={messages}
               typing={typing}
               failed={failedSends.filter((item) => item.chatId === active)}
@@ -511,7 +554,10 @@ export default function App() {
 
             <Composer
               chatId={active}
-              onSent={() => undefined}
+              onSent={(from) => {
+                if (reducedMotion || !from) return;
+                pendingFly.current = from;
+              }}
               onToast={showToast}
               onSendFailed={(text) =>
                 setFailedSends((current) => [
@@ -520,7 +566,7 @@ export default function App() {
                 ])
               }
             />
-          </>
+          </div>
         )}
 
         {tab === "contacts" && (

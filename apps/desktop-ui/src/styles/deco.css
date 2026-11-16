@@ -1,0 +1,312 @@
+/* ==========================================================================
+   装扮渲染 —— 规范第 6 章 / 3.2 图层树
+   ========================================================================== */
+
+/* ---- 头像框：三层结构 ---- */
+.avatar-slot {
+  position: relative;
+  flex: none;
+  display: block;
+}
+.avatar-slot > .avatar-slot-core {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: block;
+}
+.avatar-slot > .avatar-slot-core > .avatar {
+  width: 100% !important;
+  height: 100% !important;
+}
+.avatar-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.avatar-frame.behind {
+  z-index: 15;
+}
+.avatar-frame.front {
+  z-index: 25;
+}
+.avatar-frame.float {
+  animation: deco-float var(--deco-float-dur, var(--duration-deco-float)) var(--ease-standard) infinite alternate;
+}
+@keyframes deco-float {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, calc(var(--deco-float, 3px) * -1), 0);
+  }
+}
+
+/* ---- 挂件（z30，不拦触摸） ---- */
+.pendant-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  display: block;
+}
+.pendant {
+  position: absolute;
+  translate: -50% -50%;
+  display: block;
+  pointer-events: none;
+}
+.pendant img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.pendant[data-anchor="bubble_top_left"] {
+  left: 0;
+  top: 0;
+  margin-left: var(--ox, 0);
+  margin-top: var(--oy, 0);
+}
+.pendant[data-anchor="bubble_top_right"] {
+  right: 0;
+  top: 0;
+  margin-right: var(--ox, 0);
+  margin-top: var(--oy, 0);
+}
+.pendant[data-anchor="bubble_bottom_left"] {
+  left: 0;
+  bottom: 0;
+  margin-left: var(--ox, 0);
+  margin-bottom: var(--oy, 0);
+}
+.pendant[data-anchor="bubble_bottom_right"] {
+  right: 0;
+  bottom: 0;
+  margin-right: var(--ox, 0);
+  margin-bottom: var(--oy, 0);
+}
+.pendant[data-anchor="avatar_top_center"] {
+  left: 50%;
+  top: 0;
+  margin-top: var(--oy, 0);
+}
+.pendant[data-anchor="avatar_bottom_center"] {
+  left: 50%;
+  bottom: 0;
+  margin-bottom: var(--oy, 0);
+}
+.pendant[data-anchor="avatar_left_center"] {
+  left: 0;
+  top: 50%;
+  margin-left: var(--ox, 0);
+}
+.pendant[data-anchor="avatar_right_center"] {
+  right: 0;
+  top: 50%;
+  margin-right: var(--ox, 0);
+}
+.pendant-float {
+  animation: pendant-float var(--dur, var(--duration-deco-float)) var(--ease-standard) infinite alternate;
+}
+@keyframes pendant-float {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, calc(var(--amp, 5px) * -1), 0);
+  }
+}
+.pendant-spin {
+  animation: pendant-spin calc(var(--dur, 3000ms) * 2) var(--ease-linear) infinite;
+}
+@keyframes pendant-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- 九宫格气泡 ---- */
+.bubble-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+.bubble.deco {
+  /* border-image 自带圆角，必须清掉基础样式的 radius/背景，否则叠一层双角 */
+  border-radius: 0;
+  background: transparent;
+  background-clip: border-box;
+  max-width: 100%;
+  word-break: break-word;
+}
+.bubble.deco.media {
+  padding: 0;
+  overflow: visible;
+}
+.bubble.deco img,
+.bubble.deco video {
+  border-radius: 6px;
+  max-width: 100%;
+  display: block;
+}
+.bubble.deco .voice-card {
+  color: inherit;
+}
+.bubble.deco .voice-bar span {
+  background: currentColor;
+  opacity: 0.45;
+}
+.bubble.deco .file-card {
+  color: inherit;
+}
+
+/* ---- 聊天面板容器：背景层要有个参照物 ---- */
+.chat-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  isolation: isolate;
+}
+.chat-surface > .chat-header,
+.chat-surface > .messages,
+.chat-surface > .composer-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- 聊天背景动态装饰（7.8，只动 transform） ---- */
+.chat-bg {
+  position: absolute;
+  inset: -18%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.13;
+  filter: blur(48px) saturate(1.2);
+  contain: strict;
+}
+[data-theme="dark"] .chat-bg {
+  opacity: 0.2;
+}
+.chat-bg-blob {
+  position: absolute;
+  width: 38%;
+  height: 38%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--c, #3fd2c7), transparent 68%);
+  will-change: transform;
+  animation-name: bg-drift;
+  animation-timing-function: var(--ease-linear);
+  animation-iteration-count: infinite;
+}
+.chat-bg-blob:nth-child(1) {
+  left: 2%;
+  top: 6%;
+}
+.chat-bg-blob:nth-child(2) {
+  right: 4%;
+  top: 28%;
+  animation-direction: alternate-reverse;
+}
+.chat-bg-blob:nth-child(3) {
+  left: 26%;
+  bottom: 2%;
+  animation-direction: reverse;
+}
+@keyframes bg-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(14%, -10%, 0) scale(1.12);
+  }
+  66% {
+    transform: translate3d(-8%, 12%, 0) scale(0.94);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.chat-bg.still .chat-bg-blob {
+  animation: none;
+}
+
+/* ---- 装扮选择器 ---- */
+.deco-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.deco-card {
+  position: relative;
+  border: 1px solid var(--line, #2a3550);
+  border-radius: 12px;
+  background: var(--surface2, #1b2334);
+  padding: 8px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text, #dfe7f5);
+  transition: transform var(--duration-fast) var(--ease-spring-soft),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.deco-card:hover {
+  transform: translateY(-2px);
+}
+.deco-card.on {
+  border-color: var(--accent, #4f8cff);
+  box-shadow: 0 0 0 1px var(--accent, #4f8cff) inset;
+}
+.deco-card .deco-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+}
+/* 里面这颗是「头像」本身，比整框小一圈，框才有一圈露在外面 */
+.deco-card .deco-thumb::before {
+  content: "";
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7cc7ff, #3f6cff);
+}
+.deco-card .deco-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.deco-card .deco-bub {
+  width: 56px;
+  height: 26px;
+  border: 5px solid transparent;
+  border-color: transparent;
+  box-sizing: border-box;
+}
+.deco-card .deco-name {
+  position: relative;
+  z-index: 1;
+  font-size: 11px;
+  opacity: 0.86;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}

@@ -12,6 +12,9 @@ import com.whalechat.whalechat.protocol.PairingPayload
 import com.whalechat.whalechat.protocol.ProtocolException
 import com.whalechat.whalechat.protocol.SecureChannel
 import com.whalechat.whalechat.protocol.Wire
+import com.whalechat.whalechat.ui.deco.DecoParser
+import com.whalechat.whalechat.ui.deco.DecoSelection
+import com.whalechat.whalechat.ui.deco.DecoState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +28,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -89,6 +94,50 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     private val _space = MutableStateFlow<Frame?>(null)
     /** 空间的最近一次回包（op + payload）。 */
     val space: StateFlow<Frame?> = _space
+
+    private val _deco = MutableStateFlow<DecoState?>(null)
+    /** 装扮：自己一份、电脑一份（规范第 4 章）。 */
+    val deco: StateFlow<DecoState?> = _deco
+
+    private val _decoCatalog = MutableStateFlow<JsonObject?>(null)
+    val decoCatalog: StateFlow<JsonObject?> = _decoCatalog
+
+    /** 发自己的装扮选择：主机存下来并回推 state。 */
+    fun sendDeco(selection: DecoSelection) {
+        val payload = buildJsonObject {
+            put("enable", JsonPrimitive(selection.enable))
+            put("frame", JsonPrimitive(selection.frame ?: ""))
+            put("bubble", JsonPrimitive(selection.bubble ?: ""))
+            put("pendants", kotlinx.serialization.json.JsonArray(selection.pendants.map { JsonPrimitive(it) }))
+            put("background", JsonPrimitive(selection.background ?: ""))
+        }
+        send(Wire.deco("set", payload))
+    }
+
+    fun requestDeco() {
+        // 本机动过装扮就把选择推回去（主机是唯一存储，手机只是缓存）
+        if (prefs.decoTouched) {
+            sendDeco(
+                DecoSelection(
+                    enable = prefs.decoEnable,
+                    frame = prefs.decoFrame.ifEmpty { null },
+                    bubble = prefs.decoBubble.ifEmpty { null },
+                    pendants = prefs.decoPendants,
+                    background = prefs.decoBackground.ifEmpty { null },
+                ),
+            )
+        }
+        send(Wire.deco("get"))
+        send(Wire.deco("catalog"))
+    }
+
+    /** bundled://deco/x.png → 主机上的实际地址。 */
+    fun decoUrl(url: String): String {
+        if (url.startsWith("bundled://deco/")) {
+            return "http://" + prefs.host + ":" + prefs.mediaPort + "/deco/" + url.substringAfter("bundled://deco/")
+        }
+        return url
+    }
 
     /** 让界面显示一条错误。 */
     fun reportError(message: String) {
@@ -297,6 +346,28 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                 frame.str("serverName")?.let { _hostName.value = it }
                 val cursor = frame.long("cursor") ?: 0L
                 if (cursor > maxSeq) send(Wire.syncRequest(maxSeq))
+                requestDeco()
+            }
+
+            "deco" -> {
+                android.util.Log.i("WhaleDeco", "收到 deco op=" + frame.str("op"))
+                when (frame.str("op")) {
+                    "state" -> {
+                        // 主机的 deco 帧和 space 同构：payload 里才是 { self, peer }
+                        val body = frame.body["payload"] as? JsonObject ?: frame.body
+                        val base = "http://" + prefs.host + ":" + prefs.mediaPort
+                        _deco.value = DecoState(
+                            self = DecoParser.parse(body["self"] as? JsonObject, base),
+                            peer = DecoParser.parse(body["peer"] as? JsonObject, base),
+                        )
+                        android.util.Log.i(
+                            "WhaleDeco",
+                            "state self=" + (_deco.value?.self?.bubble?.id ?: "-") + " peer=" + (_deco.value?.peer?.bubble?.id ?: "-"),
+                        )
+                    }
+                    "catalog" -> _decoCatalog.value = frame.body["payload"] as? JsonObject ?: frame.body
+                    else -> Unit
+                }
             }
 
             "msg" -> {

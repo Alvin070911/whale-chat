@@ -43,6 +43,8 @@ cpSync(path.join(repo, "node_modules", "ws"), path.join(resources, "node_modules
   recursive: true,
   filter: (source) => !/[\\/]test[\\/]/.test(source),
 });
+// 装扮资源：主机从 host.mjs 同级的 deco/ 读（resolveDecoDir 的第一候选）
+cpSync(path.join(hostDir, "assets", "deco"), path.join(resources, "deco"), { recursive: true });
 
 console.log("4/6 组装应用目录…");
 const appPayload = path.join(outDir, "resources", "app");
