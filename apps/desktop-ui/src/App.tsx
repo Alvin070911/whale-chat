@@ -9,6 +9,7 @@ import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import { ChatBackground } from "./deco/ChatBackground";
 import { normalizeDecoDoc, type DecoCatalog, type DecorationDoc, type DecoSelection } from "./deco/model";
+import { avatarOwnerOf, avatarUrlOf } from "./deco/avatar";
 import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
@@ -73,6 +74,9 @@ export default function App() {
     byUser: Record<string, DecorationDoc | null>;
   }>({ self: null, peer: null, byUser: {} });
   const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const peerUserId = deco.peer?.user_id ?? null;
+  const avatarFor = (item: { kind: ConversationInfo["kind"] }) =>
+    avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars);
   const [decoCatalog, setDecoCatalog] = useState<DecoCatalog | null>(null);
   const [decoSelection, setDecoSelection] = useState<DecoSelection | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ id: string; from: { x: number; y: number } } | null>(null);
@@ -453,12 +457,16 @@ export default function App() {
                 event.preventDefault();
                 setMenu({ x: event.clientX, y: event.clientY, chatId: id });
               }}
+              avatars={avatars}
+              peerUserId={peerUserId}
             />
           ) : tab === "contacts" ? (
             <ContactList
               conversations={conversations}
               selected={contactId}
               onSelect={setContactId}
+              avatars={avatars}
+              peerUserId={peerUserId}
               onOpenChat={(id: string) => {
                 setTab("chat");
                 void selectChat(id);
@@ -473,6 +481,9 @@ export default function App() {
             />
           ) : (
             <MeEntries
+              avatarUrl={avatarUrlOf("pc", avatars)}
+              nickname={nickname}
+              signature={signature}
               onHelp={() => showToast("有问题就在聊天里说")}
               onSettings={() => setTab("settings")}
               onProfile={() => setTab("profile")}
@@ -484,7 +495,11 @@ export default function App() {
           <div className="chat-surface">
             <ChatBackground doc={deco.self?.chat_background ?? null} />
             <header className="chat-header">
-              <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? <WhaleLogo size={20} /> : <ChatIcon size={18} />}</div>
+              {(() => {
+                const url = avatarUrlOf(isAI ? "dsh" : peerUserId, avatars);
+                if (url) return <img className="avatar avatar-photo" src={url} alt="" style={{ width: 40, height: 40 }} />;
+                return <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? <WhaleLogo size={20} /> : <ChatIcon size={18} />}</div>;
+              })()}
               <div>
                 <div className="chat-title">{conversation?.title ?? "聊天"}</div>
                 <div className="chat-sub">
@@ -590,9 +605,15 @@ export default function App() {
               return (
                 <>
                   <div className="profile-head">
-                    <div className={"avatar big" + (target.kind === "ai" ? " ai" : "")}>
-                      {target.kind === "ai" ? <WhaleLogo size={26} /> : <ChatIcon size={24} />}
-                    </div>
+                    {(() => {
+                      const url = avatarFor(target);
+                      if (url) return <img className="avatar big avatar-photo" src={url} alt="" />;
+                      return (
+                        <div className={"avatar big" + (target.kind === "ai" ? " ai" : "")}>
+                          {target.kind === "ai" ? <WhaleLogo size={26} /> : <ChatIcon size={24} />}
+                        </div>
+                      );
+                    })()}
                     <div>
                       <div className="profile-name">
                         {target.title}

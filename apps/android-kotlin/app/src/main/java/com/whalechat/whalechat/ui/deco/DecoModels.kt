@@ -85,6 +85,8 @@ data class ChatBackgroundDoc(val id: String, val colors: List<String>, val durat
 
 data class Decoration(
     val enabled: Boolean,
+    /** 这份装扮是哪台设备/人的（pc / deviceId / dsh） */
+    val userId: String = "",
     val frame: AvatarFrameDoc?,
     val bubble: BubbleThemeDoc?,
     val pendants: List<PendantDoc>,
@@ -126,6 +128,13 @@ data class DecoSelection(
     val pendants: List<String> = emptyList(),
     val background: String? = null,
 )
+
+/** 一个会话该用谁的头像：AI → 大肥鱼，单聊 → 对端设备，群 → 没有（用群图标）。 */
+fun conversationAvatarOwner(kind: String, peerUserId: String?): String? = when (kind) {
+    "ai" -> "dsh"
+    "chat" -> peerUserId?.takeIf { it.isNotEmpty() }
+    else -> null
+}
 
 /** 头像该按什么形状剪裁（规范 4.3 的 mask_shape），没有框就沿用 App 的圆角方块。 */
 fun avatarMaskShape(shape: String?): androidx.compose.ui.graphics.Shape = when (shape) {
@@ -253,8 +262,9 @@ object DecoParser {
     fun parse(raw: JsonObject?, base: String = ""): Decoration? {
         if (raw == null) return null
         val enabled = raw.bool("enable_decoration", true)
+        val userId = raw.str("user_id") ?: ""
         if (!enabled) {
-            return Decoration(false, null, null, emptyList(), null)
+            return Decoration(false, userId, null, null, emptyList(), null)
         }
         val pendants = mutableListOf<PendantDoc>()
         val list = raw["pendants"] as? JsonArray ?: JsonArray(emptyList())
@@ -283,6 +293,7 @@ object DecoParser {
         val colors = (bg?.get("colors") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         return Decoration(
             enabled = true,
+            userId = userId,
             frame = frame(raw.obj("avatar_frame"), base),
             bubble = bubble(raw.obj("bubble_theme"), base),
             pendants = pendants,

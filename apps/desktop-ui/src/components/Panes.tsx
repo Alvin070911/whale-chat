@@ -3,6 +3,7 @@ import { api, mediaUrl } from "../api";
 import type { ConversationInfo, SpaceMoment, SpaceNote, SpacePhoto, WhaleMessage } from "../types";
 import { PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
 import { useSpringScroller } from "../spring";
+import { avatarOwnerOf, avatarUrlOf } from "../deco/avatar";
 import { ChatIcon, ChevronRight, ContactsIcon, UserIcon, WhaleLogo } from "../Icons";
 
 function timeAgo(ts: number): string {
@@ -46,8 +47,12 @@ export function ConversationList({
   onNew,
   pinned,
   onContextMenu,
+  avatars = {},
+  peerUserId = null,
 }: {
   conversations: ConversationInfo[];
+  avatars?: Record<string, string>;
+  peerUserId?: string | null;
   active: string;
   unreadByChat: Record<string, number>;
   latest: Record<string, WhaleMessage>;
@@ -89,9 +94,15 @@ export function ConversationList({
               onClick={() => onSelect(item.id)}
               onContextMenu={(event) => onContextMenu(event, item.id)}
             >
-              <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
-                {item.kind === "ai" ? <WhaleLogo size={16} /> : item.kind === "group" ? <ContactsIcon size={15} /> : <ChatIcon size={15} />}
-              </div>
+              {(() => {
+                const url = avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars);
+                if (url) return <img className="avatar small avatar-photo" src={url} alt="" />;
+                return (
+                  <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
+                    {item.kind === "ai" ? <WhaleLogo size={16} /> : item.kind === "group" ? <ContactsIcon size={15} /> : <ChatIcon size={15} />}
+                  </div>
+                );
+              })()}
               <div className="conv-main">
                 <div className="conv-title">
                   {pinned.includes(item.id) && <span className="pin-dot" title="已置顶" />}
@@ -118,8 +129,12 @@ export function ContactList({
   selected,
   onSelect,
   onOpenChat,
+  avatars = {},
+  peerUserId = null,
 }: {
   conversations: ConversationInfo[];
+  avatars?: Record<string, string>;
+  peerUserId?: string | null;
   selected: string | null;
   onSelect: (id: string) => void;
   onOpenChat: (id: string) => void;
@@ -159,9 +174,15 @@ export function ContactList({
                 onClick={() => onSelect(item.id)}
                 onDoubleClick={() => onOpenChat(item.id)}
               >
-                <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
-                  {item.kind === "ai" ? <WhaleLogo size={16} /> : <ChatIcon size={15} />}
-                </div>
+                {(() => {
+                  const url = avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars);
+                  if (url) return <img className="avatar small avatar-photo" src={url} alt="" />;
+                  return (
+                    <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
+                      {item.kind === "ai" ? <WhaleLogo size={16} /> : <ChatIcon size={15} />}
+                    </div>
+                  );
+                })()}
                 <div className="conv-main">
                   <div className="conv-title">
                     {item.title}
@@ -276,10 +297,17 @@ export function MeEntries({
   onHelp,
   onSettings,
   onProfile,
+  avatarUrl,
+  nickname,
+  signature,
 }: {
   onHelp: () => void;
   onSettings: () => void;
   onProfile?: () => void;
+  /** 自己的头像（设置里传过才有） */
+  avatarUrl?: string | null;
+  nickname?: string;
+  signature?: string;
 }) {
   return (
     <div className="pane">
@@ -287,6 +315,19 @@ export function MeEntries({
         <div className="pane-title">我的</div>
       </div>
       <div className="pane-list">
+        <div className="me-hero" onClick={onProfile}>
+          {avatarUrl ? (
+            <img className="avatar big avatar-photo" src={avatarUrl} alt="" />
+          ) : (
+            <div className="avatar big">
+              <UserIcon size={24} />
+            </div>
+          )}
+          <div>
+            <div className="profile-name">{nickname || "我"}</div>
+            <div className="profile-sub">{signature || "在这台电脑上"}</div>
+          </div>
+        </div>
         {onProfile && (
           <button className="entry-row" onClick={onProfile}>
             我的主页<ChevronRight size={13} />

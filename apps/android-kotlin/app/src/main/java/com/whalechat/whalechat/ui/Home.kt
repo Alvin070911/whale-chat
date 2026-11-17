@@ -160,12 +160,57 @@ private fun BottomBar(current: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+/**
+ * 会话头像：设了就用照片，没设还是原来的图标。
+ * AI 会话 → 大肥鱼，单聊 → 对端设备，群 → 群图标。
+ */
+@Composable
+private fun ConversationAvatar(
+    client: WhaleClient,
+    kind: String,
+    deco: com.whalechat.whalechat.ui.deco.DecoState?,
+    size: androidx.compose.ui.unit.Dp,
+    radius: androidx.compose.ui.unit.Dp,
+) {
+    val colors = WhaleColors.current
+    val owner = com.whalechat.whalechat.ui.deco.conversationAvatarOwner(kind, deco?.peer?.userId)
+    val mediaId = owner?.let { deco?.avatars?.get(it) }
+    if (mediaId != null) {
+        com.whalechat.whalechat.ui.deco.AvatarPhoto(
+            url = client.mediaUrl(mediaId),
+            token = client.authHeader(),
+            size = size,
+            shape = RoundedCornerShape(radius),
+        )
+        return
+    }
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(radius))
+            .background(if (kind == "ai") colors.ai else colors.surface2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = androidx.compose.ui.res.painterResource(
+                when (kind) {
+                    "ai" -> R.drawable.ic_whale
+                    "group" -> R.drawable.ic_contacts
+                    else -> R.drawable.ic_chat
+                },
+            ),
+            contentDescription = null,
+            tint = if (kind == "chat") colors.muted else colors.accent,
+            modifier = Modifier.size(size / 2.3f),
+        )
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
     val colors = WhaleColors.current
     val conversations by client.conversations.collectAsState()
     val messages by client.messages.collectAsState()
+    val deco by client.deco.collectAsState()
     val prefs = remember { Whale.prefs }
     var pinned by remember { mutableStateOf(prefs.pinnedIds) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -218,24 +263,7 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                            .background(if (conversation.kind == "ai") colors.ai else colors.surface2),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(
-                                when (conversation.kind) {
-                                    "ai" -> R.drawable.ic_whale
-                                    "group" -> R.drawable.ic_contacts
-                                    else -> R.drawable.ic_chat
-                                },
-                            ),
-                            contentDescription = null,
-                            tint = if (conversation.kind == "chat") colors.muted else colors.accent,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
+                    ConversationAvatar(client, conversation.kind, deco, 44.dp, 14.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -268,6 +296,7 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
 private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
     val colors = WhaleColors.current
     val conversations by client.conversations.collectAsState()
+    val deco by client.deco.collectAsState()
     var query by remember { mutableStateOf("") }
     val filtered = conversations.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
     val grouped = filtered.groupBy { firstLetter(it.title) }.toSortedMap()
@@ -308,11 +337,7 @@ private fun ContactsTab(client: WhaleClient, onOpen: (String) -> Unit) {
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (conversation.kind == "ai") colors.ai else colors.surface2),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(if (conversation.kind == "ai") "🐋" else "💬", fontSize = 16.sp) }
+                        ConversationAvatar(client, conversation.kind, deco, 38.dp, 12.dp)
                         Spacer(Modifier.width(12.dp))
                         Text(
                             conversation.title + (if (conversation.kind == "ai") "[AI]" else ""),
@@ -375,6 +400,8 @@ private fun MomentsTab(client: WhaleClient, onOpenPage: (String) -> Unit, onOpen
 private fun ProfileTab(client: WhaleClient, onUnpaired: () -> Unit, onOpenPage: (String) -> Unit) {
     val colors = WhaleColors.current
     val prefs = client.prefs
+    val deco by client.deco.collectAsState()
+    val myAvatar = prefs.deviceId?.let { deco?.avatars?.get(it) }?.let { client.mediaUrl(it) }
     var nickname by remember { mutableStateOf(prefs.nickname) }
     var signature by remember { mutableStateOf(prefs.signature) }
     val whaleId = remember { prefs.whaleId }
@@ -382,10 +409,19 @@ private fun ProfileTab(client: WhaleClient, onUnpaired: () -> Unit, onOpenPage: 
     LazyColumn(Modifier.fillMaxSize().background(colors.bg)) {
         item {
             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(58.dp).clip(CircleShape).background(colors.accent),
-                    contentAlignment = Alignment.Center,
-                ) { Text(nickname.take(1).ifBlank { "我" }, color = Color.White, fontSize = 22.sp) }
+                if (myAvatar != null) {
+                    com.whalechat.whalechat.ui.deco.AvatarPhoto(
+                        url = myAvatar,
+                        token = client.authHeader(),
+                        size = 58.dp,
+                        shape = CircleShape,
+                    )
+                } else {
+                    Box(
+                        Modifier.size(58.dp).clip(CircleShape).background(colors.accent),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(nickname.take(1).ifBlank { "我" }, color = Color.White, fontSize = 22.sp) }
+                }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (nickname.isBlank()) "我" else nickname, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
