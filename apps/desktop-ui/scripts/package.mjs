@@ -77,7 +77,9 @@ cpSync(dshPluginSrc, path.join(outDir, "resources", "plugins", "dsh-whale-chat-p
 });
 
 console.log("5/6 生成安装包…");
-const iscc = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Inno Setup 6", "ISCC.exe");
+const iscc =
+  process.env.WHALE_ISCC ||
+  path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Inno Setup 6", "ISCC.exe");
 if (process.env.WHALE_SKIP_ISCC === "1") {
   console.log("   跳过安装包（WHALE_SKIP_ISCC=1）");
 } else if (!existsSync(iscc)) {

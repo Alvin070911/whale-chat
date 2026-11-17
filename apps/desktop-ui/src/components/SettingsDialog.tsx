@@ -100,7 +100,9 @@ export default function SettingsDialog({
   const [quietFrom, setQuietFrom] = useState(String(quiet.from ?? ""));
   const [quietTo, setQuietTo] = useState(String(quiet.to ?? ""));
   const [autoStart, setAutoStart] = useState(false);
-  const [feed, setFeed] = useState(String(prefs.updateFeed ?? ""));
+  const [feed, setFeed] = useState(
+    String(prefs.updateFeed ?? "https://github.com/Alvin070911/whale-chat/releases/latest/download/latest.json"),
+  );
   const [busy, setBusy] = useState(false);
   const [catalog, setCatalog] = useState<DecoCatalog | null>(null);
   const [selection, setSelection] = useState<DecoSelection | null>(null);
