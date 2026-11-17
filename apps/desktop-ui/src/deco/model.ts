@@ -129,7 +129,7 @@ const num = (value: unknown, fallback: number): number =>
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** 第 12 章：只认随包的 bundled:// 和 https 外链，其他一律丢掉。 */
-const BUNDLED_RE = /^bundled:\/\/deco\/[A-Za-z0-9_.-]+$/;
+const BUNDLED_RE = /^bundled:\/\/(deco|media)\/[A-Za-z0-9_.-]+$/;
 
 export function isAllowedDecoUrl(url: string): boolean {
   if (BUNDLED_RE.test(url)) return true;
@@ -377,6 +377,8 @@ export function avatarCoreSize(frame: AvatarFrameDoc | null | undefined, size: n
 export function mediaUrlOf(url: string, base: string): string {
   if (!url) return "";
   if (url.startsWith("bundled://deco/")) return base + "/deco/" + url.slice("bundled://deco/".length);
+  // 用户上传的装饰资源
+  if (url.startsWith("bundled://media/")) return base + "/media/" + url.slice("bundled://media/".length);
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   return url;
 }

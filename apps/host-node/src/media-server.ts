@@ -62,6 +62,13 @@ export class MediaHttpServer {
     return record;
   }
 
+  /** 某个媒体 id 是否已经存过（校验用户上传的装饰）。 */
+  has(id: string): boolean {
+    const safe = id.replace(/[^A-Za-z0-9_.-]/g, "");
+    if (!safe || safe !== id) return false;
+    return existsSync(path.join(this.options.mediaDir, safe));
+  }
+
   private serveDeco(name: string, response: ServerResponse): void {
     const dir = this.options.decoDir;
     if (!dir || !/^[A-Za-z0-9_.-]+$/.test(name) || name.includes("..")) {

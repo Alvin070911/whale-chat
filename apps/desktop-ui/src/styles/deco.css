@@ -443,3 +443,27 @@
   text-overflow: ellipsis;
   max-width: 100%;
 }
+/* 上传 / 模型下载 */
+.deco-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.deco-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-radius: 8px;
+  border: 1px solid #2c3a52;
+  /* 固定配色：这里在深色底上，用主题变量会变成黑字黑底 */
+  background: #1b2334;
+  color: #dfe7f5;
+  cursor: pointer;
+  text-decoration: none;
+}
+.deco-action:hover {
+  border-color: #6a8cff;
+  color: #ffffff;
+}

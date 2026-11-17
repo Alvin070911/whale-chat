@@ -58,6 +58,16 @@ const nodeRequire = createRequire(import.meta.url);
 const { DatabaseSync } = nodeRequire("node:sqlite") as typeof import("node:sqlite");
 type DatabaseSync = InstanceType<typeof DatabaseSync>;
 
+/** 用户上传的自定义装饰条目。 */
+export interface CustomDecoRow {
+  id: string;
+  kind: "bubble" | "frame" | "background";
+  name: string;
+  mediaId: string;
+  meta: Record<string, unknown>;
+  createdAt: number;
+}
+
 function parseMembers(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw || "[]");
@@ -207,7 +217,15 @@ export class MessageStore {
     `);
     db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
     db.exec(`
-      CREATE TABLE IF NOT EXISTS avatars (
+      CREATE TABLE IF NOT EXISTS deco_custom (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      media_id TEXT NOT NULL,
+      meta TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS avatars (
         owner_id TEXT PRIMARY KEY,
         media_id TEXT NOT NULL,
         updated_at INTEGER NOT NULL
@@ -253,6 +271,34 @@ export class MessageStore {
       )
       .run(ownerId, selection, Date.now());
   }
+
+  /** 用户上传的自定义装饰（内置条目之外）。 */
+  listCustomDeco(): CustomDecoRow[] {
+    const rows = this.db
+      .prepare("SELECT id, kind, name, media_id, meta, created_at FROM deco_custom ORDER BY created_at ASC")
+      .all() as { id: string; kind: string; name: string; media_id: string; meta: string; created_at: number }[];
+    return rows.map((row) => ({
+      id: row.id,
+      kind: row.kind as CustomDecoRow["kind"],
+      name: row.name,
+      mediaId: row.media_id,
+      meta: (JSON.parse(row.meta || "{}") ?? {}) as Record<string, unknown>,
+      createdAt: row.created_at,
+    }));
+  }
+
+  addCustomDeco(row: CustomDecoRow): void {
+    this.db
+      .prepare("INSERT INTO deco_custom (id, kind, name, media_id, meta, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(row.id, row.kind, row.name, row.mediaId, JSON.stringify(row.meta ?? {}), row.createdAt);
+  }
+
+  removeCustomDeco(id: string): CustomDecoRow | null {
+    const found = this.listCustomDeco().find((row) => row.id === id) ?? null;
+    if (found) this.db.prepare("DELETE FROM deco_custom WHERE id = ?").run(id);
+    return found;
+  }
+
   /** 自定义头像：owner 是 "pc" / "dsh" / 设备 id，值是媒体 id。 */
   getAvatar(ownerId: string): string | null {
     const row = this.db.prepare("SELECT media_id FROM avatars WHERE owner_id = ?").get(ownerId) as

@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import path from "node:path";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { MessagePayload, WhaleMessage, messageToJson } from "@whale/protocol";
 import { HostService } from "./host.js";
 import { readBody } from "./media-server.js";
@@ -214,6 +214,48 @@ export class LocalApiServer {
       }
     }
 
+    // ---- 模型下载：给用户照着画的模板 ----
+    if (request.method === "GET" && route.startsWith("/deco/template/")) {
+      const kind = route.slice("/deco/template/".length);
+      const file = { bubble: "bubble_template.png", frame: "frame_template.png", background: "background_template.png" }[kind];
+      if (!file) {
+        this.json(response, 404, { error: "没有这套模板" });
+        return;
+      }
+      const full = path.join(this.host.decoDir, "templates", file);
+      try {
+        const data = readFileSync(full);
+        response.writeHead(200, {
+          "content-type": "image/png",
+          "content-disposition": 'attachment; filename="' + file + '"',
+          "content-length": String(data.byteLength),
+          "cache-control": "no-store",
+        });
+        response.end(data);
+      } catch {
+        this.json(response, 404, { error: "模板还没生成" });
+      }
+      return;
+    }
+
+if (request.method === "GET" && route.startsWith("/media/")) {
+      const id = route.slice("/media/".length);
+      const record = this.host.mediaRecord(id);
+      const file = this.host.mediaPathFor(id);
+      if (!record || !existsSync(file)) {
+        this.json(response, 404, { error: "媒体不存在" });
+        return;
+      }
+      const stat = statSync(file);
+      response.writeHead(200, {
+        "content-type": record.mime,
+        "content-length": String(stat.size),
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=31536000, immutable",
+      });
+      createReadStream(file).pipe(response);
+      return;
+    }
     // ---- 装扮资源（给渲染进程直接用，和 47801 的 /deco 同一份文件） ----
     if ((request.method === "GET" || request.method === "HEAD") && route.startsWith("/deco/")) {
       const name = route.slice("/deco/".length);
@@ -263,6 +305,7 @@ export class LocalApiServer {
           peer: this.host.decorationDoc(this.host.peer?.deviceId ?? "mobile"),
           byUser: this.host.decorationByUser(),
           avatars: this.host.avatars(),
+          custom: this.host.listCustom(),
         });
         return;
       }
@@ -448,24 +491,311 @@ export class LocalApiServer {
       return;
     }
 
-    if (request.method === "GET" && route.startsWith("/media/")) {
-      const id = route.slice("/media/".length);
-      const record = this.host.mediaRecord(id);
-      const file = this.host.mediaPathFor(id);
-      if (!record || !existsSync(file)) {
-        this.json(response, 404, { error: "媒体不存在" });
+    // ---- 自定义装饰：上传 / 列表 / 删除 ----
+    if (route === "/deco/custom") {
+      if (request.method === "POST") {
+        const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+        const kind = body.kind;
+        if (kind !== "bubble" && kind !== "frame" && kind !== "background") {
+          this.json(response, 400, { error: "kind 必须是 bubble/frame/background" });
+          return;
+        }
+        const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+        if (!mediaId || !this.host.hasMedia(mediaId)) {
+          this.json(response, 400, { error: "mediaId 无效" });
+          return;
+        }
+        const name = (typeof body.name === "string" && body.name.trim()) || "我的装饰";
+        const row = this.host.addCustom({
+          kind,
+          name: name.slice(0, 24),
+          mediaId,
+          meta: (body.meta ?? {}) as Record<string, unknown>,
+        });
+        this.json(response, 200, { ok: true, id: row.id, custom: this.host.listCustom() });
+        return;
+      }
+      if (request.method === "GET") {
+        this.json(response, 200, { custom: this.host.listCustom() });
+        return;
+      }
+      if (request.method === "DELETE") {
+        const id = new URL(request.url ?? "/", "http://localhost").searchParams.get("id") ?? "";
+        this.json(response, 200, { ok: this.host.removeCustom(id) });
+        return;
+      }
+    }
+
+    // ---- 装扮资源（给渲染进程直接用，和 47801 的 /deco 同一份文件） ----
+    if ((request.method === "GET" || request.method === "HEAD") && route.startsWith("/deco/")) {
+      const name = route.slice("/deco/".length);
+      if (!/^[A-Za-z0-9_.-]+$/.test(name)) {
+        this.json(response, 404, { error: "没有这个资源" });
+        return;
+      }
+      const file = path.join(this.host.decoDir, name);
+      if (!existsSync(file)) {
+        this.json(response, 404, { error: "没有这个资源" });
         return;
       }
       const stat = statSync(file);
       response.writeHead(200, {
-        "content-type": record.mime,
+        "content-type": name.endsWith(".png") ? "image/png" : "application/octet-stream",
         "content-length": String(stat.size),
-        "access-control-allow-origin": "*",
         "cache-control": "public, max-age=31536000, immutable",
+        "access-control-allow-origin": "*",
       });
       createReadStream(file).pipe(response);
       return;
     }
+
+    // ---- 自定义头像（本机设置页用；手机走 deco 帧的 avatar op） ----
+    if (route === "/avatar" && (request.method === "POST" || request.method === "PATCH")) {
+      const body = await this.body(request);
+      const owner = String(body.owner ?? "pc");
+      const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+      if (owner !== "pc" && owner !== "dsh" && !/^dev_[A-Za-z0-9_-]+$/.test(owner)) {
+        this.json(response, 400, { error: "不认识的 owner" });
+        return;
+      }
+      this.host.setAvatar(owner, mediaId);
+      this.json(response, 200, { ok: true, avatars: this.host.avatars() });
+      return;
+    }
+
+    // ---- 装扮 ----
+    if (route === "/deco") {
+      if (request.method === "GET") {
+        this.json(response, 200, {
+          enabled: this.host.decoEnabled,
+          catalog: this.host.catalog,
+          selection: this.host.decorationSelection("pc"),
+          aiSelection: this.host.decorationSelection("dsh"),
+          self: this.host.decorationDoc("pc"),
+          peer: this.host.decorationDoc(this.host.peer?.deviceId ?? "mobile"),
+          byUser: this.host.decorationByUser(),
+          avatars: this.host.avatars(),
+          custom: this.host.listCustom(),
+        });
+        return;
+      }
+      if (request.method === "POST" || request.method === "PATCH") {
+        const body = await this.body(request);
+        // ?owner=mobile 可以替对端写测试数据；正常流程里手机走 deco 帧自己上报
+        const owner = url.searchParams.get("owner") || "pc";
+        const next = this.host.saveDecorationSelection(owner, body);
+        this.host.pushDecoState();
+        this.json(response, 200, { ok: true, selection: next });
+        return;
+      }
+    }
+
+    if (request.method === "GET" && route === "/history") {
+      const chatId = url.searchParams.get("chatId") ?? "";
+      const limit = clampInt(url.searchParams.get("limit"), 300, 1, 2000);
+      const messages = chatId
+        ? this.host.store.messagesOf(chatId, limit)
+        : this.host.store.recent(limit);
+      this.json(response, 200, { messages: messages.map(messageToJson) });
+      return;
+    }
+
+    // 导出聊天记录：?chatId=&format=json|txt
+    if (request.method === "GET" && route === "/export") {
+      const chatId = url.searchParams.get("chatId") ?? "";
+      const format = (url.searchParams.get("format") ?? "json").toLowerCase();
+      const messages = chatId ? this.host.store.messagesOf(chatId, 100000) : this.host.store.recent(100000);
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      const who = (sender: string) => (sender === "mobile" ? "手机" : sender === "dsh" ? "大肥鱼" : "电脑");
+      const body =
+        format === "txt"
+          ? messages
+              .map((message) => {
+                const at = new Date(message.ts).toLocaleString("zh-CN");
+                const payload = message.payload as { type: string; text?: string };
+                const text = payload.type === "text" ? payload.text ?? "" : "[" + payload.type + "]";
+                return at + "  " + who(message.sender) + ": " + text;
+              })
+              .join("\n")
+          : JSON.stringify({ exportedAt: Date.now(), chatId, messages: messages.map(messageToJson) }, null, 2);
+      const name = "whalechat-" + (chatId || "all") + "-" + stamp + (format === "txt" ? ".txt" : ".json");
+      response.writeHead(200, {
+        "content-type": format === "txt" ? "text/plain; charset=utf-8" : "application/json; charset=utf-8",
+        "content-disposition": 'attachment; filename="' + name + '"',
+      });
+      response.end(body);
+      return;
+    }
+
+    if (request.method === "GET" && route === "/messages") {
+      const after = clampInt(url.searchParams.get("after"), 0, 0, Number.MAX_SAFE_INTEGER);
+      const from = url.searchParams.get("from");
+      const chatId = url.searchParams.get("chatId");
+      const wait = clampInt(url.searchParams.get("wait"), 0, 0, 30);
+      const deadline = Date.now() + wait * 1000;
+      let found = this.messagesAfter(after, from, chatId);
+      while (found.length === 0 && Date.now() < deadline) {
+        await delay(300);
+        found = this.messagesAfter(after, from, chatId);
+      }
+      this.json(response, 200, {
+        messages: found.map(messageToJson),
+        cursor: found.length ? found[found.length - 1]!.seq : after,
+      });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/send") {
+      const body = await this.body(request);
+      const text = String(body.text ?? "").trim();
+      if (!text) {
+        this.json(response, 400, { error: "text 不能为空" });
+        return;
+      }
+      const chatId = typeof body.chatId === "string" ? body.chatId : undefined;
+      const message = await this.host.sendText(text, { chatId });
+      this.json(response, 200, { message });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/reply") {
+      const body = await this.body(request);
+      const text = String(body.text ?? "").trim();
+      if (!text) {
+        this.json(response, 400, { error: "text 不能为空" });
+        return;
+      }
+      const chatId = typeof body.chatId === "string" && body.chatId ? body.chatId : "ai:default";
+      const reasoning =
+        typeof body.reasoning === "string" && body.reasoning.trim() ? body.reasoning.trim() : undefined;
+      const message = await this.host.replyAsDsh(chatId, text, reasoning);
+      this.json(response, 200, { message });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/read") {
+      const body = await this.body(request);
+      const seq = Number(body.seq ?? 0);
+      this.host.markReadUpTo(Number.isFinite(seq) ? seq : 0);
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/typing") {
+      const body = await this.body(request);
+      this.host.sendTyping(Boolean(body.typing));
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/call") {
+      const body = await this.body(request);
+      this.host.sendCallFrame({
+        type: "call",
+        callId: String(body.callId ?? ""),
+        signal: body.signal as "offer" | "answer" | "ice" | "bye",
+        media: String(body.media ?? "audio"),
+        sdp: typeof body.sdp === "string" ? body.sdp : undefined,
+        candidate: typeof body.candidate === "string" ? body.candidate : undefined,
+      });
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "GET" && route === "/search") {
+      const query = url.searchParams.get("q") ?? "";
+      this.json(response, 200, { messages: this.host.search(query) });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/message/delete") {
+      const body = await this.body(request);
+      this.host.deleteMessage(String(body.id ?? ""));
+      this.json(response, 200, { ok: true });
+      return;
+    }
+
+    // 插件要能把用户发来的音频/视频取回去（本地回环，不对外）
+    if (request.method === "GET" && route === "/media") {
+      const id = url.searchParams.get("id") ?? "";
+      if (!/^[a-f0-9]{16,128}$/.test(id)) {
+        this.json(response, 400, { error: "bad media id" });
+        return;
+      }
+      // createReadStream / statSync / existsSync 已在文件顶部导入
+      const file = path.join(this.host.paths.mediaDir, id);
+      if (!existsSync(file)) {
+        this.json(response, 404, { error: "not found" });
+        return;
+      }
+      const size = statSync(file).size;
+      response.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-length": String(size),
+        "access-control-allow-origin": "*",
+      });
+      createReadStream(file).pipe(response);
+      return;
+    }
+
+    if (request.method === "POST" && route === "/upload") {
+      const name = url.searchParams.get("name") ?? "file";
+      const mime = url.searchParams.get("mime") ?? "application/octet-stream";
+      const bytes = await readBody(request, 300 * 1024 * 1024);
+      const record = await this.host.saveMedia(bytes, name, mime);
+      this.json(response, 200, { id: record.id, name: record.name, size: record.size, mime: record.mime });
+      return;
+    }
+
+    if (request.method === "POST" && route === "/send-media") {
+      const body = await this.body(request);
+      const payload = this.buildMediaPayload(body);
+      if (!payload) {
+        this.json(response, 400, { error: "媒体参数不完整" });
+        return;
+      }
+      const chatId = typeof body.chatId === "string" ? body.chatId : undefined;
+      const sender = typeof body.sender === "string" && body.sender ? body.sender : "pc";
+      const message = await this.host.addOutgoing(payload, { chatId, sender });
+      this.json(response, 200, { message });
+      return;
+    }
+
+    // ---- 自定义装饰：上传 / 列表 / 删除 ----
+    if (route === "/deco/custom") {
+      if (request.method === "POST") {
+        const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+        const kind = body.kind;
+        if (kind !== "bubble" && kind !== "frame" && kind !== "background") {
+          this.json(response, 400, { error: "kind 必须是 bubble/frame/background" });
+          return;
+        }
+        const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+        if (!mediaId || !this.host.hasMedia(mediaId)) {
+          this.json(response, 400, { error: "mediaId 无效" });
+          return;
+        }
+        const name = (typeof body.name === "string" && body.name.trim()) || "我的装饰";
+        const row = this.host.addCustom({
+          kind,
+          name: name.slice(0, 24),
+          mediaId,
+          meta: (body.meta ?? {}) as Record<string, unknown>,
+        });
+        this.json(response, 200, { ok: true, id: row.id, custom: this.host.listCustom() });
+        return;
+      }
+      if (request.method === "GET") {
+        this.json(response, 200, { custom: this.host.listCustom() });
+        return;
+      }
+      if (request.method === "DELETE") {
+        const id = new URL(request.url ?? "/", "http://localhost").searchParams.get("id") ?? "";
+        this.json(response, 200, { ok: this.host.removeCustom(id) });
+        return;
+      }
+    }
+
 
     // ---- 空间：说说 / 相册 / 留言 ----
 

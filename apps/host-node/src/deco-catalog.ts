@@ -138,7 +138,7 @@ export interface DecoSelection {
  * - 只认 bundled://deco/<文件名> 和显式白名单里的 https 主机；
  * - 解码后体积超过上限的动图直接降级成静态图，防 WebP/APNG 炸弹。
  */
-const BUNDLED_RE = /^bundled:\/\/deco\/[A-Za-z0-9_.-]+$/;
+const BUNDLED_RE = /^bundled:\/\/(deco|media)\/[A-Za-z0-9_.-]+$/;
 const MAX_DECODED_BYTES = 8 * 1024 * 1024;
 
 function allowedHosts(): string[] {
@@ -439,4 +439,78 @@ export function buildDecorationDoc(
       : null,
     ...(avatarFrame ? { preview_url: "whalechat://deco/preview/" + avatarFrame.id } : {}),
   };
+}
+/** 用户上传的自定义装饰：按 kind 生成和内置条目同构的 doc，直接进 catalog。 */
+export type CustomKind = "bubble" | "frame" | "background";
+
+export interface CustomEntryRow {
+  id: string;
+  kind: CustomKind;
+  name: string;
+  mediaId: string;
+  /** 头像框/背景的可选参数，存 JSON */
+  meta: Record<string, unknown>;
+}
+
+const uid = (prefix: string) => prefix + "_" + Math.random().toString(36).slice(2, 10);
+
+/**
+ * 把用户上传的媒体包成内置同构的条目。
+ * 气泡按九宫格处理（用户在模板上画的就是 96×140、切片 42 的画布）；
+ * 头像框整张当 front 层，配 circle 遮罩；背景整张铺满。
+ */
+export function buildCustomCatalogEntry(
+  row: CustomEntryRow,
+  mediaUrl: string,
+): CatalogEntry<unknown> {
+  if (row.kind === "bubble") {
+    const side = {
+      bg_url_android: mediaUrl,
+      bg_url_web: mediaUrl,
+      slice: 42,
+      border_width_dp: 14,
+      padding: { top: 19, right: 17, bottom: 17, left: 17 },
+      text_color: {
+        light: (row.meta.textColor as string) || "#1B2430",
+        dark: (row.meta.textColorDark as string) || (row.meta.textColor as string) || "#EAF0FF",
+      },
+    };
+    return {
+      id: row.id,
+      name: row.name,
+      custom: true,
+      doc: {
+        id: row.id,
+        incoming: side,
+        outgoing: side,
+        text_color: side.text_color,
+        bubble_max_width_ratio: 0.62,
+        gradient_policy: "none",
+      },
+    } as CatalogEntry<unknown>;
+  }
+  if (row.kind === "frame") {
+    return {
+      id: row.id,
+      name: row.name,
+      custom: true,
+      doc: {
+        id: row.id,
+        outer_ratio: clampNumber(row.meta.outerRatio, 1, 2.2, 1.35),
+        inner_safe_ratio: clampNumber(row.meta.innerSafeRatio, 0.5, 0.98, 0.8),
+        mask_shape: (row.meta.maskShape as string) === "rounded" ? "rounded" : "circle",
+        layers: [{ role: "front", z: 1, media: { type: "static", url: mediaUrl } }],
+      },
+    } as CatalogEntry<unknown>;
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    custom: true,
+    doc: { id: row.id, url: mediaUrl, mode: "cover" },
+  } as CatalogEntry<unknown>;
+}
+
+export function makeCustomId(kind: CustomKind): string {
+  return uid("custom_" + kind);
 }

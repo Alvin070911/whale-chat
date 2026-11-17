@@ -201,7 +201,9 @@ object DecoParser {
 
     /** bundled://deco/x.png 是随包发的相对路径，这里换成主机地址。 */
     private fun abs(url: String, base: String): String {
-        if (url.startsWith("bundled://deco/")) return base + "/deco/" + url.substringAfter("bundled://deco/")
+        // 用户上传的装饰资源
+    if (url.startsWith("bundled://media/")) return base + "/media/" + url.substringAfter("bundled://media/")
+    if (url.startsWith("bundled://deco/")) return base + "/deco/" + url.substringAfter("bundled://deco/")
         return url
     }
 

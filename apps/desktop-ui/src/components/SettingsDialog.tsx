@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { api, getApiBase, mediaUrl } from "../api";
 import type { Health, Prefs } from "../types";
 import { CloseIcon, SettingsIcon } from "../Icons";
@@ -14,6 +14,52 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "notify", label: "通知" },
   { id: "conn", label: "连接与更新" },
 ];
+
+/** 上传自定义装饰：选图 → 传媒体 → 登记成 catalog 里的条目。 */
+function useDecoUpload(reload: () => void) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const upload = useCallback(
+    async (kind: "bubble" | "frame" | "background") => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/png,image/webp,image/jpeg";
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        setBusy(kind);
+        try {
+          const api = getApiBase();
+          const response = await fetch(api + "/upload?name=" + encodeURIComponent(file.name) + "&mime=" + encodeURIComponent(file.type || "image/png"), {
+            method: "POST",
+            body: await file.arrayBuffer(),
+          });
+          if (!response.ok) throw new Error(await response.text());
+          const media = (await response.json()) as { id: string };
+          const meta =
+            kind === "frame"
+              ? { outerRatio: 1.35, innerSafeRatio: 0.8, maskShape: "circle" }
+              : kind === "bubble"
+                ? { slice: 42, borderWidthDp: 14, textColor: "#1B2430" }
+                : {};
+          const created = await fetch(api + "/deco/custom", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ kind, name: file.name.replace(/\.[^.]+$/, "").slice(0, 16), mediaId: media.id, meta }),
+          });
+          if (!created.ok) throw new Error(await created.text());
+          reload();
+        } catch (error) {
+          window.alert("上传失败：" + (error instanceof Error ? error.message : String(error)));
+        } finally {
+          setBusy(null);
+        }
+      };
+      input.click();
+    },
+    [reload],
+  );
+  return { busy, upload };
+}
 
 export default function SettingsDialog({
   health,
@@ -69,7 +115,7 @@ export default function SettingsDialog({
   const [updating, setUpdating] = useState(false);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean; error?: string } | null>(null);
 
-  useEffect(() => {
+  const reloadDeco = useCallback(() => {
     api
       .deco()
       .then((data) => {
@@ -79,6 +125,10 @@ export default function SettingsDialog({
         setAvatars(data.avatars ?? {});
       })
       .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    reloadDeco();
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
     window.whale?.dshPlugin("status")
       .then((result) => {
@@ -86,8 +136,9 @@ export default function SettingsDialog({
         else setDshPlugin({ installed: false, enabled: false, error: result?.reason ?? "检测失败" });
       })
       .catch(() => setDshPlugin({ installed: false, enabled: false, error: "检测失败" }));
-  }, []);
+  }, [reloadDeco]);
 
+  const { upload: doUpload, busy: uploadBusy } = useDecoUpload(reloadDeco);
 
   /** 当前正在编辑谁的装扮：自己（pc）还是大肥鱼（dsh）。 */
   const activeSelection = decoTarget === "pc" ? selection : aiSelection;
@@ -280,6 +331,15 @@ export default function SettingsDialog({
               </div>
 
               <div className="dress-title">头像框</div>
+              <div className="deco-actions">
+                <button className="deco-action" onClick={() => doUpload("frame")}>
+                  上传头像框
+                </button>
+                <a className="deco-action" href={getApiBase() + "/deco/template/frame"} download>
+                  模型下载
+                </a>
+              </div>
+
               <div className="deco-grid">
                 <button
                   className={"deco-card" + (activeSelection?.frame === null ? " on" : "")}
@@ -305,6 +365,15 @@ export default function SettingsDialog({
               </div>
 
               <div className="dress-title">聊天气泡</div>
+              <div className="deco-actions">
+                <button className="deco-action" onClick={() => doUpload("bubble")}>
+                  上传气泡
+                </button>
+                <a className="deco-action" href={getApiBase() + "/deco/template/bubble"} download>
+                  模型下载
+                </a>
+              </div>
+
               <div className="deco-grid">
                 <button
                   className={"deco-card" + (activeSelection?.bubble === null ? " on" : "")}
@@ -358,6 +427,15 @@ export default function SettingsDialog({
               </div>
 
               <div className="dress-title">聊天背景</div>
+              <div className="deco-actions">
+                <button className="deco-action" onClick={() => doUpload("background")}>
+                  上传背景
+                </button>
+                <a className="deco-action" href={getApiBase() + "/deco/template/background"} download>
+                  模型下载
+                </a>
+              </div>
+
               <div className="deco-grid">
                 <button
                   className={"deco-card" + (activeSelection?.background === null ? " on" : "")}

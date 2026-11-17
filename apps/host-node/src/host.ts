@@ -39,11 +39,14 @@ import {
   DecoSelection,
   DecorationDoc,
   DEFAULT_SELECTION,
+  buildCustomCatalogEntry,
   buildDecorationDoc,
   loadCatalog,
+  makeCustomId,
   normalizeSelection,
   resolveDecoDir,
 } from "./deco-catalog.js";
+import type { CustomDecoRow } from "./store.js";
 import { loadIdentity } from "./identity.js";
 import { MediaHttpServer } from "./media-server.js";
 import { LocalApiServer } from "./api-server.js";
@@ -146,6 +149,7 @@ export class HostService extends EventEmitter {
   /** 装扮目录（随安装包发布的静态资源清单）。 */
   catalog: DecoCatalog;
   decoDir: string;
+  private customRows: CustomDecoRow[] = [];
 
   private pairing: PairingSession | null = null;
   private socket: WebSocket | null = null;
@@ -170,6 +174,7 @@ export class HostService extends EventEmitter {
     this.identity = loadIdentity(paths);
     this.decoDir = resolveDecoDir();
     this.catalog = loadCatalog(this.decoDir);
+    this.loadCustomDeco();
     this.loadPrefs();
   }
 
@@ -204,6 +209,67 @@ export class HostService extends EventEmitter {
    * viewer 视角：self 是这台设备，peer 是电脑（或反过来）。
    * byUser 是「每条消息按发送者自己的装扮渲染」用的映射，群聊/多设备时只有它是对的。
    */
+  /** 把用户上传的装饰并进 catalog，两端从 /deco 就能看到。 */
+  private loadCustomDeco(): void {
+    this.customRows = this.store.listCustomDeco();
+        for (const row of this.customRows) {
+      const entry = buildCustomCatalogEntry(row, "bundled://media/" + row.mediaId);
+      if (row.kind === "bubble") this.catalog.bubbles.push(entry as never);
+      else if (row.kind === "frame") this.catalog.frames.push(entry as never);
+      else this.catalog.backgrounds.push(entry as never);
+    }
+  }
+
+  /** 上传的媒体是否真的存在（用于校验自定义装饰）。 */
+  hasMedia(mediaId: string): boolean {
+    try {
+      return this.mediaServer?.has(mediaId) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  listCustom(): CustomDecoRow[] {
+    return this.customRows;
+  }
+
+  addCustom(input: {
+    kind: "bubble" | "frame" | "background";
+    name: string;
+    mediaId: string;
+    meta?: Record<string, unknown>;
+  }): CustomDecoRow {
+    const row: CustomDecoRow = {
+      id: makeCustomId(input.kind),
+      kind: input.kind,
+      name: input.name,
+      mediaId: input.mediaId,
+      meta: input.meta ?? {},
+      createdAt: Date.now(),
+    };
+    this.store.addCustomDeco(row);
+    this.customRows.push(row);
+    const entry = buildCustomCatalogEntry(row, "bundled://media/" + row.mediaId);
+    if (row.kind === "bubble") this.catalog.bubbles.push(entry as never);
+    else if (row.kind === "frame") this.catalog.frames.push(entry as never);
+    else this.catalog.backgrounds.push(entry as never);
+    return row;
+  }
+
+  removeCustom(id: string): boolean {
+    const row = this.store.removeCustomDeco(id);
+    if (!row) return false;
+    this.customRows = this.customRows.filter((item) => item.id !== id);
+    const drop = (list: { id: string }[]) => {
+      const index = list.findIndex((item) => item.id === id);
+      if (index >= 0) list.splice(index, 1);
+    };
+    if (row.kind === "bubble") drop(this.catalog.bubbles as never);
+    else if (row.kind === "frame") drop(this.catalog.frames as never);
+    else drop(this.catalog.backgrounds as never);
+    return true;
+  }
+
   decoStateFor(viewerId: string): {
     self: DecorationDoc;
     peer: DecorationDoc;
