@@ -1,27 +1,6 @@
-# --- Dart / Flutter ---
-.dart_tool/
-.packages
+# --- 构建产物 ---
 build/
 *.iml
-.flutter-plugins
-.flutter-plugins-dependencies
-**/generated_plugin_registrant.dart
-pubspec_overrides.yaml
-
-# --- Windows (Flutter 生成物) ---
-apps/desktop/windows/flutter/ephemeral/
-*.pdb
-*.exp
-*.lib
-
-# --- Android (Flutter 生成物 / 签名) ---
-apps/mobile/android/.gradle/
-apps/mobile/android/local.properties
-apps/mobile/android/key.properties
-**/*.jks
-**/*.keystore
-*.apk
-*.aab
 
 # --- 本地工具链与安装包（不入库） ---
 toolchain/
