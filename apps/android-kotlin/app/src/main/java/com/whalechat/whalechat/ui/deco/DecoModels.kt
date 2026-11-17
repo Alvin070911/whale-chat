@@ -146,8 +146,9 @@ fun avatarMaskShape(shape: String?): androidx.compose.ui.graphics.Shape = when (
 /** 头像核心尺寸：缩进框的视觉内圈（outer_ratio × inner_safe_ratio），不露到框外。 */
 fun avatarCoreSize(frame: AvatarFrameDoc?, sizeDp: Float): Float {
     if (frame == null) return sizeDp
+    // 框外径 = size × outerRatio，内圈 = 再乘 innerSafeRatio；头像要正好铺满内圈
     val hole = frame.outerRatio * frame.innerSafeRatio
-    return sizeDp * minOf(1f, hole)
+    return sizeDp * hole.coerceIn(0.5f, 3f)
 }
 
 object DecoParser {

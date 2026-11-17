@@ -12,11 +12,13 @@
   position: absolute;
   inset: 0;
   z-index: 20;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+/* 头像可能是内圈尺寸（比 slot 大），要允许溢出、且不能被压成 slot 大小 */
 .avatar-slot > .avatar-slot-core > .avatar {
-  width: 100% !important;
-  height: 100% !important;
+  flex: none;
 }
 .avatar-frame {
   position: absolute;

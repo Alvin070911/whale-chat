@@ -182,6 +182,8 @@ fun AvatarPhoto(
             .data(url)
             .addHeader("Authorization", token ?: "")
             .allowHardware(false)
+            // 按目标尺寸解码，几 MB 的原图也不会有解码压力
+            .size(256)
             .build(),
     )
     Image(
@@ -215,7 +217,7 @@ fun FramedAvatar(
         frame.behind?.let { layer ->
             DecoImage(layer.media.displayUrl(reduced), Modifier.size(outer).align(Alignment.Center), reduced)
         }
-        Box(Modifier.fillMaxSize(), content = content)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = content)
         frame.front?.let { layer ->
             DecoImage(layer.media.displayUrl(reduced), Modifier.size(outer).align(Alignment.Center), reduced)
         }

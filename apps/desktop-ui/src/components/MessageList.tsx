@@ -6,6 +6,7 @@ import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PlayIcon, Smartphone
 import { useSpringScroller } from "../spring";
 import { EASE, MOTION, isReduced, useReducedMotion } from "../motion";
 import { avatarCoreSize, avatarMaskRadius, type DecorationDoc } from "../deco/model";
+import { AvatarPhoto } from "../deco/AvatarPhoto";
 import { FramedAvatar } from "../deco/AvatarFrame";
 import { DecoBubble } from "../deco/BubbleBox";
 import { PendantLayer } from "../deco/Pendant";
@@ -363,33 +364,31 @@ export default function MessageList({
                 data-mid={message.id}
               >
                 <FramedAvatar doc={doc} size={32} base={base} className="">
-                  {avatarUrl ? (
-                    <img
-                      className="avatar avatar-photo"
-                      src={avatarUrl}
-                      alt=""
-                      style={{
-                        width: coreSize,
-                        height: coreSize,
-                        borderRadius: maskRadius,
-                        objectFit: "cover",
-                        opacity: grouped ? 0 : 1,
-                      }}
-                    />
-                  ) : (
-                    <div
-                      className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
-                      style={{
-                        width: coreSize,
-                        height: coreSize,
-                        borderRadius: maskRadius,
-                        fontSize: 14,
-                        opacity: grouped ? 0 : 1,
-                      }}
-                    >
-                      {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
-                    </div>
-                  )}
+                  <AvatarPhoto
+                    url={avatarUrl ?? ""}
+                    className="avatar avatar-photo"
+                    style={{
+                      width: coreSize,
+                      height: coreSize,
+                      borderRadius: maskRadius,
+                      objectFit: "cover",
+                      opacity: grouped ? 0 : 1,
+                    }}
+                    fallback={
+                      <div
+                        className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
+                        style={{
+                          width: coreSize,
+                          height: coreSize,
+                          borderRadius: maskRadius,
+                          fontSize: 14,
+                          opacity: grouped ? 0 : 1,
+                        }}
+                      >
+                        {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
+                      </div>
+                    }
+                  />
                   <PendantLayer pendants={doc?.pendants ?? []} scope="avatar" base={base} />
                 </FramedAvatar>
                 <div className="msg-col">

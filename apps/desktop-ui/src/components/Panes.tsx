@@ -4,6 +4,7 @@ import type { ConversationInfo, SpaceMoment, SpaceNote, SpacePhoto, WhaleMessage
 import { PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
 import { useSpringScroller } from "../spring";
 import { avatarOwnerOf, avatarUrlOf } from "../deco/avatar";
+import { AvatarPhoto } from "../deco/AvatarPhoto";
 import { ChatIcon, ChevronRight, ContactsIcon, UserIcon, WhaleLogo } from "../Icons";
 
 function timeAgo(ts: number): string {
@@ -94,15 +95,15 @@ export function ConversationList({
               onClick={() => onSelect(item.id)}
               onContextMenu={(event) => onContextMenu(event, item.id)}
             >
-              {(() => {
-                const url = avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars);
-                if (url) return <img className="avatar small avatar-photo" src={url} alt="" />;
-                return (
+              <AvatarPhoto
+                url={avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars) ?? ""}
+                className="avatar small avatar-photo"
+                fallback={
                   <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
                     {item.kind === "ai" ? <WhaleLogo size={16} /> : item.kind === "group" ? <ContactsIcon size={15} /> : <ChatIcon size={15} />}
                   </div>
-                );
-              })()}
+                }
+              />
               <div className="conv-main">
                 <div className="conv-title">
                   {pinned.includes(item.id) && <span className="pin-dot" title="已置顶" />}
@@ -174,15 +175,15 @@ export function ContactList({
                 onClick={() => onSelect(item.id)}
                 onDoubleClick={() => onOpenChat(item.id)}
               >
-                {(() => {
-                  const url = avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars);
-                  if (url) return <img className="avatar small avatar-photo" src={url} alt="" />;
-                  return (
+                <AvatarPhoto
+                  url={avatarUrlOf(avatarOwnerOf(item, peerUserId), avatars) ?? ""}
+                  className="avatar small avatar-photo"
+                  fallback={
                     <div className={"avatar small" + (item.kind === "ai" ? " ai" : "")}>
                       {item.kind === "ai" ? <WhaleLogo size={16} /> : <ChatIcon size={15} />}
                     </div>
-                  );
-                })()}
+                  }
+                />
                 <div className="conv-main">
                   <div className="conv-title">
                     {item.title}
@@ -316,13 +317,15 @@ export function MeEntries({
       </div>
       <div className="pane-list">
         <div className="me-hero" onClick={onProfile}>
-          {avatarUrl ? (
-            <img className="avatar big avatar-photo" src={avatarUrl} alt="" />
-          ) : (
-            <div className="avatar big">
-              <UserIcon size={24} />
-            </div>
-          )}
+          <AvatarPhoto
+            url={avatarUrl ?? ""}
+            className="avatar big avatar-photo"
+            fallback={
+              <div className="avatar big">
+                <UserIcon size={24} />
+              </div>
+            }
+          />
           <div>
             <div className="profile-name">{nickname || "我"}</div>
             <div className="profile-sub">{signature || "在这台电脑上"}</div>

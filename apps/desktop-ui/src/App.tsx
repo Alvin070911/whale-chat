@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, setApiBase, subscribe } from "./api";
+import { api, mediaUrl, setApiBase, subscribe } from "./api";
 import type { ConversationInfo, Health, PairingState, Prefs, State, WhaleMessage } from "./types";
 import { Shell, type Tab } from "./components/Shell";
 import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } from "./components/Panes";
@@ -9,7 +9,8 @@ import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import { ChatBackground } from "./deco/ChatBackground";
 import { normalizeDecoDoc, type DecoCatalog, type DecorationDoc, type DecoSelection } from "./deco/model";
-import { avatarOwnerOf, avatarUrlOf } from "./deco/avatar";
+import { avatarOwnerOf, avatarUrlOf, cropSquareJpeg } from "./deco/avatar";
+import { AvatarPhoto } from "./deco/AvatarPhoto";
 import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
@@ -81,6 +82,7 @@ export default function App() {
   const [decoSelection, setDecoSelection] = useState<DecoSelection | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ id: string; from: { x: number; y: number } } | null>(null);
   const pendingFly = useRef<{ x: number; y: number } | null>(null);
+  const shrunkRef = useRef<Set<string>>(new Set());
   const reducedMotion = useReducedMotion();
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -118,6 +120,29 @@ export default function App() {
     }
   }, []);
 
+  /**
+   * 老版本上传的头像可能是几 MB 的原图（手机端会拉十几 MB，桌面端解码也吃力）。
+   * 这里发现超过 512KB 的就地重裁成 256 再回写，一次修好，两端都受益。
+   */
+  const shrinkLegacyAvatars = useCallback(async (current: Record<string, string>) => {
+    for (const [owner, mediaId] of Object.entries(current)) {
+      if (shrunkRef.current.has(mediaId)) continue;
+      shrunkRef.current.add(mediaId);
+      try {
+        const response = await fetch(mediaUrl(mediaId));
+        if (!response.ok) continue;
+        const blob = await response.blob();
+        if (blob.size <= 512 * 1024) continue;
+        const cropped = await cropSquareJpeg(new Uint8Array(await blob.arrayBuffer()));
+        const uploaded = await api.upload(cropped, "avatar.jpg", "image/jpeg");
+        const result = await api.setAvatar(owner, uploaded.id);
+        setAvatars(result.avatars);
+      } catch {
+        // 压不动就算了，不影响渲染（渲染端会缩略图兜底）
+      }
+    }
+  }, []);
+
   /** 拉一次装扮（自己 + 对端）以及目录/选择，供设置页和渲染共用。 */
   const loadDeco = useCallback(async () => {
     try {
@@ -132,6 +157,7 @@ export default function App() {
         byUser,
       });
       setAvatars(data.avatars ?? {});
+      void shrinkLegacyAvatars(data.avatars ?? {});
       setDecoCatalog(data.catalog);
       setDecoSelection(data.selection);
     } catch {
@@ -495,11 +521,14 @@ export default function App() {
           <div className="chat-surface">
             <ChatBackground doc={deco.self?.chat_background ?? null} />
             <header className="chat-header">
-              {(() => {
-                const url = avatarUrlOf(isAI ? "dsh" : peerUserId, avatars);
-                if (url) return <img className="avatar avatar-photo" src={url} alt="" style={{ width: 40, height: 40 }} />;
-                return <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? <WhaleLogo size={20} /> : <ChatIcon size={18} />}</div>;
-              })()}
+              <AvatarPhoto
+                url={avatarUrlOf(isAI ? "dsh" : peerUserId, avatars) ?? ""}
+                className="avatar avatar-photo"
+                style={{ width: 40, height: 40 }}
+                fallback={
+                  <div className={"avatar" + (isAI ? " ai" : "")}>{isAI ? <WhaleLogo size={20} /> : <ChatIcon size={18} />}</div>
+                }
+              />
               <div>
                 <div className="chat-title">{conversation?.title ?? "聊天"}</div>
                 <div className="chat-sub">
@@ -605,15 +634,15 @@ export default function App() {
               return (
                 <>
                   <div className="profile-head">
-                    {(() => {
-                      const url = avatarFor(target);
-                      if (url) return <img className="avatar big avatar-photo" src={url} alt="" />;
-                      return (
+                    <AvatarPhoto
+                      url={avatarFor(target) ?? ""}
+                      className="avatar big avatar-photo"
+                      fallback={
                         <div className={"avatar big" + (target.kind === "ai" ? " ai" : "")}>
                           {target.kind === "ai" ? <WhaleLogo size={26} /> : <ChatIcon size={24} />}
                         </div>
-                      );
-                    })()}
+                      }
+                    />
                     <div>
                       <div className="profile-name">
                         {target.title}

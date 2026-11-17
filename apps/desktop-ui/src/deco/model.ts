@@ -312,8 +312,10 @@ export function avatarMaskRadius(shape: string | undefined, size: number): strin
  */
 export function avatarCoreSize(frame: AvatarFrameDoc | null | undefined, size: number): number {
   if (!frame) return size;
+  // 框的外径是 size × outer_ratio，内圈是它的 inner_safe_ratio，
+  // 头像要正好铺满这个内圈，否则框里会有一圈空隙
   const hole = frame.outer_ratio * frame.inner_safe_ratio;
-  return Math.round(size * Math.min(1, hole));
+  return Math.round(size * Math.min(3, Math.max(0.5, hole)));
 }
 
 /** bundled://deco/x.png → 主机上的实际地址；http(s) 原样返回（第 12 章白名单另行校验）。 */
