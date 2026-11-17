@@ -24,6 +24,14 @@ export interface DecoDeps {
   pushState(): void;
   /** 设置头像；target 是 "self"（自己）或 "dsh"（大肥鱼）。 */
   setAvatar(target: string, mediaId: string): void;
+  hasMedia?(mediaId: string): boolean;
+  addCustom?(input: {
+    kind: "bubble" | "frame" | "background" | "pendant";
+    name: string;
+    mediaId: string;
+    meta?: Record<string, unknown>;
+  }): unknown;
+  removeCustom?(id: string): boolean;
   publish(topic: string, payload: unknown): void;
   viewerOf(socket: unknown): string;
   socketOf(socket: unknown): unknown;
@@ -62,6 +70,30 @@ export function handleDeco(
       const mediaId = typeof payload["mediaId"] === "string" ? payload["mediaId"] : "";
       deps.setAvatar(target === "self" ? ownerId : target, mediaId);
       deps.log("头像更新 target=" + target + " owner=" + (target === "self" ? ownerId : target));
+      return;
+    }
+    case "custom": {
+      // 手机上挑完图、传完媒体之后发过来登记；kind/name/mediaId 由客户端给
+      const kind = payload["kind"];
+      const mediaId = typeof payload["mediaId"] === "string" ? payload["mediaId"] : "";
+      if (kind !== "bubble" && kind !== "frame" && kind !== "background" && kind !== "pendant") return;
+      if (!mediaId || !deps.hasMedia?.(mediaId)) return;
+      const name = (typeof payload["name"] === "string" && payload["name"].trim()) || "我的装饰";
+      deps.addCustom?.({
+        kind,
+        name: name.slice(0, 24),
+        mediaId,
+        meta: (payload["meta"] ?? {}) as Record<string, unknown>,
+      });
+      deps.log("自定义装饰 +1 kind=" + kind + " owner=" + ownerId);
+      deps.pushState();
+      deps.publish("deco", { changedBy: ownerId });
+      return;
+    }
+    case "customDelete": {
+      const id = typeof payload["id"] === "string" ? payload["id"] : "";
+      if (id) deps.removeCustom?.(id);
+      deps.pushState();
       return;
     }
     case "get": {

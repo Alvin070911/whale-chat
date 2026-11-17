@@ -127,7 +127,29 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         }
     }
 
-    fun resetAvatar(target: String) {
+    /** 上传一张自定义装饰（气泡/框/挂件/背景），传完通知主机登记。 */
+  fun uploadCustom(kind: String, bytes: ByteArray, name: String, mime: String) {
+    scope.launch {
+      try {
+        val id = upload(bytes, name, mime)
+        send(
+          Wire.deco(
+            "custom",
+            buildJsonObject {
+              put("kind", JsonPrimitive(kind))
+              put("name", JsonPrimitive(name.substringBeforeLast('.').take(24)))
+              put("mediaId", JsonPrimitive(id))
+            },
+          ),
+        )
+        _error.value = ""
+      } catch (error: Exception) {
+        _error.value = "装饰上传失败：" + (error.message ?: "")
+      }
+    }
+  }
+
+  fun resetAvatar(target: String) {
         sendDecoAvatar(target, "")
     }
 

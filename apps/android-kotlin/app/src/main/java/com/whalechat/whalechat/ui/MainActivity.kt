@@ -984,6 +984,17 @@ private fun ThemeDialog(client: WhaleClient, onClose: () -> Unit) {
     )
 }
 
+
+/** 读一张图的原字节（自定义装饰按原图上传，尺寸由模板约定）。 */
+private fun readImage(context: android.content.Context, uri: android.net.Uri): Pair<ByteArray, String>? =
+    try {
+        val name = "custom.png"
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        if (bytes == null || bytes.isEmpty()) null else bytes to name
+    } catch (error: Exception) {
+        null
+    }
+
 @Composable
 private fun DecoPicker(client: WhaleClient) {
     val catalog by client.decoCatalog.collectAsState()
@@ -995,6 +1006,20 @@ private fun DecoPicker(client: WhaleClient) {
     var bubble by remember { mutableStateOf(Whale.prefs.decoBubble) }
     var background by remember { mutableStateOf(Whale.prefs.decoBackground) }
     var pendants by remember { mutableStateOf(Whale.prefs.decoPendants) }
+
+    // 自定义装饰：选图 → 传主机 → 主机登记成 catalog 条目
+    var uploadKind by remember { mutableStateOf("") }
+    val customPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && uploadKind.isNotEmpty()) {
+            val kind = uploadKind
+            scope.launch {
+                val payload = withContext(Dispatchers.IO) { readImage(context, uri) }
+                if (payload != null) {
+                    client.uploadCustom(kind, payload.first, payload.second, "image/png")
+                }
+            }
+        }
+    }
 
     // 头像：读本地图 → 交给主机存
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -1075,6 +1100,18 @@ private fun DecoPicker(client: WhaleClient) {
         }
 
         Text("装扮", fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text("自己上传：", fontSize = 11.sp, color = WhaleColors.current.muted)
+          for (item in listOf("frame" to "框", "bubble" to "气泡", "pendant" to "挂件", "background" to "背景")) {
+            Surface(
+              shape = RoundedCornerShape(999.dp),
+              color = WhaleColors.current.surface2,
+              modifier = Modifier.clickable { uploadKind = item.first; customPicker.launch("image/*") },
+            ) {
+              Text("+" + item.second, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+            }
+          }
+        }
         if (catalog == null) {
             Text("还没拿到装扮目录，连上电脑后自动加载", fontSize = 11.sp, color = WhaleColors.current.muted)
         }

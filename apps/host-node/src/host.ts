@@ -860,6 +860,9 @@ export class HostService extends EventEmitter {
         stateFor: (viewerId) => this.decoStateFor(viewerId),
         pushState: () => this.pushDecoState(),
         setAvatar: (ownerId, mediaId) => this.setAvatar(ownerId, mediaId),
+        hasMedia: (mediaId) => this.hasMedia(mediaId),
+        addCustom: (input) => this.addCustom(input),
+        removeCustom: (id) => this.removeCustom(id),
         publish: (topic, data) => this.publish(topic, data),
         viewerOf: (target) => {
           const entry = this.connections.get(target as WebSocket);
