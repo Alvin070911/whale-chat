@@ -86,6 +86,8 @@ export function handleDeco(
         meta: (payload["meta"] ?? {}) as Record<string, unknown>,
       });
       deps.log("自定义装饰 +1 kind=" + kind + " owner=" + ownerId);
+      // 先把新目录回给发起方，手机不用等下一次拉取
+      deps.sendTo(socket, { type: "deco", op: "catalog", payload: deps.catalog as unknown as Json });
       deps.pushState();
       deps.publish("deco", { changedBy: ownerId });
       return;

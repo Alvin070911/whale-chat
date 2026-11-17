@@ -143,6 +143,7 @@ export default function Composer({
     setAttachments((current) => [...current, ...added]);
   };
 
+  const MAX_FILE = 300 * 1024 * 1024;
   const addFromDialog = async () => {
     if (!window.whale) {
       const input = document.createElement("input");
@@ -154,7 +155,11 @@ export default function Composer({
       input.click();
       return;
     }
-    const picked = await window.whale.openFiles();
+    const picked = (await window.whale.openFiles()).filter((item) => {
+      if (item.size <= MAX_FILE) return true;
+      onToast(`${item.name} 超过 300MB，先压缩或剪短一点`);
+      return false;
+    });
     const added: PendingAttachment[] = [];
     for (const item of picked) {
       const copied = new Uint8Array(item.data);

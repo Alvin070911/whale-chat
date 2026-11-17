@@ -138,7 +138,7 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
     const url = mediaUrl(payload.mediaId ?? "");
     return (
       <>
-        <img src={url} alt="" onClick={() => onPreview(url)} style={{ cursor: "zoom-in" }} />
+        <img loading="lazy" decoding="async" src={url} alt="" onClick={() => onPreview(url)} style={{ cursor: "zoom-in" }} />
         {payload.caption ? <div style={{ padding: "7px 8px 3px" }}>{payload.caption}</div> : null}
       </>
     );
@@ -485,7 +485,7 @@ export default function MessageList({
       <div className="scroll-thumb" ref={scroller.barRef} />
       {preview && (
         <div className="backdrop" onClick={() => setPreview(null)} style={{ cursor: "zoom-out" }}>
-          <img src={preview} alt="" style={{ maxWidth: "90vw", maxHeight: "88vh", borderRadius: 14 }} />
+          <img loading="lazy" decoding="async" src={preview} alt="" style={{ maxWidth: "90vw", maxHeight: "88vh", borderRadius: 14 }} />
         </div>
       )}
     </div>
