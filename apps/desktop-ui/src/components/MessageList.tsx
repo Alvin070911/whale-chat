@@ -339,12 +339,20 @@ export default function MessageList({
           const doc = docFor(message);
           const kind = kindOf(message);
           // 自定义头像：谁的账号设了就用谁的照片，没设还是原来的图标
-          const senderKey = message.senderId ?? message.sender;
-          const avatarMedia = avatars[senderKey] ?? (senderKey === "mobile" ? Object.values(avatars)[0] : undefined);
+          // 老消息没有 senderId：sender 是 mobile 就归到对端那台设备上，
+          // 不能拿 avatars 里的随便一个来顶（那会显示成别人的头像）
+          const senderKey =
+            message.senderId ??
+            (message.sender === "mobile" ? (deco?.peer?.user_id ?? "mobile") : message.sender);
+          const avatarMedia = avatars[senderKey];
           const avatarUrl = avatarMedia ? mediaUrl(avatarMedia) : null;
           // 头像按框剪裁：圆形框就剪成圆，方形框就留直角；尺寸缩进框的内圈
           const maskRadius = avatarMaskRadius(doc?.avatar_frame?.mask_shape, 32);
           const coreSize = avatarCoreSize(doc?.avatar_frame, 32);
+          // 短消息的气泡至少和头像框一样宽，不然一颗小药丸挨着大框很违和
+          const frameDiameter = doc?.avatar_frame
+            ? Math.round(32 * doc.avatar_frame.outer_ratio)
+            : 44;
           if (kind === "system") {
             return (
               <div key={message.id} style={{ display: "contents" }}>
@@ -369,7 +377,7 @@ export default function MessageList({
                 }
                 data-mid={message.id}
               >
-                <FramedAvatar doc={doc} size={32} base={base} className="">
+                <FramedAvatar doc={doc} size={32} base={base} className={grouped ? "avatar-hidden" : ""}>
                   <AvatarPhoto
                     url={avatarUrl ?? ""}
                     className="avatar avatar-photo"
@@ -410,6 +418,7 @@ export default function MessageList({
                       mine={mine}
                       dark={dark}
                       base={base}
+                      style={kind === "image" || kind === "video" || kind === "sticker" ? undefined : { minWidth: frameDiameter }}
                       className={kind === "image" || kind === "video" ? "media" : kind === "sticker" ? "sticker" : ""}
                     >
                       {bubbleInner(message, setPreview)}

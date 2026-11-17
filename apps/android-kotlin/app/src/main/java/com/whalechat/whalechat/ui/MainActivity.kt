@@ -1359,8 +1359,8 @@ private fun MessageRow(
         verticalAlignment = Alignment.Top,
     ) {
         if (!mine) {
-            // 群聊里气泡上面还有一行发送者名字，头像要让出那一行
-            Box(Modifier.padding(top = if (group) 17.dp else 2.dp)) {
+            // 群聊里气泡上面还有一行发送者名字要避让；平时比气泡再高一点点
+            Box(Modifier.padding(top = if (group) 17.dp else 0.dp).offset(y = (-4).dp)) {
                 RowAvatar(doc, reduced, false, message.sender == "dsh", photoUrl, client.authHeader())
             }
             Spacer(Modifier.width(6.dp))
@@ -1420,7 +1420,7 @@ private fun MessageRow(
         }
         if (mine) {
             Spacer(Modifier.width(6.dp))
-            Box(Modifier.padding(top = 2.dp)) {
+            Box(Modifier.offset(y = (-4).dp)) {
                 RowAvatar(doc, reduced, true, false, photoUrl, client.authHeader())
             }
         }
@@ -1479,7 +1479,7 @@ private fun BubbleSurface(
             },
             shape = RoundedCornerShape(Whale.bubbleState.value.dp),
         ) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { content() }
+            Box(Modifier.widthIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp)) { content() }
         }
         return
     }
@@ -1493,6 +1493,8 @@ private fun BubbleSurface(
         remember(bmp, side.slice, borderPx) { NineSlicePainter(bmp, side.slice, borderPx) }
     }
     val pad = { value: Float -> (value - side.borderWidthDp).coerceAtLeast(0f).dp }
+    // 短消息的气泡至少和头像框一样宽
+    val minBubble = (30f * (doc?.frame?.outerRatio ?: 1.47f)).dp
 
     Box(
         Modifier
@@ -1512,7 +1514,7 @@ private fun BubbleSurface(
         androidx.compose.runtime.CompositionLocalProvider(
             LocalContentColor provides ink,
         ) {
-            Box(Modifier.widthIn(max = 260.dp)) {
+            Box(Modifier.widthIn(min = minBubble, max = 260.dp)) {
                 content()
             }
         }

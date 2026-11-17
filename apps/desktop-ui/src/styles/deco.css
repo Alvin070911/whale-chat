@@ -302,6 +302,18 @@
 .me-hero .profile-sub {
   color: #9fb0c9;
 }
+/* 没有自定义头像时的占位：底色和图标都要看得见，否则看起来像「空的」 */
+.msg-row .avatar:not(.ai) {
+  background: linear-gradient(140deg, rgba(124, 199, 255, 0.22), rgba(63, 108, 255, 0.18));
+  color: #cfe2ff;
+}
+.msg-row .avatar.ai {
+  color: #bfefff;
+}
+/* 连发的消息整列头像都收起来——框也得一起收，否则只剩一个空环 */
+.avatar-slot.avatar-hidden {
+  opacity: 0;
+}
 .avatar-photo {
   background: var(--surface2, #1b2334);
 }
