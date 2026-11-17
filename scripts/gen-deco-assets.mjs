@@ -289,13 +289,26 @@ function frameHalo() {
   glowRing(behind, c, c, 74, 101, "#61E8FF", 0.62, 1.5);
   ring(behind, c, c, 88, 6, "#8CF2FF", 0.85);
   ring(behind, c, c, 96, 2, "#D6FBFF", 0.5);
-  const front = new Cv(S, S);
-  ring(front, c, c, 99, 2.5, "#B9F8FF", 0.95);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-    paint(front, sdCircle(c + Math.cos(a) * 99, c + Math.sin(a) * 99, 4), solidA("#F0FFFF", 0.98));
+  // front 走 12 帧追光：一圈星点依次变亮，读起来是「在转」但不真的旋转
+  const COUNT = 12;
+  const frontFrames = [];
+  for (let k = 0; k < COUNT; k++) {
+    const front = new Cv(S, S);
+    ring(front, c, c, 99, 2.5, "#B9F8FF", 0.95);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+      const phase = (k / COUNT - i / 8 + 1) % 1;
+      const wave = Math.cos(phase * Math.PI * 2);
+      const bright = 0.28 + 0.72 * Math.max(0, wave) * Math.max(0, wave);
+      paint(
+        front,
+        sdCircle(c + Math.cos(a) * 99, c + Math.sin(a) * 99, 3 + 2.2 * bright),
+        solidA("#F0FFFF", bright),
+      );
+    }
+    frontFrames.push(front);
   }
-  return { behind, front, outer: 1.4, innerSafe: 0.78 };
+  return { behind, front: frontFrames[0], frontFrames, outer: 1.4, innerSafe: 0.78 };
 }
 
 function frameCat() {
@@ -336,15 +349,15 @@ function frameFlame() {
 
 // ---------------- 挂件 ----------------
 
-function pendantStar() {
+function pendantStar(scale = 1) {
   const S = 72;
   const c = S / 2;
   const cv = new Cv(S, S);
-  glow(cv, c, c, 12, 34, "#FFE28A", 0.7, 2);
+  glow(cv, c, c, 12 * scale, 34 * scale, "#FFE28A", 0.7 * (0.75 + 0.25 * scale), 2);
   const pts = [];
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-    const r = i % 2 === 0 ? 28 : 12;
+    const r = (i % 2 === 0 ? 28 : 12) * scale;
     pts.push([c + Math.cos(a) * r, c + Math.sin(a) * r]);
   }
   // 星形是非凸的，这里用极坐标覆盖判断
@@ -353,11 +366,21 @@ function pendantStar() {
     const r = Math.hypot(x - c, y - c);
     const k = ((a + Math.PI / 2) / (Math.PI / 5)) % 2;
     const t = Math.abs(k - 1);
-    const edge = 12 + (28 - 12) * t;
+    const edge = (12 + (28 - 12) * t) * scale;
     return r - edge;
   };
   paint(cv, sdf, (x, y) => [1, 0.88, 0.44, 1]);
   return cv;
+}
+
+function pendantStarFrames() {
+  const COUNT = 10;
+  const frames = [];
+  for (let k = 0; k < COUNT; k++) {
+    const t = k / COUNT;
+    frames.push(pendantStar(0.9 + 0.18 * (0.5 + 0.5 * Math.cos(t * Math.PI * 2))));
+  }
+  return frames;
 }
 
 function pendantHeart() {
@@ -509,11 +532,35 @@ function main() {
     }
     const file = id + "_f_" + idx + ".png";
     write(file, pngOf(f.front));
-    layers.push({
-      role: "front", z: 1,
-      media: { type: "static", url: "bundled://deco/" + file },
-      decoded_bytes_estimate: f.front.w * f.front.h * 4,
-    });
+    if (f.frontFrames && f.frontFrames.length > 1) {
+      // 动图：首帧单独存一份（客户端先用它，动图加载好再换，避免闪白）
+      const f0 = id + "_f_" + idx + "_f0.png";
+      const anim = id + "_f_" + idx + "_anim.png";
+      write(f0, pngOf(f.frontFrames[0]));
+      const apng = encodeApng(
+        f.frontFrames.map((item) => item.toRGBA()),
+        f.front.w,
+        f.front.h,
+        1000 / 6,
+      );
+      write(anim, apng);
+      layers.push({
+        role: "front", z: 1,
+        media: {
+          type: "apng",
+          url: "bundled://deco/" + anim,
+          first_frame_url: "bundled://deco/" + f0,
+          fallback_static_url: "bundled://deco/" + file,
+        },
+        decoded_bytes_estimate: f.front.w * f.front.h * 4,
+      });
+    } else {
+      layers.push({
+        role: "front", z: 1,
+        media: { type: "static", url: "bundled://deco/" + file },
+        decoded_bytes_estimate: f.front.w * f.front.h * 4,
+      });
+    }
     catalog.frames.push({
       id, name,
       doc: {
@@ -526,19 +573,33 @@ function main() {
 
   // ---- 挂件 ----
   const pendants = [
-    ["pendant_star", "星星", pendantStar, "bubble_top_right@outer", { x: -8, y: -10 }],
-    ["pendant_heart", "爱心", pendantHeart, "bubble_top_left@outer", { x: -8, y: -10 }],
-    ["pendant_sparkle", "闪光", pendantSparkle, "bubble_bottom_right@outer", { x: -6, y: -8 }],
+    ["pendant_star", "星星", pendantStar, pendantStarFrames, "bubble_top_right@outer", { x: -8, y: -10 }],
+    ["pendant_heart", "爱心", pendantHeart, null, "bubble_top_left@outer", { x: -8, y: -10 }],
+    ["pendant_sparkle", "闪光", pendantSparkle, null, "bubble_bottom_right@outer", { x: -6, y: -8 }],
   ];
-  for (const [id, name, build, anchor, offset] of pendants) {
+  for (const [id, name, build, framesOf, anchor, offset] of pendants) {
     const cv = build();
     const file = id + ".png";
     write(file, pngOf(cv));
+    let media = { type: "static", url: "bundled://deco/" + file };
+    if (framesOf) {
+      const frames = framesOf();
+      const f0 = id + "_f0.png";
+      const anim = id + "_anim.png";
+      write(f0, pngOf(frames[0]));
+      write(anim, encodeApng(frames.map((item) => item.toRGBA()), frames[0].w, frames[0].h, 1000 / 6));
+      media = {
+        type: "apng",
+        url: "bundled://deco/" + anim,
+        first_frame_url: "bundled://deco/" + f0,
+        fallback_static_url: "bundled://deco/" + file,
+      };
+    }
     catalog.pendants.push({
       id, name,
       doc: {
         id, anchor, offset, size_dp: 24,
-        media: { type: "static", url: "bundled://deco/" + file },
+        media,
         motion: { type: "float", amplitude_dp: 5, duration_ms: 3000 },
       },
     });

@@ -367,6 +367,22 @@ async function main() {
     void 0;
     setOk ? ok('手机上报装扮后主机回推 state') : fail('装扮 set 之后没回推');
 
+    // 动图资源：光环 front 应该是 apng，且首帧/回落都有
+    const halo = (catalog.frames ?? []).find((item) => item.id === 'frame_halo');
+    const frontLayer = halo?.doc?.layers?.find((layer) => layer.role === 'front');
+    const animOk =
+      frontLayer?.media?.type === 'apng' &&
+      !!frontLayer?.media?.first_frame_url &&
+      !!frontLayer?.media?.fallback_static_url;
+    animOk ? ok('动图装扮带首帧与静态回落') : fail('动图装扮字段不全：' + JSON.stringify(frontLayer?.media));
+
+    const animName = (frontLayer?.media?.url ?? '').split('/').pop();
+    const animRes = await fetch(API + '/deco/' + animName);
+    const animBuf = Buffer.from(await animRes.arrayBuffer());
+    // PNG 里应该有 acTL（动画控制块）
+    const hasActl = animBuf.includes(Buffer.from('acTL', 'ascii'));
+    hasActl ? ok('动图文件是真 APNG（含 acTL）') : fail('动图不是 APNG');
+
     // 收尾：把本机装扮清掉，避免影响下次
     await post('/deco', { frame: null, bubble: null, pendants: [], background: null });
   }

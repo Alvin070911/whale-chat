@@ -20,7 +20,14 @@ data class DecoMedia(
     val firstFrameUrl: String?,
     val fallbackUrl: String?,
     val decodedBytes: Long,
-)
+) {
+    /**
+     * 实际要加载的地址。
+     * 减弱动效时只显示首帧（3.5.1）；没有首帧就退回静态图或原图。
+     */
+    fun displayUrl(reduced: Boolean): String =
+        if (reduced) firstFrameUrl ?: fallbackUrl ?: url else url
+}
 
 data class FrameLayer(val role: String, val media: DecoMedia)
 
@@ -114,6 +121,14 @@ object DecoParser {
 
     private fun clamp(value: Float, min: Float, max: Float): Float = value.coerceIn(min, max)
 
+    /** 第 12 章：只认随包的 bundled:// 和 https 外链。 */
+    private fun allowed(url: String): Boolean {
+        if (url.startsWith("bundled://deco/")) {
+            return url.removePrefix("bundled://deco/").matches(Regex("[A-Za-z0-9_.-]+"))
+        }
+        return url.startsWith("https://")
+    }
+
     /** bundled://deco/x.png 是随包发的相对路径，这里换成主机地址。 */
     private fun abs(url: String, base: String): String {
         if (url.startsWith("bundled://deco/")) return base + "/deco/" + url.substringAfter("bundled://deco/")
@@ -122,19 +137,21 @@ object DecoParser {
 
     private fun media(raw: JsonObject?, base: String): DecoMedia? {
         val url = raw.str("url") ?: return null
+        if (!allowed(url)) return null
         val declared = raw.str("type") ?: "static"
         val type = if (declared in setOf("static", "animated_webp", "lottie", "apng")) declared else "static"
         return DecoMedia(
             type = type,
             url = abs(url, base),
-            firstFrameUrl = raw.str("first_frame_url")?.let { abs(it, base) },
-            fallbackUrl = raw.str("fallback_static_url")?.let { abs(it, base) },
+            firstFrameUrl = raw.str("first_frame_url")?.takeIf { allowed(it) }?.let { abs(it, base) },
+            fallbackUrl = raw.str("fallback_static_url")?.takeIf { allowed(it) }?.let { abs(it, base) },
             decodedBytes = (raw?.get("decoded_bytes_estimate") as? JsonPrimitive)?.longOrNull ?: 0L,
         )
     }
 
     private fun side(raw: JsonObject?, base: String): BubbleSideDoc? {
         val web = raw.str("bg_url_web") ?: return null
+        if (!allowed(web)) return null
         val border = clamp(raw.num("border_width_dp", 14f), 4f, 20f)
         val padding = raw.obj("padding")
         fun pad(key: String) = maxOf(border, clamp(padding.num(key, border), 0f, 48f))

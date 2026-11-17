@@ -111,16 +111,32 @@ const num = (value: unknown, fallback: number): number =>
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
+/** 第 12 章：只认随包的 bundled:// 和 https 外链，其他一律丢掉。 */
+const BUNDLED_RE = /^bundled:\/\/deco\/[A-Za-z0-9_.-]+$/;
+
+export function isAllowedDecoUrl(url: string): boolean {
+  if (BUNDLED_RE.test(url)) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function mediaOf(raw: unknown): MediaRef | null {
   if (!raw || typeof raw !== "object") return null;
   const item = raw as Record<string, unknown>;
   if (typeof item.url !== "string" || !item.url) return null;
+  if (!isAllowedDecoUrl(item.url)) return null;
   const type = item.type === "animated_webp" || item.type === "lottie" || item.type === "apng" ? item.type : "static";
+  const keep = (value: unknown): string | undefined =>
+    typeof value === "string" && isAllowedDecoUrl(value) ? value : undefined;
   return {
     type,
     url: item.url,
-    first_frame_url: typeof item.first_frame_url === "string" ? item.first_frame_url : undefined,
-    fallback_static_url: typeof item.fallback_static_url === "string" ? item.fallback_static_url : undefined,
+    first_frame_url: keep(item.first_frame_url),
+    fallback_static_url: keep(item.fallback_static_url),
     decoded_bytes_estimate: typeof item.decoded_bytes_estimate === "number" ? item.decoded_bytes_estimate : undefined,
   };
 }
@@ -185,7 +201,7 @@ export function normalizeDecoDoc(raw: unknown): DecorationDoc | null {
       const item = value as Record<string, unknown>;
       const web = typeof item.bg_url_web === "string" ? item.bg_url_web : "";
       const apk = typeof item.bg_url_android === "string" ? item.bg_url_android : web;
-      if (!web) return null;
+      if (!web || !isAllowedDecoUrl(web)) return null;
       const border = clamp(num(item.border_width_dp, 12), 4, 20);
       const padding = (item.padding ?? {}) as Record<string, unknown>;
       // 4.4.2：padding 必须 ≥ border_width_dp，否则文字压到角区

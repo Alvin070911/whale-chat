@@ -115,6 +115,56 @@ export interface DecoSelection {
   background: string | null;
 }
 
+/**
+ * 第 12 章安全：
+ * - 只认 bundled://deco/<文件名> 和显式白名单里的 https 主机；
+ * - 解码后体积超过上限的动图直接降级成静态图，防 WebP/APNG 炸弹。
+ */
+const BUNDLED_RE = /^bundled:\/\/deco\/[A-Za-z0-9_.-]+$/;
+const MAX_DECODED_BYTES = 8 * 1024 * 1024;
+
+function allowedHosts(): string[] {
+  return (process.env.WHALE_DECO_HOSTS ?? "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isAllowedMediaUrl(url: string): boolean {
+  if (BUNDLED_RE.test(url)) return true;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    const host = parsed.host.toLowerCase();
+    return allowedHosts().includes(host);
+  } catch {
+    return false;
+  }
+}
+
+/** 动图超预算就退回静态图；静态图超预算就不要这个装扮。 */
+function sanitizeMedia(media: MediaRef): MediaRef | null {
+  if (!media || typeof media.url !== "string") return null;
+  if (!isAllowedMediaUrl(media.url)) return null;
+  if (media.first_frame_url && !isAllowedMediaUrl(media.first_frame_url)) {
+    media = { ...media, first_frame_url: undefined };
+  }
+  if (media.fallback_static_url && !isAllowedMediaUrl(media.fallback_static_url)) {
+    media = { ...media, fallback_static_url: undefined };
+  }
+  const bytes = media.decoded_bytes_estimate ?? 0;
+  if (bytes > MAX_DECODED_BYTES) {
+    if (media.fallback_static_url) {
+      return { type: "static", url: media.fallback_static_url, decoded_bytes_estimate: media.decoded_bytes_estimate };
+    }
+    if (media.first_frame_url) {
+      return { type: "static", url: media.first_frame_url, decoded_bytes_estimate: media.decoded_bytes_estimate };
+    }
+    return null;
+  }
+  return media;
+}
+
 export const DEFAULT_SELECTION: DecoSelection = {
   enable: true,
   frame: null,
@@ -213,15 +263,20 @@ export function buildDecorationDoc(
   let avatarFrame: AvatarFrameDoc | null = null;
   if (frameEntry) {
     const source = frameEntry.doc;
-    const layers = (Array.isArray(source.layers) ? source.layers : [])
+    const layers: FrameLayer[] = (Array.isArray(source.layers) ? source.layers : [])
       .filter((layer) => layer && layer.media && typeof layer.media.url === "string")
       .slice(0, 2)
-      .map((layer) => ({
-        role: layer.role === "behind" ? ("behind" as const) : ("front" as const),
-        z: layer.role === "behind" ? -1 : 1,
-        media: layer.media,
-        decoded_bytes_estimate: layer.media.decoded_bytes_estimate,
-      }));
+      .map((layer): FrameLayer | null => {
+        const media = sanitizeMedia(layer.media);
+        if (!media) return null;
+        return {
+          role: layer.role === "behind" ? ("behind" as const) : ("front" as const),
+          z: layer.role === "behind" ? -1 : 1,
+          media,
+          decoded_bytes_estimate: media.decoded_bytes_estimate,
+        };
+      })
+      .filter((layer): layer is FrameLayer => layer !== null);
     if (layers.length > 0) {
       avatarFrame = {
         id: source.id ?? frameEntry.id,
@@ -246,6 +301,7 @@ export function buildDecorationDoc(
     const source = bubbleEntry.doc;
     const fixSide = (side: BubbleSideDoc | undefined): BubbleSideDoc | null => {
       if (!side || !side.bg_url_web) return null;
+      if (!isAllowedMediaUrl(side.bg_url_web)) return null;
       const border = clampNumber(side.border_width_dp, 4, 20, 12);
       const padding = side.padding ?? { top: 12, right: 12, bottom: 12, left: 12 };
       // 第 4.4.2 节：各边 padding ≥ border_width_dp，否则文字会压到角区
@@ -291,7 +347,8 @@ export function buildDecorationDoc(
     const entry = findEntry(catalog.pendants, id);
     if (!entry) continue;
     const source = entry.doc;
-    if (!source.media || !source.media.url) continue;
+    const safeMedia = sanitizeMedia(source.media);
+    if (!safeMedia) continue;
     pendants.push({
       id: source.id ?? entry.id,
       anchor: source.anchor || "bubble_top_right@outer",
@@ -300,7 +357,7 @@ export function buildDecorationDoc(
         y: clampNumber(source.offset?.y, -64, 64, 0),
       },
       size_dp: clampNumber(source.size_dp, 12, 64, 24),
-      media: source.media,
+      media: safeMedia,
       motion: source.motion
         ? {
             type: source.motion.type === "spin" ? "spin" : source.motion.type === "float" ? "float" : null,

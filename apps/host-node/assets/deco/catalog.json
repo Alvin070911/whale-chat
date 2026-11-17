@@ -25,8 +25,10 @@
             "role": "front",
             "z": 1,
             "media": {
-              "type": "static",
-              "url": "bundled://deco/frame_halo_f_1.png"
+              "type": "apng",
+              "url": "bundled://deco/frame_halo_f_1_anim.png",
+              "first_frame_url": "bundled://deco/frame_halo_f_1_f0.png",
+              "fallback_static_url": "bundled://deco/frame_halo_f_1.png"
             },
             "decoded_bytes_estimate": 166464
           }
@@ -295,8 +297,10 @@
         },
         "size_dp": 24,
         "media": {
-          "type": "static",
-          "url": "bundled://deco/pendant_star.png"
+          "type": "apng",
+          "url": "bundled://deco/pendant_star_anim.png",
+          "first_frame_url": "bundled://deco/pendant_star_f0.png",
+          "fallback_static_url": "bundled://deco/pendant_star.png"
         },
         "motion": {
           "type": "float",

@@ -183,11 +183,11 @@ fun FramedAvatar(
     val outer = size * frame.outerRatio
     Box(modifier.size(size)) {
         frame.behind?.let { layer ->
-            DecoImage(layer.media.url, Modifier.size(outer).align(Alignment.Center), reduced)
+            DecoImage(layer.media.displayUrl(reduced), Modifier.size(outer).align(Alignment.Center), reduced)
         }
         Box(Modifier.fillMaxSize(), content = content)
         frame.front?.let { layer ->
-            DecoImage(layer.media.url, Modifier.size(outer).align(Alignment.Center), reduced)
+            DecoImage(layer.media.displayUrl(reduced), Modifier.size(outer).align(Alignment.Center), reduced)
         }
     }
 }
@@ -206,7 +206,7 @@ fun PendantOverlay(
         for (item in list) {
             val (align, dx, dy) = anchorOf(item)
             DecoImage(
-                url = item.media.url,
+                url = item.media.displayUrl(reduced),
                 modifier = Modifier
                     .align(align)
                     .offset(dx.dp, dy.dp)

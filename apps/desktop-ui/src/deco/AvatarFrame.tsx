@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useReducedMotion } from "../motion";
-import { mediaUrlOf, type DecorationDoc } from "./model";
+import type { DecorationDoc } from "./model";
+import { DecoImg } from "./DecoImg";
 
 /**
  * 头像框：三层结构（规范 3.2.1）。
@@ -58,22 +59,22 @@ export function FramedAvatar({
   return (
     <div className={"avatar-slot has-frame " + className} style={{ width: size, height: size }} title={title}>
       {behind && (
-        <img
+        <DecoImg
+          media={behind.media}
+          base={base}
+          reduced={reduced}
           className={"avatar-frame behind" + (float?.enabled && !reduced ? " float" : "")}
           style={{ width: outer, height: outer, ...floatStyle }}
-          src={mediaUrlOf(behind.media.url, base)}
-          alt=""
-          draggable={false}
         />
       )}
       <div className="avatar-slot-core">{children}</div>
       {front && (
-        <img
+        <DecoImg
+          media={front.media}
+          base={base}
+          reduced={reduced}
           className={"avatar-frame front" + (float?.enabled && !reduced ? " float" : "")}
           style={{ width: outer, height: outer, ...floatStyle }}
-          src={mediaUrlOf(front.media.url, base)}
-          alt=""
-          draggable={false}
         />
       )}
     </div>

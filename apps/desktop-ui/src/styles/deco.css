@@ -251,14 +251,16 @@
   position: relative;
   border: 1px solid var(--line, #2a3550);
   border-radius: 12px;
-  background: var(--surface2, #1b2334);
+  /* 卡片本身永远用深色底（预览图在深底上更准），所以文字色也写死成浅色，
+     不能跟着主题的 --text 走，否则浅色主题下是「深灰字 + 深蓝底」看不清 */
+  background: #1b2334;
+  color: #dfe7f5;
   padding: 8px 6px 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  color: var(--text, #dfe7f5);
   transition: transform var(--duration-fast) var(--ease-spring-soft),
     border-color var(--duration-fast) var(--ease-standard);
 }
@@ -304,7 +306,8 @@
   position: relative;
   z-index: 1;
   font-size: 11px;
-  opacity: 0.86;
+  color: #c9d6ea;
+  opacity: 0.95;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
