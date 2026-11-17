@@ -145,6 +145,19 @@ export default function SettingsDialog({
   /** 当前正在编辑谁的装扮：自己（pc）还是大肥鱼（dsh）。 */
   const activeSelection = decoTarget === "pc" ? selection : aiSelection;
 
+  /** 删掉一个自定义装饰（内置的不能删）。 */
+  const removeCustom = async (id: string) => {
+    if (!window.confirm("删除这个自定义装饰？（已经选了它的会话会回到默认样式）")) return;
+    try {
+      const response = await fetch(getApiBase() + "/deco/custom?id=" + encodeURIComponent(id), { method: "DELETE" });
+      if (!response.ok) throw new Error(await response.text());
+      reloadDeco();
+      onToast("已删除");
+    } catch (error) {
+      onToast("删除失败：" + (error instanceof Error ? error.message : String(error)));
+    }
+  };
+
   const patchDeco = async (patch: Partial<DecoSelection>) => {
     if (!activeSelection) return;
     const next = { ...activeSelection, ...patch };
@@ -355,6 +368,11 @@ export default function SettingsDialog({
                     key={item.id}
                     className={"deco-card" + (activeSelection?.frame === item.id ? " on" : "")}
                     onClick={() => void patchDeco({ frame: item.id })}
+                    onContextMenu={(event) => {
+                      if (!item.id.startsWith("custom_")) return;
+                      event.preventDefault();
+                      void removeCustom(item.id);
+                    }}
                   >
                     <span className="deco-thumb">
                       {item.doc.layers.map((layer) => (
@@ -389,6 +407,11 @@ export default function SettingsDialog({
                     key={item.id}
                     className={"deco-card" + (activeSelection?.bubble === item.id ? " on" : "")}
                     onClick={() => void patchDeco({ bubble: item.id })}
+                    onContextMenu={(event) => {
+                      if (!item.id.startsWith("custom_")) return;
+                      event.preventDefault();
+                      void removeCustom(item.id);
+                    }}
                   >
                     <span
                       className="deco-bub"
@@ -423,6 +446,11 @@ export default function SettingsDialog({
                     <button
                       key={item.id}
                       className={"deco-card" + (on ? " on" : "")}
+                      onContextMenu={(event) => {
+                        if (!item.id.startsWith("custom_")) return;
+                        event.preventDefault();
+                        void removeCustom(item.id);
+                      }}
                       onClick={() => {
                         const current = activeSelection?.pendants ?? [];
                         const next = on ? current.filter((id) => id !== item.id) : [...current, item.id].slice(0, 3);
@@ -461,6 +489,11 @@ export default function SettingsDialog({
                       key={item.id}
                       className={"deco-card" + (activeSelection?.background === item.id ? " on" : "")}
                       onClick={() => void patchDeco({ background: item.id })}
+                      onContextMenu={(event) => {
+                        if (!item.id.startsWith("custom_")) return;
+                        event.preventDefault();
+                        void removeCustom(item.id);
+                      }}
                     >
                       <span
                         className="deco-bub"
@@ -479,7 +512,7 @@ export default function SettingsDialog({
                 <div>
                   <div style={{ fontSize: 13 }}>动效强度</div>
                   <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
-                    跟随系统时读的是 Windows「减少动画」开关
+                    跟随系统时读的是 Windows「减少动画」开关；自己上传的装饰可以右键删除
                   </div>
                 </div>
                 <div className="row">

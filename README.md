@@ -31,7 +31,6 @@ whale-chat/
 ├─ packages/protocol/      协议的 Dart 实现（旧 Flutter 端仍在用，也是黄金向量来源）
 ├─ packages/protocol-ts/   TypeScript 实现，与 Dart 逐字节兼容
 ├─ plugins/dsh-whale-chat/ DSH 桥（人设 + 多气泡 + 思考过程）
-├─ apps/desktop/ apps/mobile/  旧的 Flutter 双端，保留作参考
 ├─ docs/                   协议、架构、新栈说明
 └─ toolchain/              本地工具链（Flutter / Android SDK，不入库）
 ```
@@ -94,5 +93,4 @@ npm run release                               # 生成 dist/latest.json
 
 ## 老的 Flutter 版本
 
-`apps/desktop` 和 `apps/mobile` 是换栈之前实现，功能齐全（通话、录音、主题导入），
 现在仍然能连上新栈的主机（协议没变），保留作回退和对照。
