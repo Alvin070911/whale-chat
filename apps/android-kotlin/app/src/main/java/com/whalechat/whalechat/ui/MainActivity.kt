@@ -1,5 +1,6 @@
 package com.whalechat.whalechat.ui
 
+import androidx.compose.foundation.BorderStroke
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
@@ -1469,6 +1470,37 @@ private fun BubbleSurface(
             )
         }
     }
+
+    // 有 skin 时：几何、圆角、内边距全部沿用默认气泡，只换颜色（和桌面一致）
+    val skin = theme?.skin?.let { if (mine) it.outgoing else it.incoming }
+    if (theme != null && skin != null) {
+        Box {
+            Surface(
+                color = parseColor(skin.fill),
+                border = BorderStroke(1.dp, parseColor(skin.border)),
+                shape = RoundedCornerShape(Whale.bubbleState.value.dp),
+                modifier = Modifier.widthIn(min = 44.dp, max = 262.dp),
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { content() }
+            }
+            val left = theme.skin.ornamentLeft
+            val right = theme.skin.ornamentRight
+            if (left != null && right != null) {
+                com.whalechat.whalechat.ui.deco.DecoImage(
+                    url = left,
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = 10.dp, y = (-13).dp)
+                        .size(width = 26.dp, height = 17.dp),
+                )
+                com.whalechat.whalechat.ui.deco.DecoImage(
+                    url = right,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = (-10).dp, y = (-13).dp)
+                        .size(width = 26.dp, height = 17.dp),
+                )
+            }
+        }
+        return
+    }
+
 
     if (theme == null || side == null) {
         Surface(

@@ -45,8 +45,15 @@ export interface BubbleAnimatedDoc {
   opacity: number;
 }
 
+export interface BubbleSkinDoc {
+  incoming: { fill: string; border: string };
+  outgoing: { fill: string; border: string };
+  ornament_urls?: { left: string; right: string };
+}
+
 export interface BubbleThemeDoc {
   id: string;
+  skin?: BubbleSkinDoc;
   animated?: BubbleAnimatedDoc;
   incoming: BubbleSideDoc;
   outgoing: BubbleSideDoc;
@@ -236,6 +243,25 @@ export function normalizeDecoDoc(raw: unknown): DecorationDoc | null {
     const outgoing = side(rawBubble.outgoing);
     if (incoming && outgoing) {
       const colors = (rawBubble.text_color ?? {}) as Record<string, unknown>;
+      const rawSk = rawBubble.skin as Record<string, unknown> | undefined;
+      let skin: BubbleSkinDoc | undefined;
+      if (rawSk && typeof rawSk === "object") {
+        const pickSide = (v: unknown) => {
+          const item = (v ?? {}) as Record<string, unknown>;
+          return {
+            fill: typeof item.fill === "string" ? item.fill : "#888888",
+            border: typeof item.border === "string" ? item.border : "#666666",
+          };
+        };
+        const urls = (rawSk.ornament_urls ?? {}) as Record<string, unknown>;
+        const okL = typeof urls.left === "string" && isAllowedDecoUrl(urls.left);
+        const okR = typeof urls.right === "string" && isAllowedDecoUrl(urls.right);
+        skin = {
+          incoming: pickSide(rawSk.incoming),
+          outgoing: pickSide(rawSk.outgoing),
+          ...(okL && okR ? { ornament_urls: { left: urls.left as string, right: urls.right as string } } : {}),
+        };
+      }
       const rawAnimated = rawBubble.animated as Record<string, unknown> | undefined;
       let animated: BubbleAnimatedDoc | undefined;
       if (rawAnimated && typeof rawAnimated.url === "string" && isAllowedDecoUrl(rawAnimated.url)) {
@@ -255,6 +281,7 @@ export function normalizeDecoDoc(raw: unknown): DecorationDoc | null {
       }
       bubble = {
         id: String(rawBubble.id ?? "bubble"),
+        ...(skin ? { skin } : {}),
         ...(animated ? { animated } : {}),
         incoming,
         outgoing,

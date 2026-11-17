@@ -153,6 +153,34 @@
   max-width: 100%;
   word-break: break-word;
 }
+/* 自定义气泡 = 默认气泡换色：圆角、内边距、行高全部继承 .bubble，不重画几何 */
+.bubble.bubble-skin {
+  position: relative;
+  border-width: 1px;
+  border-style: solid;
+}
+
+/* 角饰贴在上角，不占布局 */
+.bubble.has-ornament::before,
+.bubble.has-ornament::after {
+  content: "";
+  position: absolute;
+  top: -14px;
+  width: 26px;
+  height: 17px;
+  background-repeat: no-repeat;
+  background-size: contain;
+  pointer-events: none;
+}
+.bubble.has-ornament::before {
+  left: 10px;
+  background-image: var(--orn-left);
+}
+.bubble.has-ornament::after {
+  right: 10px;
+  background-image: var(--orn-right);
+}
+
 .bubble-anim {
   position: absolute;
   inset: 0;

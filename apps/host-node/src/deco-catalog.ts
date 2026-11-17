@@ -56,8 +56,16 @@ export interface BubbleAnimatedDoc {
   opacity?: number;
 }
 
+/** 新渲染方式：在默认气泡上换色，几何完全沿用默认气泡。 */
+export interface BubbleSkinDoc {
+  incoming: { fill: string; border: string };
+  outgoing: { fill: string; border: string };
+  ornament_urls?: { left: string; right: string };
+}
+
 export interface BubbleThemeDoc {
   id: string;
+  skin?: BubbleSkinDoc;
   animated?: BubbleAnimatedDoc;
   incoming: BubbleSideDoc;
   outgoing: BubbleSideDoc;
@@ -351,9 +359,31 @@ export function buildDecorationDoc(
         opacity: clampNumber(rawAnimated.opacity, 0, 1, 0.5),
       };
     }
+    const rawSkin = (source as { skin?: Record<string, unknown> }).skin;
+    let skin: BubbleSkinDoc | undefined;
+    if (rawSkin && typeof rawSkin === "object") {
+      const pick = (v: unknown) => {
+        const item = (v ?? {}) as Record<string, unknown>;
+        return {
+          fill: typeof item.fill === "string" ? item.fill : "#888888",
+          border: typeof item.border === "string" ? item.border : "#666666",
+        };
+      };
+      const urls = (rawSkin.ornament_urls ?? {}) as Record<string, unknown>;
+      const okLeft = typeof urls.left === "string" && isAllowedMediaUrl(urls.left);
+      const okRight = typeof urls.right === "string" && isAllowedMediaUrl(urls.right);
+      skin = {
+        incoming: pick(rawSkin.incoming),
+        outgoing: pick(rawSkin.outgoing),
+        ...(okLeft && okRight
+          ? { ornament_urls: { left: urls.left as string, right: urls.right as string } }
+          : {}),
+      };
+    }
     if (incoming && outgoing) {
       bubbleTheme = {
         id: source.id ?? bubbleEntry.id,
+        ...(skin ? { skin } : {}),
         ...(animated ? { animated } : {}),
         incoming,
         outgoing,

@@ -2,6 +2,7 @@ package com.whalechat.whalechat.ui.deco
 
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -68,8 +69,21 @@ data class BubbleAnimatedDoc(
     val opacity: Float,
 )
 
+data class BubbleSkinSide(
+    val fill: String,
+    val border: String,
+)
+
+data class BubbleSkinDoc(
+    val incoming: BubbleSkinSide,
+    val outgoing: BubbleSkinSide,
+    val ornamentLeft: String? = null,
+    val ornamentRight: String? = null,
+)
+
 data class BubbleThemeDoc(
     val id: String,
+    val skin: BubbleSkinDoc? = null,
     val animated: BubbleAnimatedDoc? = null,
     val incoming: BubbleSideDoc,
     val outgoing: BubbleSideDoc,
@@ -259,6 +273,23 @@ object DecoParser {
         val incoming = side(raw.obj("incoming"), base) ?: return null
         val outgoing = side(raw.obj("outgoing"), base) ?: return null
         val colors = raw.obj("text_color")
+        val rawSkin = raw.obj("skin")
+        val skin = if (rawSkin == null || rawSkin.isEmpty()) null else run {
+            val str = { v: JsonElement? -> (v as? JsonPrimitive)?.contentOrNull }
+            val pick = { v: JsonObject? -> BubbleSkinSide(
+                fill = str(v?.get("fill")) ?: "#888888",
+                border = str(v?.get("border")) ?: "#666666",
+            ) }
+            val urls = rawSkin["ornament_urls"] as? JsonObject
+            val l = (urls?.get("left") as? JsonPrimitive)?.contentOrNull?.takeIf { allowed(it) }
+            val r = (urls?.get("right") as? JsonPrimitive)?.contentOrNull?.takeIf { allowed(it) }
+            BubbleSkinDoc(
+                incoming = pick(rawSkin["incoming"] as? JsonObject),
+                outgoing = pick(rawSkin["outgoing"] as? JsonObject),
+                ornamentLeft = l?.let { abs(it, base) },
+                ornamentRight = r?.let { abs(it, base) },
+            )
+        }
         val rawAnimated = raw.obj("animated")
         val animUrl = rawAnimated.str("url")?.takeIf { allowed(it) }
         val animated = if (animUrl == null) null else BubbleAnimatedDoc(
@@ -269,6 +300,7 @@ object DecoParser {
         )
         return BubbleThemeDoc(
             id = raw.str("id") ?: "bubble",
+            skin = skin,
             animated = animated,
             incoming = incoming,
             outgoing = outgoing,

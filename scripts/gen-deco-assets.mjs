@@ -512,6 +512,28 @@ function shimmerFrames(count = 12) {
   return frames;
 }
 
+
+/** 角饰：贴在默认气泡的左右上角，不参与气泡几何。 */
+function ornament(kind, side) {
+  const W = 34, H = 22;
+  const cv = new Cv(W, H);
+  if (kind === "ears") {
+    // side=left 时耳尖朝左上，right 时镜像
+    const x0 = side === "left" ? 6 : W - 6;
+    const dir = side === "left" ? 1 : -1;
+    paint(cv, sdPoly([[x0, H], [x0 + 16 * dir, H], [x0 + 6 * dir, 1]]), solid("#F0B4D4"));
+    paint(cv, sdPoly([[x0 + 3 * dir, H - 2], [x0 + 12 * dir, H - 2], [x0 + 6 * dir, 5]]), solid("#FFE7F3"));
+  } else if (kind === "leaf") {
+    const x0 = side === "left" ? 2 : W - 20;
+    paint(cv, sdPoly([[x0, H - 2], [x0 + 18, 2], [x0 + 16, H - 6]]), solid("#A9DFC8"));
+  } else if (kind === "star") {
+    const x0 = side === "left" ? 8 : W - 12;
+    paint(cv, sdSegment(x0 - 6, 8, x0 + 6, 8, 2.4), solidA("#8FA8E8", 0.95));
+    paint(cv, sdSegment(x0, 2, x0, 14, 2.4), solidA("#8FA8E8", 0.95));
+  }
+  return cv;
+}
+
 // ---------------- 输出 ----------------
 
 function write(name, buf) {
@@ -652,7 +674,25 @@ function main() {
         text_color: { light: dir === "out" ? theme.outText : theme.inText, dark: dir === "out" ? theme.outText : theme.inText },
       };
     }
-    const extra = {};
+    const extra = {
+      // 新渲染方式：在默认气泡（圆角/内边距都一样）上换色，而不是重画一张九宫格
+      skin: {
+        incoming: { fill: theme.inFill, border: theme.inBorder },
+        outgoing: { fill: theme.outFill, border: theme.outBorder },
+        ornament: theme.deco === "ears" ? "ears" : theme.deco === "leaf" ? "leaf" : theme.deco === "star" ? "star" : null,
+      },
+    };
+    // 角饰图片左右各一张
+    if (extra.skin.ornament) {
+      for (const side of ["left", "right"]) {
+        const f = "orn_" + extra.skin.ornament + "_" + side + ".png";
+        write(f, pngOf(ornament(extra.skin.ornament, side)));
+      }
+      extra.skin.ornament_urls = {
+        left: "bundled://deco/orn_" + extra.skin.ornament + "_left.png",
+        right: "bundled://deco/orn_" + extra.skin.ornament + "_right.png",
+      };
+    }
     if (theme.animated) {
       // 动图流光：竖带横向扫过，九宫格拉伸不会破
       const frames = shimmerFrames();

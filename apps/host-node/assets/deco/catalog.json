@@ -146,7 +146,18 @@
           "dark": "#1B2430"
         },
         "bubble_max_width_ratio": 0.62,
-        "gradient_policy": "none"
+        "gradient_policy": "none",
+        "skin": {
+          "incoming": {
+            "fill": "#FFFFFF",
+            "border": "#DDE4EF"
+          },
+          "outgoing": {
+            "fill": "#2E6BE6",
+            "border": "#2050B8"
+          },
+          "ornament": null
+        }
       }
     },
     {
@@ -192,7 +203,22 @@
           "dark": "#12352A"
         },
         "bubble_max_width_ratio": 0.62,
-        "gradient_policy": "none"
+        "gradient_policy": "none",
+        "skin": {
+          "incoming": {
+            "fill": "#F0FBF6",
+            "border": "#8FD6BB"
+          },
+          "outgoing": {
+            "fill": "#12A06E",
+            "border": "#0A7C54"
+          },
+          "ornament": "leaf",
+          "ornament_urls": {
+            "left": "bundled://deco/orn_leaf_left.png",
+            "right": "bundled://deco/orn_leaf_right.png"
+          }
+        }
       }
     },
     {
@@ -238,7 +264,22 @@
           "dark": "#3A1526"
         },
         "bubble_max_width_ratio": 0.62,
-        "gradient_policy": "none"
+        "gradient_policy": "none",
+        "skin": {
+          "incoming": {
+            "fill": "#FFF4FA",
+            "border": "#F0B4D4"
+          },
+          "outgoing": {
+            "fill": "#EE5E90",
+            "border": "#C93F71"
+          },
+          "ornament": "ears",
+          "ornament_urls": {
+            "left": "bundled://deco/orn_ears_left.png",
+            "right": "bundled://deco/orn_ears_right.png"
+          }
+        }
       }
     },
     {
@@ -285,6 +326,21 @@
         },
         "bubble_max_width_ratio": 0.62,
         "gradient_policy": "none",
+        "skin": {
+          "incoming": {
+            "fill": "#141A2B",
+            "border": "#4E6BB8"
+          },
+          "outgoing": {
+            "fill": "#1E2B4D",
+            "border": "#5A7BC8"
+          },
+          "ornament": "star",
+          "ornament_urls": {
+            "left": "bundled://deco/orn_star_left.png",
+            "right": "bundled://deco/orn_star_right.png"
+          }
+        },
         "animated": {
           "type": "apng",
           "url": "bundled://deco/b_anim_bubble_stardust.png",
@@ -336,7 +392,22 @@
           "dark": "#E8EEF9"
         },
         "bubble_max_width_ratio": 0.62,
-        "gradient_policy": "none"
+        "gradient_policy": "none",
+        "skin": {
+          "incoming": {
+            "fill": "#1B2130",
+            "border": "#3A4658"
+          },
+          "outgoing": {
+            "fill": "#2A3A57",
+            "border": "#4C6690"
+          },
+          "ornament": "star",
+          "ornament_urls": {
+            "left": "bundled://deco/orn_star_left.png",
+            "right": "bundled://deco/orn_star_right.png"
+          }
+        }
       }
     }
   ],
