@@ -272,6 +272,33 @@ export class MessageStore {
       .run(ownerId, selection, Date.now());
   }
 
+  /** 所有媒体 id（含所属会话与创建时间），清理孤儿时用。 */
+  listMediaIds(): { id: string; size: number }[] {
+    return this.db.prepare("SELECT id, size FROM media").all() as { id: string; size: number }[];
+  }
+
+  /** 仍被引用的媒体 id：消息、头像、自定义装饰。 */
+  referencedMediaIds(): Set<string> {
+    const ids = new Set<string>();
+    const messages = this.db.prepare("SELECT payload FROM messages").all() as { payload: string }[];
+    for (const row of messages) {
+      const match = /"mediaId"\s*:\s*"([^"]+)"/.exec(row.payload ?? "");
+      if (match) ids.add(match[1]);
+    }
+    for (const row of this.db.prepare("SELECT media_id FROM avatars").all() as { media_id: string }[]) {
+      ids.add(row.media_id);
+    }
+    for (const row of this.db.prepare("SELECT media_id FROM deco_custom").all() as { media_id: string }[]) {
+      ids.add(row.media_id);
+    }
+    return ids;
+  }
+
+  deleteMediaRows(ids: string[]): void {
+    const statement = this.db.prepare("DELETE FROM media WHERE id = ?");
+    for (const id of ids) statement.run(id);
+  }
+
   /** 用户上传的自定义装饰（内置条目之外）。 */
   listCustomDeco(): CustomDecoRow[] {
     const rows = this.db

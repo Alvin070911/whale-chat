@@ -116,6 +116,7 @@ export default function SettingsDialog({
   const [logOpen, setLogOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean; error?: string } | null>(null);
+  const [storage, setStorage] = useState<{ mediaCount: number; dirBytes: number; dbBytes: number; orphanCount: number; orphanBytes: number } | null>(null);
 
   const reloadDeco = useCallback(() => {
     api
@@ -129,8 +130,13 @@ export default function SettingsDialog({
       .catch(() => undefined);
   }, []);
 
+  const reloadStorage = useCallback(() => {
+    api.storageStats().then(setStorage).catch(() => setStorage(null));
+  }, []);
+
   useEffect(() => {
     reloadDeco();
+    reloadStorage();
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
     window.whale?.dshPlugin("status")
       .then((result) => {
@@ -823,6 +829,71 @@ export default function SettingsDialog({
             </div>
             <pre className="log-body">{logLines.join("\n") || "（空）"}</pre>
           </div>
+        )}
+
+        {tab === "conn" && (
+          <>
+            <div className="dress-title">聊天记录</div>
+            <div className="row between">
+              <div>
+                <div style={{ fontSize: 13 }}>导出备份</div>
+                <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                  JSON 适合换机迁移，HTML 适合直接打开看
+                </div>
+              </div>
+              <div className="row">
+                <button
+                  className="btn"
+                  onClick={() => window.open(getApiBase() + "/export?format=json", "_blank")}
+                >
+                  导出 JSON
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => window.open(getApiBase() + "/export?format=html", "_blank")}
+                >
+                  导出 HTML
+                </button>
+              </div>
+            </div>
+
+            <div className="dress-title">存储</div>
+            <div className="row between" style={{ alignItems: "flex-start" }}>
+              <div>
+                <div style={{ fontSize: 13 }}>
+                  {storage
+                    ? `媒体 ${storage.mediaCount} 个 · 占用 ${(storage.dirBytes / 1048576).toFixed(1)} MB`
+                    : "统计中…"}
+                </div>
+                <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                  {storage && storage.orphanCount > 0
+                    ? `其中 ${storage.orphanCount} 个（${(storage.orphanBytes / 1048576).toFixed(1)} MB）已经没有消息引用，可以清掉`
+                    : "数据库 " + (storage ? (storage.dbBytes / 1048576).toFixed(1) : "0") + " MB"}
+                </div>
+              </div>
+              <div className="row">
+                <button className="btn" onClick={reloadStorage}>
+                  刷新
+                </button>
+                <button
+                  className="btn"
+                  disabled={!storage || storage.orphanCount === 0}
+                  onClick={async () => {
+                    if (!window.confirm("清掉没有被任何消息引用的媒体文件？删除后聊天里的图片/视频会变成占位。")) return;
+                    try {
+                      const result = await api.cleanStorage();
+                      onToast(`清掉 ${result.removed} 个，释放 ${(result.freedBytes / 1048576).toFixed(1)} MB`);
+                      reloadStorage();
+                    } catch (error) {
+                      onToast("清理失败：" + (error instanceof Error ? error.message : String(error)));
+                    }
+                  }}
+                >
+                  清理孤儿媒体
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
         <div className="dialog-foot">

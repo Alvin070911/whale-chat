@@ -20,6 +20,31 @@ import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, PencilIcon, PhoneIcon, 
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
 
+/** 把命中的关键词包成高亮片段。 */
+function highlight(text: string, query: string): React.ReactNode {
+  const needle = query.trim();
+  if (!needle) return text;
+  const lower = text.toLowerCase();
+  const target = needle.toLowerCase();
+  const parts: React.ReactNode[] = [];
+  let index = 0;
+  let hit = lower.indexOf(target);
+  let key = 0;
+  while (hit >= 0) {
+    if (hit > index) parts.push(text.slice(index, hit));
+    parts.push(
+      <mark key={key++} className="search-mark">
+        {text.slice(hit, hit + needle.length)}
+      </mark>,
+    );
+    index = hit + needle.length;
+    hit = lower.indexOf(target, index);
+  }
+  if (index < text.length) parts.push(text.slice(index));
+  return parts.length ? parts : text;
+}
+
+
 type Dialog = "pair" | "settings" | "new" | null;
 
 export default function App() {
@@ -1045,7 +1070,7 @@ export default function App() {
                     }}
                   >
                     <div className="who">{message.sender === "mobile" ? "手机" : message.sender === "dsh" ? "AI" : "电脑"}</div>
-                    <div>{previewText(message)}</div>
+                    <div>{highlight(previewText(message), searchQuery)}</div>
                   </button>
                 ))}
               </div>

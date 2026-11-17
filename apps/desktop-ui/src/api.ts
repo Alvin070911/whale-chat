@@ -20,6 +20,15 @@ declare global {
       saveFile(payload: { name: string; data: Uint8Array }): Promise<boolean>;
       openFirewall(): Promise<{ ok: boolean; elevated?: boolean; reason?: string }>;
       openExternal(url: string): Promise<void>;
+      ffmpegStatus(): Promise<{ installed: boolean; path: string }>;
+      downloadFfmpeg(): Promise<{ ok: boolean; path?: string; reason?: string }>;
+      compressVideo(payload: { path: string; maxHeight?: number; crf?: number }): Promise<{
+        ok: boolean;
+        path?: string;
+        reason?: string;
+      }>;
+      onVideoProgress(handler: (payload: { jobId?: string; timeMs?: number }) => void): () => void;
+      onFfmpegDownload(handler: (payload: { received: number; total: number; pct: number }) => void): () => void;
       reveal(target: string): Promise<void>;
       quit(): Promise<void>;
       setLoginItem(enabled: boolean): Promise<boolean>;
@@ -117,6 +126,15 @@ export const api = {
       if (!response.ok) throw new Error("上传失败 " + response.status);
       return response.json() as Promise<{ id: string; name: string; size: number; mime: string }>;
     }),
+  storageStats: () => request<{
+    mediaCount: number;
+    mediaBytes: number;
+    dirBytes: number;
+    dbBytes: number;
+    orphanCount: number;
+    orphanBytes: number;
+  }>("/storage"),
+  cleanStorage: () => request<{ ok: boolean; removed: number; freedBytes: number }>("/storage", { method: "POST" }),
   sendMedia: (payload: Record<string, unknown>) =>
     request<{ message: WhaleMessage }>("/send-media", { method: "POST", body: JSON.stringify(payload) }),
   pairBegin: () =>

@@ -7,6 +7,8 @@ import { CloseIcon, MicIcon, PaperclipIcon, SendIcon } from "../Icons";
 interface PendingAttachment extends IncomingFile {
   localId: string;
   previewUrl?: string;
+  /** 本地绝对路径，视频压缩要用 */
+  path?: string;
 }
 
 function kindOf(mime: string, name: string): IncomingFile["kind"] {
@@ -69,6 +71,7 @@ export default function Composer({
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("");
   const [focused, setFocused] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const sendRef = useRef<HTMLButtonElement | null>(null);
@@ -167,6 +170,7 @@ export default function Composer({
       }
       added.push({
         localId: Math.random().toString(36).slice(2),
+        path: item.path,
         name: item.name,
         size: copied.length,
         mimeType: guessMime(item.name),
@@ -246,13 +250,57 @@ export default function Composer({
     }, 1600);
   };
 
+  /** 大视频发送前问一句：压缩还是原图。 */
+  const settleVideo = async (item: PendingAttachment): Promise<PendingAttachment> => {
+    const LIMIT = 12 * 1024 * 1024;
+    if (item.kind !== "video" || item.size <= LIMIT || !window.whale?.compressVideo) return item;
+    const status = await window.whale.ffmpegStatus();
+    const megabytes = (item.size / 1048576).toFixed(0);
+    const choice = window.confirm(
+      `这个视频 ${megabytes} MB，发送前要不要压缩？\n\n确定 = 压缩后发送（清晰度降一些，体积小很多）\n取消 = 原图发送` +
+        (status.installed ? "" : "\n\n注意：压缩组件还没装，压缩前会先下载（约 73MB，只下一次）"),
+    );
+    if (!choice) return item;
+    if (!item.path) {
+      onToast("这个视频拿不到本地路径，只能原图发送");
+      return item;
+    }
+    try {
+      if (!status.installed) {
+        setBusyLabel("正在下载压缩组件…");
+        const downloaded = await window.whale.downloadFfmpeg();
+        if (!downloaded.ok) throw new Error(downloaded.reason ?? "下载失败");
+      }
+      setBusyLabel("正在压缩视频…");
+      const result = await window.whale.compressVideo({ path: item.path, maxHeight: 1080, crf: 28 });
+      if (!result.ok || !result.path) throw new Error(result.reason ?? "压缩失败");
+      const bytes = await window.whale.readFile(result.path);
+      const newName = item.name.replace(/\.[^.]+$/, "") + ".mp4";
+      onToast(`已压缩：${megabytes} MB → ${(bytes.length / 1048576).toFixed(1)} MB`);
+      return {
+        ...item,
+        bytes: new Uint8Array(bytes),
+        size: bytes.length,
+        name: newName,
+        mimeType: "video/mp4",
+        previewUrl: undefined,
+      };
+    } catch (error) {
+      onToast("压缩没成功，改发原图：" + (error instanceof Error ? error.message : String(error)));
+      return item;
+    } finally {
+      setBusyLabel("");
+    }
+  };
+
   const submit = async () => {
     const value = text.trim();
     if (busy) return;
     if (!value && attachments.length === 0) return;
     setBusy(true);
     try {
-      for (const item of attachments) {
+      for (const attachment of attachments) {
+        const item = await settleVideo(attachment);
         const uploaded = await api.upload(item.bytes, item.name, item.mimeType);
         await api.sendMedia({
           mediaId: uploaded.id,
@@ -398,7 +446,7 @@ export default function Composer({
       </div>
       <div className="composer-hint">
         <span>Enter 发送 · Shift+Enter 换行</span>
-        <span>文件拖进来先待在对话框，写完一起发</span>
+        <span>{busyLabel || "文件拖进来先待在对话框，写完一起发"}</span>
       </div>
     </div>
   );

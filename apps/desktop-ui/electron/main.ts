@@ -285,6 +285,135 @@ function registerIpc(): void {
     return true;
   });
 
+
+/* ---------------- 视频压缩（ffmpeg） ----------------
+ * 大视频发送前先压缩，用户也可以选原图。
+ * ffmpeg 不随安装包发（会让安装包大一倍），第一次用的时候按需下载；
+ * 也认 WHALE_FFMPEG 环境变量和设置里填的路径。
+ */
+const FFMPEG_URL =
+  process.env.WHALE_FFMPEG_URL ??
+  "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip";
+
+function ffmpegBinDir(): string {
+  return path.join(app.getPath("userData"), "bin");
+}
+
+function findFfmpeg(): string | null {
+  const env = process.env.WHALE_FFMPEG;
+  if (env && existsSync(env)) return env;
+  const local = path.join(ffmpegBinDir(), "ffmpeg.exe");
+  if (existsSync(local)) return local;
+  try {
+    const out = execFileSync("where", ["ffmpeg"], { encoding: "utf8" }) as string;
+    const first = out.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    if (first && existsSync(first)) return first;
+  } catch {
+    // 没装就算了
+  }
+  return null;
+}
+
+function sendProgress(channel: string, payload: Record<string, unknown>): void {
+  win?.webContents.send(channel, payload);
+}
+
+/** 下载并解压 ffmpeg（只保留 bin 目录，约 73MB 下载）。 */
+async function downloadFfmpeg(): Promise<{ ok: boolean; path?: string; reason?: string }> {
+  const tmpDir = path.join(app.getPath("temp"), "whale-ffmpeg-" + Date.now());
+  const zipPath = path.join(app.getPath("temp"), "whale-ffmpeg.zip");
+  try {
+    mkdirSync(tmpDir, { recursive: true });
+    const response = await fetch(FFMPEG_URL);
+    if (!response.ok || !response.body) return { ok: false, reason: "下载失败 HTTP " + response.status };
+    const total = Number(response.headers.get("content-length") ?? 0);
+    const chunks: Buffer[] = [];
+    let received = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(Buffer.from(value));
+      received += value.byteLength;
+      sendProgress("video:download", { received, total, pct: total ? received / total : 0 });
+    }
+    writeFileSync(zipPath, Buffer.concat(chunks));
+    // Windows 自带的 tar 能解 zip
+    await new Promise<void>((resolve, reject) => {
+      execFile("tar", ["-xf", zipPath, "-C", tmpDir], (error) => (error ? reject(error) : resolve()));
+    });
+    const { readdirSync, cpSync } = require("node:fs") as typeof import("node:fs");
+    const root = readdirSync(tmpDir).find((name) => name.startsWith("ffmpeg"));
+    if (!root) return { ok: false, reason: "压缩包结构不对" };
+    const bin = path.join(tmpDir, root, "bin");
+    mkdirSync(ffmpegBinDir(), { recursive: true });
+    for (const file of readdirSync(bin)) {
+      cpSync(path.join(bin, file), path.join(ffmpegBinDir(), file));
+    }
+    const exe = path.join(ffmpegBinDir(), "ffmpeg.exe");
+    return existsSync(exe) ? { ok: true, path: exe } : { ok: false, reason: "没找到 ffmpeg.exe" };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** 压缩视频：1080p 以内、H.264 CRF 28、AAC 96k。 */
+async function compressVideo(
+  input: string,
+  options: { maxHeight?: number; crf?: number; jobId?: string } = {},
+): Promise<{ ok: boolean; path?: string; reason?: string }> {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg) return { ok: false, reason: "NO_FFMPEG" };
+  if (!existsSync(input)) return { ok: false, reason: "源文件不存在" };
+  const maxHeight = options.maxHeight ?? 1080;
+  const crf = options.crf ?? 28;
+  const output = path.join(app.getPath("temp"), "whale-compress-" + Date.now() + ".mp4");
+  const args = [
+    "-hide_banner",
+    "-y",
+    "-i", input,
+    "-vf", "scale=-2:'min(" + maxHeight + ",ih)'",
+    "-c:v", "libx264",
+    "-preset", "veryfast",
+    "-crf", String(crf),
+    "-pix_fmt", "yuv420p",
+    "-c:a", "aac",
+    "-b:a", "96k",
+    "-movflags", "+faststart",
+    "-progress", "pipe:1",
+    "-nostats",
+    output,
+  ];
+  return await new Promise((resolve) => {
+    const child = spawn(ffmpeg, args, { windowsHide: true });
+    let tail = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      const text = chunk.toString("utf8");
+      const match = /out_time_ms=(\d+)/.exec(text);
+      if (match) sendProgress("video:progress", { jobId: options.jobId, timeMs: Number(match[1]) / 1000 });
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      tail = (tail + chunk.toString("utf8")).slice(-1500);
+    });
+    child.on("error", (error) => resolve({ ok: false, reason: error.message }));
+    child.on("close", (code) => {
+      if (code === 0 && existsSync(output)) resolve({ ok: true, path: output });
+      else resolve({ ok: false, reason: tail || "ffmpeg 退出码 " + code });
+    });
+  });
+}
+
+ipcMain.handle("video:ffmpeg", () => {
+  const found = findFfmpeg();
+  return { installed: !!found, path: found ?? "" };
+});
+
+ipcMain.handle("video:downloadFfmpeg", () => downloadFfmpeg());
+
+ipcMain.handle("video:compress", (_event, payload: { path: string; maxHeight?: number; crf?: number }) =>
+  compressVideo(payload.path, { maxHeight: payload.maxHeight, crf: payload.crf }),
+);
+
   ipcMain.handle("shell:openExternal", (_event, url: string) => shell.openExternal(url));
 
   ipcMain.handle("app:loginItem", (_event, enabled: boolean) => {

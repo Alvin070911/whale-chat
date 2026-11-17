@@ -251,20 +251,29 @@ export default function MessageList({
     const onEnd = () => {
       stickRef.current = scroller.isAtBottom();
     };
+    // 滚到顶部附近时，把更早的一批放出来
+    const onScroll = () => {
+      if (node.scrollTop > 80) return;
+      setWindowSize((current) => Math.min(messages.length, current + 80));
+    };
     node.addEventListener("wheel", onEnd, { passive: true });
     node.addEventListener("pointerup", onEnd);
+    node.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       node.removeEventListener("wheel", onEnd);
       node.removeEventListener("pointerup", onEnd);
+      node.removeEventListener("scroll", onScroll);
     };
-  }, [scroller]);
+  }, [scroller, messages.length]);
 
   // 5. 新消息滑入：只在「已经在看这个会话」时给新到的消息加一次入场
+  const [windowSize, setWindowSize] = useState(120);
   const seenRef = useRef<Set<string>>(new Set());
   const chatKeyRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (chatKeyRef.current !== chatId) {
       chatKeyRef.current = chatId;
+      setWindowSize(120);
       seenRef.current = new Set(messages.map((item) => item.id));
       setFreshIds([]);
       return;
@@ -314,6 +323,11 @@ export default function MessageList({
   let lastSender = "";
   let lastTs = 0;
 
+  // 窗口化：一次只渲染最近 windowSize 条，用户往上滚到顶再往前放一批。
+  // 几百条以上的会话不至于一次性铺满 DOM。
+  const shown = messages.slice(Math.max(0, messages.length - windowSize));
+  const hidden = messages.length - shown.length;
+
   // 每条消息按「发送者自己的」装扮渲染；byUser 里没有就退回 self/peer。
   // 这样群聊里每个人各穿各的，大肥鱼也不会再借用手机的框。
   const docFor = (message: WhaleMessage): DecorationDoc | null => {
@@ -328,7 +342,12 @@ export default function MessageList({
   return (
     <div className="messages" ref={scroller.containerRef}>
       <div className="messages-inner" ref={scroller.contentRef}>
-        {messages.map((message) => {
+        {hidden > 0 && (
+          <div className="messages-more" onClick={() => setWindowSize((current) => current + 80)}>
+            上面还有 {hidden} 条，点这里或往上滚加载
+          </div>
+        )}
+        {shown.map((message) => {
           const day = dayLabel(message.ts);
           const showDay = day !== lastDay;
           lastDay = day;

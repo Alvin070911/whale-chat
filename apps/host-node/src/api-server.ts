@@ -214,6 +214,33 @@ export class LocalApiServer {
       }
     }
 
+    // ---- 导出聊天记录 ----
+    if (request.method === "GET" && route === "/export") {
+      const format = url.searchParams.get("format") === "html" ? "html" : "json";
+      const chatId = url.searchParams.get("chatId") ?? "";
+      const data = this.host.exportChats(chatId || null, format);
+      response.writeHead(200, {
+        "content-type": format === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+        "content-disposition":
+          'attachment; filename="whalechat-' + (chatId || "all") + "-" + new Date().toISOString().slice(0, 10) + "." + format + '"',
+        "access-control-allow-origin": "*",
+      });
+      response.end(format === "html" ? Buffer.from(data as string, "utf8") : Buffer.from(JSON.stringify(data, null, 2), "utf8"));
+      return;
+    }
+
+    // ---- 存储占用 / 清理 ----
+    if (route === "/storage") {
+      if (request.method === "GET") {
+        this.json(response, 200, this.host.storageStats());
+        return;
+      }
+      if (request.method === "POST") {
+        this.json(response, 200, { ok: true, ...this.host.cleanOrphans() });
+        return;
+      }
+    }
+
     // ---- 模型下载：给用户照着画的模板 ----
     if (request.method === "GET" && route.startsWith("/deco/template/")) {
       const kind = route.slice("/deco/template/".length);

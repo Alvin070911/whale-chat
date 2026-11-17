@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { randomBytes, createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 
@@ -219,6 +219,120 @@ export class HostService extends EventEmitter {
       else if (row.kind === "pendant") this.catalog.pendants.push(entry as never);
       else this.catalog.backgrounds.push(entry as never);
     }
+  }
+
+  /** 导出聊天记录：json 给机器，html 给人看。 */
+  exportChats(chatId: string | null, format: "json" | "html"): unknown {
+    const conversations = this.store.conversations();
+    const picked = chatId ? conversations.filter((item) => item.id === chatId) : conversations;
+    const payload = picked.map((conversation) => ({
+      id: conversation.id,
+      title: conversation.title,
+      kind: conversation.kind,
+      messages: this.store.messagesOf(conversation.id, 100000).map((message) => ({
+        id: message.id,
+        sender: message.sender,
+        type: (message as unknown as { type?: string }).type ?? "text",
+        ts: message.ts,
+        text:
+          typeof (message.payload as { text?: string })?.text === "string"
+            ? (message.payload as { text?: string }).text
+            : "",
+        payload: message.payload,
+      })),
+    }));
+    if (format === "json") return { version: 1, exportedAt: Date.now(), conversations: payload };
+    const escape = (value: string) =>
+      value.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+    const body = payload
+      .map(
+        (conversation) =>
+          "<h2>" +
+          escape(conversation.title) +
+          "</h2>" +
+          conversation.messages
+            .map((message) => {
+              const time = new Date(message.ts).toLocaleString("zh-CN");
+              const text = message.text || "[" + message.type + "]";
+              return (
+                '<div class="m ' + message.sender + '"><div class="meta">' +
+                escape(time) + " · " + escape(message.sender) +
+                '</div><div class="t">' + escape(text) + "</div></div>"
+              );
+            })
+            .join(""),
+      )
+      .join("");
+    return (
+      "<!doctype html><meta charset=utf-8><title>鲸聊聊天记录</title>" +
+      "<style>body{font:15px/1.7 system-ui;background:#f6f8fb;margin:0;padding:24px;color:#1b2430}" +
+      "h2{font-size:16px;margin:28px 0 10px}.m{background:#fff;border-radius:10px;padding:10px 14px;margin:8px 0;max-width:70%}" +
+      ".m.pc{margin-left:auto;background:#dbeafe}.m.mobile{background:#d1fae5}.m.dsh{background:#ede9fe}" +
+      ".meta{font-size:12px;color:#64748b;margin-bottom:2px}.t{white-space:pre-wrap}</style>" + body
+    );
+  }
+
+  /** 存储占用：媒体表、真实文件、数据库。 */
+  storageStats(): {
+    mediaCount: number;
+    mediaBytes: number;
+    dirBytes: number;
+    dbBytes: number;
+    orphanCount: number;
+    orphanBytes: number;
+  } {
+    const rows = this.store.listMediaIds();
+    const referenced = this.store.referencedMediaIds();
+    let mediaBytes = 0;
+    let orphanCount = 0;
+    let orphanBytes = 0;
+    for (const row of rows) {
+      mediaBytes += row.size;
+      if (!referenced.has(row.id)) {
+        orphanCount++;
+        orphanBytes += row.size;
+      }
+    }
+    let dirBytes = 0;
+    try {
+      for (const file of readdirSync(this.paths.mediaDir)) {
+        const stat = statSync(path.join(this.paths.mediaDir, file));
+        if (stat.isFile()) dirBytes += stat.size;
+      }
+    } catch {
+      dirBytes = mediaBytes;
+    }
+    let dbBytes = 0;
+    try {
+      dbBytes = statSync(this.paths.dbPath).size;
+    } catch {
+      dbBytes = 0;
+    }
+    return { mediaCount: rows.length, mediaBytes, dirBytes, dbBytes, orphanCount, orphanBytes };
+  }
+
+  /** 清掉没有任何消息/头像/装饰引用的媒体（文件 + 记录）。 */
+  cleanOrphans(): { removed: number; freedBytes: number } {
+    const referenced = this.store.referencedMediaIds();
+    const rows = this.store.listMediaIds().filter((row) => !referenced.has(row.id));
+    let freedBytes = 0;
+    const drop: string[] = [];
+    for (const row of rows) {
+      const file = path.join(this.paths.mediaDir, row.id);
+      try {
+        if (existsSync(file)) {
+          freedBytes += statSync(file).size;
+          unlinkSync(file);
+        }
+      } catch {
+        // 删不掉就留着记录，下次再说
+        continue;
+      }
+      drop.push(row.id);
+    }
+    if (drop.length) this.store.deleteMediaRows(drop);
+    log(this.paths, "清理孤儿媒体 " + drop.length + " 个，释放 " + (freedBytes / 1048576).toFixed(1) + " MB");
+    return { removed: drop.length, freedBytes };
   }
 
   /** 上传的媒体是否真的存在（用于校验自定义装饰）。 */
