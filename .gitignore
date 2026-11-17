@@ -51,3 +51,10 @@ apps/android-kotlin/local.properties
 apps/android-kotlin/keystore.properties
 apps/android-kotlin/*.jks
 apps/android-kotlin/app/build/
+
+# --- 临时截图 / 调试产物 ---
+tmp-*.png
+tmp-*.mjs
+tmp-*.html
+*.orig
+*.rej
