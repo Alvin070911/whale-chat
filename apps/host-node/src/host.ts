@@ -200,10 +200,32 @@ export class HostService extends EventEmitter {
     return buildDecorationDoc(this.catalog, this.decorationSelection(ownerId), ownerId, Date.now(), this.decoEnabled);
   }
 
-  /** viewer 视角：self 是这台设备，peer 是电脑（或反过来）。 */
-  decoStateFor(viewerId: string): { self: DecorationDoc; peer: DecorationDoc } {
+  /**
+   * viewer 视角：self 是这台设备，peer 是电脑（或反过来）。
+   * byUser 是「每条消息按发送者自己的装扮渲染」用的映射，群聊/多设备时只有它是对的。
+   */
+  decoStateFor(viewerId: string): {
+    self: DecorationDoc;
+    peer: DecorationDoc;
+    byUser: Record<string, DecorationDoc>;
+  } {
     const otherId = viewerId === "pc" ? (this.peer?.deviceId ?? "mobile") : "pc";
-    return { self: this.decorationDoc(viewerId), peer: this.decorationDoc(otherId) };
+    return {
+      self: this.decorationDoc(viewerId),
+      peer: this.decorationDoc(otherId),
+      byUser: this.decorationByUser(),
+    };
+  }
+
+  /** 所有会说话的实体 → 各自的装扮文档（没有选择也给一份空文档）。 */
+  decorationByUser(): Record<string, DecorationDoc> {
+    const map: Record<string, DecorationDoc> = { pc: this.decorationDoc("pc") };
+    for (const peer of this.store.listPeers()) {
+      map[peer.deviceId] = this.decorationDoc(peer.deviceId);
+    }
+    // 老消息没有 senderId 时按 "mobile" 兜底，映射到当前手机
+    if (this.peer) map.mobile = map[this.peer.deviceId] ?? this.decorationDoc("mobile");
+    return map;
   }
 
   /** 给每条连接推各自的 self/peer 文档。 */
@@ -572,7 +594,7 @@ export class HostService extends EventEmitter {
         await this.onPairRequest(socket, frame);
         return;
       case "msg":
-        await this.onIncomingMessage(frame.message);
+        await this.onIncomingMessage(frame.message, this.connections.get(socket)?.peer.deviceId);
         return;
       case "ack":
         this.onAck(frame, socket);
@@ -782,12 +804,13 @@ export class HostService extends EventEmitter {
 
   async addOutgoing(
     payload: MessagePayload,
-    options: { replyTo?: string; sender?: string; chatId?: string; reasoning?: string } = {},
+    options: { replyTo?: string; sender?: string; senderId?: string; chatId?: string; reasoning?: string } = {},
   ): Promise<WhaleMessage> {
     const message: WhaleMessage = {
       id: newMessageId(),
       chatId: options.chatId ?? this.activeChatId,
       sender: options.sender ?? "pc",
+      senderId: options.senderId ?? options.sender ?? "pc",
       ts: Date.now(),
       seq: ++this.maxSeq,
       replyTo: options.replyTo,
@@ -823,10 +846,11 @@ export class HostService extends EventEmitter {
     return this.store.getMedia(mediaId);
   }
 
-  private async onIncomingMessage(incoming: WhaleMessage): Promise<void> {
+  private async onIncomingMessage(incoming: WhaleMessage, deviceId?: string): Promise<void> {
     if (incoming.sender !== "mobile") return;
     const stored: WhaleMessage = {
       ...incoming,
+      senderId: deviceId ?? incoming.senderId ?? "mobile",
       chatId: incoming.chatId || "chat",
       seq: ++this.maxSeq,
       status: "delivered",

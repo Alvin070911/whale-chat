@@ -356,9 +356,14 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                         // 主机的 deco 帧和 space 同构：payload 里才是 { self, peer }
                         val body = frame.body["payload"] as? JsonObject ?: frame.body
                         val base = "http://" + prefs.host + ":" + prefs.mediaPort
+                        val byUser = mutableMapOf<String, com.whalechat.whalechat.ui.deco.Decoration?>()
+                        (body["byUser"] as? JsonObject)?.forEach { (key, value) ->
+                            byUser[key] = DecoParser.parse(value as? JsonObject, base)
+                        }
                         _deco.value = DecoState(
                             self = DecoParser.parse(body["self"] as? JsonObject, base),
                             peer = DecoParser.parse(body["peer"] as? JsonObject, base),
+                            byUser = byUser,
                         )
                         android.util.Log.i(
                             "WhaleDeco",

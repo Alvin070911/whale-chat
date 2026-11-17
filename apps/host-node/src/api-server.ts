@@ -246,6 +246,7 @@ export class LocalApiServer {
           selection: this.host.decorationSelection("pc"),
           self: this.host.decorationDoc("pc"),
           peer: this.host.decorationDoc(this.host.peer?.deviceId ?? "mobile"),
+          byUser: this.host.decorationByUser(),
         });
         return;
       }

@@ -91,8 +91,28 @@ data class Decoration(
 )
 
 /** 一份完整的装扮状态：自己 / 对端。 */
-data class DecoState(val self: Decoration?, val peer: Decoration?) {
+data class DecoState(
+    val self: Decoration?,
+    val peer: Decoration?,
+    /** 每个会说话的实体各自的装扮：键是 pc / deviceId / mobile / dsh */
+    val byUser: Map<String, Decoration?> = emptyMap(),
+) {
     fun of(mine: Boolean): Decoration? = if (mine) self else peer
+
+    /**
+     * 按「谁发的」取装扮。多设备/群聊里只有这条路径是对的，
+     * 找不到就退回自己/对端，再找不到就不装扮（规范 3.6）。
+     */
+    fun forSender(senderId: String?, sender: String, myDeviceId: String?): Decoration? {
+        val key = senderId?.takeIf { it.isNotEmpty() } ?: sender
+        byUser[key]?.let { return it }
+        // 老消息没 senderId：sender 是 mobile 就当是自己
+        if (key == "mobile") return self
+        if (key == "pc") return peer
+        if (key == "dsh") return null
+        if (myDeviceId != null && key == myDeviceId) return self
+        return peer
+    }
 }
 
 /** 手机自己的选择（发给主机的 deco/set）。 */

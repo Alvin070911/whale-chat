@@ -607,7 +607,7 @@ internal fun ChatScreen(
                     client = client,
                     message = message,
                     group = groupChat,
-                    doc = decoState?.of(message.sender == "mobile"),
+                    doc = decoState?.forSender(message.senderId, message.sender, client.prefs.deviceId),
                     reduced = reduced,
                     animateEnter = isNew,
                     hidden = flightGhost?.messageId == message.id,

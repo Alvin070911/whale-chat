@@ -29,6 +29,8 @@ export interface WhaleMessage {
   id: string;
   chatId: string;
   sender: "pc" | "mobile" | "dsh" | string;
+  /** 真正发这条的那台设备（pc / deviceId / dsh），装扮按它归因 */
+  senderId?: string;
   ts: number;
   seq: number;
   replyTo?: string;

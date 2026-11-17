@@ -67,7 +67,11 @@ export default function App() {
   const [deviceList, setDeviceList] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
   const [trayMuted, setTrayMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [deco, setDeco] = useState<{ self: DecorationDoc | null; peer: DecorationDoc | null }>({ self: null, peer: null });
+  const [deco, setDeco] = useState<{
+    self: DecorationDoc | null;
+    peer: DecorationDoc | null;
+    byUser: Record<string, DecorationDoc | null>;
+  }>({ self: null, peer: null, byUser: {} });
   const [decoCatalog, setDecoCatalog] = useState<DecoCatalog | null>(null);
   const [decoSelection, setDecoSelection] = useState<DecoSelection | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ id: string; from: { x: number; y: number } } | null>(null);
@@ -113,9 +117,14 @@ export default function App() {
   const loadDeco = useCallback(async () => {
     try {
       const data = await api.deco();
+      const byUser: Record<string, DecorationDoc | null> = {};
+      for (const [key, value] of Object.entries(data.byUser ?? {})) {
+        byUser[key] = normalizeDecoDoc(value);
+      }
       setDeco({
         self: normalizeDecoDoc(data.self),
         peer: normalizeDecoDoc(data.peer),
+        byUser,
       });
       setDecoCatalog(data.catalog);
       setDecoSelection(data.selection);

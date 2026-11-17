@@ -128,6 +128,11 @@ export class MessageStore {
       );
     `);
     try {
+      db.exec("ALTER TABLE messages ADD COLUMN sender_id TEXT");
+    } catch {
+      // 已经有了
+    }
+    try {
       db.exec("ALTER TABLE conversations ADD COLUMN members TEXT NOT NULL DEFAULT '[]'");
     } catch {
       // 老库已经有这一列
@@ -253,8 +258,8 @@ export class MessageStore {
   insert(message: WhaleMessage): void {
     this.db
       .prepare(
-        "INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning) " +
-          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning, sender_id) " +
+          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         message.id,
@@ -267,6 +272,7 @@ export class MessageStore {
         message.replyTo ?? null,
         message.status,
         message.reasoning ?? null,
+        message.senderId ?? null,
       );
   }
 
@@ -575,6 +581,7 @@ function rowToMessage(row: Row): WhaleMessage {
     replyTo: nullableText(row, "reply_to"),
     status: text(row, "status") || "sent",
     reasoning: nullableText(row, "reasoning"),
+    senderId: nullableText(row, "sender_id") ?? undefined,
     type: text(row, "type"),
     payload: JSON.parse(text(row, "payload")) as Record<string, unknown>,
   };

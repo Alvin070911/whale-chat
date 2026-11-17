@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /** 手机本地 SQLite：聊过的消息和会话列表，断网也能看。 */
-class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db", null, 1) {
+class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -26,10 +26,12 @@ class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db",
                 payload TEXT NOT NULL,
                 status TEXT NOT NULL,
                 reasoning TEXT,
-                reply_to TEXT
+                reply_to TEXT,
+                sender_id TEXT
             )
             """.trimIndent(),
         )
+        runCatching { db.execSQL("ALTER TABLE messages ADD COLUMN sender_id TEXT") }
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_seq ON messages(seq)")
         db.execSQL(
             """
@@ -44,7 +46,12 @@ class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db",
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // v1 → v2：消息加 sender_id（装扮要按发送者归因）
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE messages ADD COLUMN sender_id TEXT") }
+        }
+    }
 
     fun upsert(message: ChatMessage) {
         val values = ContentValues().apply {
@@ -58,6 +65,7 @@ class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db",
             put("status", message.status)
             put("reasoning", message.reasoning)
             put("reply_to", message.replyTo)
+            put("sender_id", message.senderId)
         }
         writableDatabase.insertWithOnConflict("messages", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -119,6 +127,7 @@ class MessageStore(context: Context) : SQLiteOpenHelper(context, "whalechat.db",
             status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
             reasoning = cursor.getStringOrNull("reasoning"),
             replyTo = cursor.getStringOrNull("reply_to"),
+            senderId = cursor.getStringOrNull("sender_id"),
         )
     }
 

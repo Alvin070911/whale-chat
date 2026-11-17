@@ -383,6 +383,17 @@ async function main() {
     const hasActl = animBuf.includes(Buffer.from('acTL', 'ascii'));
     hasActl ? ok('动图文件是真 APNG（含 acTL）') : fail('动图不是 APNG');
 
+    // 装扮按发送者归因：byUser 里要有 pc 和每台设备，消息要带 senderId
+    const byUser = (await json('/deco')).byUser ?? {};
+    const attributionOk = !!byUser.pc && Object.keys(byUser).length >= 1;
+    attributionOk ? ok('装扮按发送者归因（byUser）', Object.keys(byUser).join('/')) : fail('缺少 byUser 映射');
+
+    const hist = await json('/history?chatId=chat&limit=10');
+    const withSenderId = (hist.messages ?? []).filter((item) => item.senderId);
+    withSenderId.length > 0
+      ? ok('消息带 senderId', withSenderId[withSenderId.length - 1].sender + ' → ' + withSenderId[withSenderId.length - 1].senderId)
+      : fail('消息没有 senderId，装扮没法按人归因');
+
     // 收尾：把本机装扮清掉，避免影响下次
     await post('/deco', { frame: null, bubble: null, pendants: [], background: null });
   }

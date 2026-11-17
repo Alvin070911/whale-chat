@@ -25,6 +25,11 @@ export interface WhaleMessage {
   status: MessageStatus;
   payload: MessagePayload;
   reasoning?: string;
+  /**
+   * 真正发这条消息的那台设备（"pc" / deviceId / "dsh"）。
+   * sender 只有 pc/mobile/dsh 三档，多设备时分不出是谁，装扮要按这个字段归因。
+   */
+  senderId?: string;
 }
 
 export function messageType(message: WhaleMessage): MessageType {
@@ -41,6 +46,7 @@ export function messageToJson(message: WhaleMessage): Json {
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
     status: message.status,
     ...(message.reasoning ? { reasoning: message.reasoning } : {}),
+    ...(message.senderId ? { senderId: message.senderId } : {}),
     type: message.payload.type,
     payload: payloadToJson(message.payload),
   };
@@ -58,6 +64,7 @@ export function messageFromJson(json: Json): WhaleMessage {
     status: json["status"] === undefined ? "sent" : toMessageStatus(json["status"]),
     payload: payloadFromJson(type, asObject(json["payload"], "payload")),
     reasoning: optString(json, "reasoning"),
+    senderId: optString(json, "senderId"),
   };
   validateMessage(message);
   return message;

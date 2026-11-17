@@ -194,7 +194,11 @@ export default function MessageList({
   /** 当前会话 id：变了就瞬间落底，不做动画 */
   chatId?: string;
   /** 装扮：自己一份、对端一份（规范第 4 章） */
-  deco?: { self: DecorationDoc | null; peer: DecorationDoc | null };
+  deco?: {
+    self: DecorationDoc | null;
+    peer: DecorationDoc | null;
+    byUser?: Record<string, DecorationDoc | null>;
+  };
   dark?: boolean;
   /** 刚发出的一条：做「飞入」（7.2） */
   flyId?: string | null;
@@ -306,8 +310,16 @@ export default function MessageList({
   let lastSender = "";
   let lastTs = 0;
 
-  const docFor = (sender: string): DecorationDoc | null =>
-    sender === "pc" ? deco?.self ?? null : deco?.peer ?? null;
+  // 每条消息按「发送者自己的」装扮渲染；byUser 里没有就退回 self/peer。
+  // 这样群聊里每个人各穿各的，大肥鱼也不会再借用手机的框。
+  const docFor = (message: WhaleMessage): DecorationDoc | null => {
+    const key = message.senderId ?? message.sender;
+    const fromMap = deco?.byUser?.[key];
+    if (fromMap !== undefined) return fromMap;
+    if (key === "pc") return deco?.self ?? null;
+    if (key === "dsh") return null;
+    return deco?.peer ?? null;
+  };
 
   return (
     <div className="messages" ref={scroller.containerRef}>
@@ -320,7 +332,7 @@ export default function MessageList({
           const grouped = !showDay && message.sender === lastSender && message.ts - lastTs < 180000;
           lastSender = message.sender;
           lastTs = message.ts;
-          const doc = docFor(message.sender);
+          const doc = docFor(message);
           const kind = kindOf(message);
           if (kind === "system") {
             return (

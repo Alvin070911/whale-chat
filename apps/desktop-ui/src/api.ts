@@ -171,6 +171,7 @@ export const api = {
       selection: import("./deco/model").DecoSelection;
       self: unknown;
       peer: unknown;
+      byUser: Record<string, unknown>;
     }>("/deco"),
   setDeco: (selection: Partial<import("./deco/model").DecoSelection>) =>
     request<{ ok: boolean; selection: import("./deco/model").DecoSelection }>("/deco", {
