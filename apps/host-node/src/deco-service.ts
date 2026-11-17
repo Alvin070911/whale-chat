@@ -22,6 +22,8 @@ export interface DecoDeps {
   /** viewer 视角下的两份文档：self = 这台设备，peer = 电脑。 */
   stateFor(viewerId: string): { self: DecorationDoc; peer: DecorationDoc };
   pushState(): void;
+  /** 设置头像；target 是 "self"（自己）或 "dsh"（大肥鱼）。 */
+  setAvatar(target: string, mediaId: string): void;
   publish(topic: string, payload: unknown): void;
   viewerOf(socket: unknown): string;
   socketOf(socket: unknown): unknown;
@@ -53,6 +55,13 @@ export function handleDeco(
       deps.log("装扮已更新 owner=" + ownerId + " frame=" + (next.frame ?? "-") + " bubble=" + (next.bubble ?? "-"));
       deps.pushState();
       deps.publish("deco", { changedBy: ownerId });
+      return;
+    }
+    case "avatar": {
+      const target = payload["target"] === "dsh" ? "dsh" : "self";
+      const mediaId = typeof payload["mediaId"] === "string" ? payload["mediaId"] : "";
+      deps.setAvatar(target === "self" ? ownerId : target, mediaId);
+      deps.log("头像更新 target=" + target + " owner=" + (target === "self" ? ownerId : target));
       return;
     }
     case "get": {

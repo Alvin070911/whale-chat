@@ -207,6 +207,13 @@ export class MessageStore {
     `);
     db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
     db.exec(`
+      CREATE TABLE IF NOT EXISTS avatars (
+        owner_id TEXT PRIMARY KEY,
+        media_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+    db.exec(`
       CREATE TABLE IF NOT EXISTS decorations (
         owner_id TEXT PRIMARY KEY,
         selection TEXT NOT NULL,
@@ -246,6 +253,37 @@ export class MessageStore {
       )
       .run(ownerId, selection, Date.now());
   }
+  /** 自定义头像：owner 是 "pc" / "dsh" / 设备 id，值是媒体 id。 */
+  getAvatar(ownerId: string): string | null {
+    const row = this.db.prepare("SELECT media_id FROM avatars WHERE owner_id = ?").get(ownerId) as
+      | { media_id: string }
+      | undefined;
+    return row?.media_id ?? null;
+  }
+
+  listAvatars(): Record<string, string> {
+    const rows = this.db.prepare("SELECT owner_id, media_id FROM avatars").all() as {
+      owner_id: string;
+      media_id: string;
+    }[];
+    const map: Record<string, string> = {};
+    for (const row of rows) map[row.owner_id] = row.media_id;
+    return map;
+  }
+
+  setAvatar(ownerId: string, mediaId: string): void {
+    this.db
+      .prepare(
+        "INSERT INTO avatars (owner_id, media_id, updated_at) VALUES (?, ?, ?) " +
+          "ON CONFLICT(owner_id) DO UPDATE SET media_id = excluded.media_id, updated_at = excluded.updated_at",
+      )
+      .run(ownerId, mediaId, Date.now());
+  }
+
+  clearAvatar(ownerId: string): void {
+    this.db.prepare("DELETE FROM avatars WHERE owner_id = ?").run(ownerId);
+  }
+
 
 
   maxSeq(): number {

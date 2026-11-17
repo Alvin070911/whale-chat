@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, getApiBase } from "../api";
+import { api, getApiBase, mediaUrl } from "../api";
 import type { Health, Prefs } from "../types";
 import { CloseIcon, SettingsIcon } from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
@@ -55,6 +55,9 @@ export default function SettingsDialog({
   const [busy, setBusy] = useState(false);
   const [catalog, setCatalog] = useState<DecoCatalog | null>(null);
   const [selection, setSelection] = useState<DecoSelection | null>(null);
+  const [aiSelection, setAiSelection] = useState<DecoSelection | null>(null);
+  const [decoTarget, setDecoTarget] = useState<"pc" | "dsh">("pc");
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [motion, setMotionState] = useState<"auto" | "full" | "reduced">(
     ((prefs as { motion?: string }).motion as "auto" | "full" | "reduced") ?? "auto",
   );
@@ -71,6 +74,8 @@ export default function SettingsDialog({
       .then((data) => {
         setCatalog(data.catalog);
         setSelection(data.selection);
+        setAiSelection(data.aiSelection ?? data.selection);
+        setAvatars(data.avatars ?? {});
       })
       .catch(() => undefined);
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
@@ -83,14 +88,48 @@ export default function SettingsDialog({
   }, []);
 
 
+  /** 当前正在编辑谁的装扮：自己（pc）还是大肥鱼（dsh）。 */
+  const activeSelection = decoTarget === "pc" ? selection : aiSelection;
+
   const patchDeco = async (patch: Partial<DecoSelection>) => {
-    if (!selection) return;
-    const next = { ...selection, ...patch };
-    setSelection(next);
+    if (!activeSelection) return;
+    const next = { ...activeSelection, ...patch };
+    if (decoTarget === "pc") setSelection(next);
+    else setAiSelection(next);
     try {
-      await api.setDeco(next);
+      await api.setDeco(next, decoTarget);
     } catch (error) {
       onToast(error instanceof Error ? error.message : "装扮没保存上");
+    }
+  };
+
+  /** 换头像：选一张本地图 → 上传 → 记到对应的 owner 上。 */
+  const pickAvatar = async (owner: string) => {
+    const picked = await window.whale?.openFiles();
+    const file = picked?.[0];
+    if (!file) return;
+    try {
+      const mime = /.png$/i.test(file.name)
+        ? "image/png"
+        : /.webp$/i.test(file.name)
+          ? "image/webp"
+          : "image/jpeg";
+      const uploaded = await api.upload(new Uint8Array(file.data), file.name, mime);
+      const result = await api.setAvatar(owner, uploaded.id);
+      setAvatars(result.avatars);
+      onToast(owner === "dsh" ? "大肥鱼的头像换好了" : "头像换好了");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "头像没换成");
+    }
+  };
+
+  const resetAvatar = async (owner: string) => {
+    try {
+      const result = await api.setAvatar(owner, "");
+      setAvatars(result.avatars);
+      onToast("已恢复默认头像");
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : "恢复失败");
     }
   };
 
@@ -191,10 +230,58 @@ export default function SettingsDialog({
                 />
               </div>
 
+              <div className="dress-title">头像</div>
+              <div className="avatar-row">
+                {([
+                  ["pc", "我", "laptop"],
+                  ["dsh", "大肥鱼", "whale"],
+                ] as const).map(([owner, label]) => (
+                  <div className="avatar-card" key={owner}>
+                    <div className="avatar-preview">
+                      {avatars[owner] ? (
+                        <img src={mediaUrl(avatars[owner])} alt="" />
+                      ) : (
+                        <span className="avatar-fallback">{owner === "dsh" ? "🐳" : "💻"}</span>
+                      )}
+                    </div>
+                    <div className="avatar-name">{label}</div>
+                    <div className="row">
+                      <button className="btn" onClick={() => void pickAvatar(owner)}>换头像</button>
+                      {avatars[owner] && (
+                        <button className="btn" onClick={() => void resetAvatar(owner)}>默认</button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="row between" style={{ marginTop: 10 }}>
+                <div>
+                  <div style={{ fontSize: 13 }}>编辑谁的装扮</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                    大肥鱼也有自己的一套，不会再借用手机或电脑的
+                  </div>
+                </div>
+                <div className="row">
+                  <button
+                    className={"btn" + (decoTarget === "pc" ? " primary" : "")}
+                    onClick={() => setDecoTarget("pc")}
+                  >
+                    我
+                  </button>
+                  <button
+                    className={"btn" + (decoTarget === "dsh" ? " primary" : "")}
+                    onClick={() => setDecoTarget("dsh")}
+                  >
+                    大肥鱼
+                  </button>
+                </div>
+              </div>
+
               <div className="dress-title">头像框</div>
               <div className="deco-grid">
                 <button
-                  className={"deco-card" + (selection?.frame === null ? " on" : "")}
+                  className={"deco-card" + (activeSelection?.frame === null ? " on" : "")}
                   onClick={() => void patchDeco({ frame: null })}
                 >
                   <span className="deco-thumb" />
@@ -203,7 +290,7 @@ export default function SettingsDialog({
                 {(catalog?.frames ?? []).map((item) => (
                   <button
                     key={item.id}
-                    className={"deco-card" + (selection?.frame === item.id ? " on" : "")}
+                    className={"deco-card" + (activeSelection?.frame === item.id ? " on" : "")}
                     onClick={() => void patchDeco({ frame: item.id })}
                   >
                     <span className="deco-thumb">
@@ -219,7 +306,7 @@ export default function SettingsDialog({
               <div className="dress-title">聊天气泡</div>
               <div className="deco-grid">
                 <button
-                  className={"deco-card" + (selection?.bubble === null ? " on" : "")}
+                  className={"deco-card" + (activeSelection?.bubble === null ? " on" : "")}
                   onClick={() => void patchDeco({ bubble: null })}
                 >
                   <span className="deco-bub" style={{ background: "var(--surface2, #1b2334)", borderRadius: 10 }} />
@@ -228,7 +315,7 @@ export default function SettingsDialog({
                 {(catalog?.bubbles ?? []).map((item) => (
                   <button
                     key={item.id}
-                    className={"deco-card" + (selection?.bubble === item.id ? " on" : "")}
+                    className={"deco-card" + (activeSelection?.bubble === item.id ? " on" : "")}
                     onClick={() => void patchDeco({ bubble: item.id })}
                   >
                     <span
@@ -251,13 +338,13 @@ export default function SettingsDialog({
               <div className="dress-title">挂件（最多 3 个）</div>
               <div className="deco-grid">
                 {(catalog?.pendants ?? []).map((item) => {
-                  const on = (selection?.pendants ?? []).includes(item.id);
+                  const on = (activeSelection?.pendants ?? []).includes(item.id);
                   return (
                     <button
                       key={item.id}
                       className={"deco-card" + (on ? " on" : "")}
                       onClick={() => {
-                        const current = selection?.pendants ?? [];
+                        const current = activeSelection?.pendants ?? [];
                         const next = on ? current.filter((id) => id !== item.id) : [...current, item.id].slice(0, 3);
                         void patchDeco({ pendants: next });
                       }}
@@ -272,7 +359,7 @@ export default function SettingsDialog({
               <div className="dress-title">聊天背景</div>
               <div className="deco-grid">
                 <button
-                  className={"deco-card" + (selection?.background === null ? " on" : "")}
+                  className={"deco-card" + (activeSelection?.background === null ? " on" : "")}
                   onClick={() => void patchDeco({ background: null })}
                 >
                   <span className="deco-bub" style={{ background: "var(--surface2, #1b2334)", borderRadius: 8 }} />
@@ -283,7 +370,7 @@ export default function SettingsDialog({
                   .map((item) => (
                     <button
                       key={item.id}
-                      className={"deco-card" + (selection?.background === item.id ? " on" : "")}
+                      className={"deco-card" + (activeSelection?.background === item.id ? " on" : "")}
                       onClick={() => void patchDeco({ background: item.id })}
                     >
                       <span

@@ -113,6 +113,7 @@ import com.whalechat.whalechat.protocol.ChatMessage
 import com.whalechat.whalechat.protocol.ConversationInfo
 import com.whalechat.whalechat.protocol.PairingPayload
 import com.whalechat.whalechat.ui.deco.ChatBackdrop
+import com.whalechat.whalechat.ui.deco.DecoState
 import com.whalechat.whalechat.ui.deco.Decoration
 import com.whalechat.whalechat.ui.deco.FramedAvatar
 import com.whalechat.whalechat.ui.deco.NineSlicePainter
@@ -608,6 +609,7 @@ internal fun ChatScreen(
                     message = message,
                     group = groupChat,
                     doc = decoState?.forSender(message.senderId, message.sender, client.prefs.deviceId),
+                    photoUrl = avatarUrlFor(decoState, message, client),
                     reduced = reduced,
                     animateEnter = isNew,
                     hidden = flightGhost?.messageId == message.id,
@@ -984,12 +986,40 @@ private fun ThemeDialog(client: WhaleClient, onClose: () -> Unit) {
 @Composable
 private fun DecoPicker(client: WhaleClient) {
     val catalog by client.decoCatalog.collectAsState()
+    val decoState by client.deco.collectAsState()
     val context = LocalContext.current
     val reduced = remember { Motion.isReduced(context) }
+    val scope = rememberCoroutineScope()
     var frame by remember { mutableStateOf(Whale.prefs.decoFrame) }
     var bubble by remember { mutableStateOf(Whale.prefs.decoBubble) }
     var background by remember { mutableStateOf(Whale.prefs.decoBackground) }
     var pendants by remember { mutableStateOf(Whale.prefs.decoPendants) }
+
+    // 头像：读本地图 → 交给主机存
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    client.setAvatar("self", bytes, "avatar.jpg", "image/jpeg")
+                }
+            }
+        }
+    }
+    val aiAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    client.setAvatar("dsh", bytes, "avatar.jpg", "image/jpeg")
+                }
+            }
+        }
+    }
 
     fun push() {
         Whale.prefs.decoFrame = frame
@@ -1026,6 +1056,27 @@ private fun DecoPicker(client: WhaleClient) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("头像", fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AvatarPickerChip(
+                label = "我",
+                photoUrl = (Whale.prefs.deviceId?.let { decoState?.avatars?.get(it) })
+                    ?.let { client.mediaUrl(it) },
+                token = client.authHeader(),
+                reduced = reduced,
+                onPick = { avatarPicker.launch("image/*") },
+                onReset = { client.resetAvatar("self") },
+            )
+            AvatarPickerChip(
+                label = "大肥鱼",
+                photoUrl = decoState?.avatars?.get("dsh")?.let { client.mediaUrl(it) },
+                token = client.authHeader(),
+                reduced = reduced,
+                onPick = { aiAvatarPicker.launch("image/*") },
+                onReset = { client.resetAvatar("dsh") },
+            )
+        }
+
         Text("装扮", fontSize = 13.sp)
         if (catalog == null) {
             Text("还没拿到装扮目录，连上电脑后自动加载", fontSize = 11.sp, color = WhaleColors.current.muted)
@@ -1111,6 +1162,52 @@ private fun DecoPicker(client: WhaleClient) {
 }
 
 @Composable
+private fun AvatarPickerChip(
+    label: String,
+    photoUrl: String?,
+    token: String?,
+    reduced: Boolean,
+    onPick: () -> Unit,
+    onReset: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = WhaleColors.current.surface2,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onPick() },
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            if (photoUrl != null) {
+                com.whalechat.whalechat.ui.deco.AvatarPhoto(photoUrl, token, 34.dp)
+            } else {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(WhaleColors.current.panel),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (label == "大肥鱼") "🐳" else "💬", fontSize = 16.sp)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(label, fontSize = 10.sp, color = WhaleColors.current.text)
+            Text(
+                if (photoUrl != null) "点按换一张 · 长按恢复" else "点按选图",
+                fontSize = 8.sp,
+                color = WhaleColors.current.muted,
+                modifier = Modifier
+                    .clickable(enabled = photoUrl != null) { onReset() },
+            )
+        }
+    }
+}
+
+@Composable
 private fun DecoChip(
     label: String,
     selected: Boolean,
@@ -1175,12 +1272,22 @@ private fun queryName(context: Context, uri: Uri): String? {
 }
 
 @Composable
-private fun RowAvatar(doc: Decoration?, reduced: Boolean, mine: Boolean, ai: Boolean) {
+private fun RowAvatar(
+    doc: Decoration?,
+    reduced: Boolean,
+    mine: Boolean,
+    ai: Boolean,
+    photoUrl: String? = null,
+    token: String? = null,
+) {
     FramedAvatar(
         frame = if (doc?.enabled == true) doc.frame else null,
         size = 30.dp,
         reduced = reduced,
     ) {
+        if (photoUrl != null) {
+            com.whalechat.whalechat.ui.deco.AvatarPhoto(photoUrl, token, 30.dp)
+        } else {
         Box(
             Modifier
                 .size(30.dp)
@@ -1189,6 +1296,7 @@ private fun RowAvatar(doc: Decoration?, reduced: Boolean, mine: Boolean, ai: Boo
             contentAlignment = Alignment.Center,
         ) {
             Text(if (ai) "🐳" else "💬", fontSize = 14.sp)
+        }
         }
         PendantOverlay(
             pendants = doc?.pendants ?: emptyList(),
@@ -1210,6 +1318,8 @@ private fun MessageRow(
     animateEnter: Boolean = false,
     /** 飞入途中先把真实那条藏起来，避免幽灵和本体同时出现 */
     hidden: Boolean = false,
+    /** 发送者设了自定义头像时的图片地址 */
+    photoUrl: String? = null,
 ) {
     val mine = message.sender == "mobile"
     if (message.type == "system") {
@@ -1248,7 +1358,7 @@ private fun MessageRow(
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!mine) {
-            RowAvatar(doc, reduced, false, message.sender == "dsh")
+            RowAvatar(doc, reduced, false, message.sender == "dsh", photoUrl, client.authHeader())
             Spacer(Modifier.width(6.dp))
         }
         Column(
@@ -1306,12 +1416,21 @@ private fun MessageRow(
         }
         if (mine) {
             Spacer(Modifier.width(6.dp))
-            RowAvatar(doc, reduced, true, false)
+            RowAvatar(doc, reduced, true, false, photoUrl, client.authHeader())
         }
     }
 }
 
 /** 气泡本体：有装扮走九宫格，没有就走原来的圆角 Surface。 */
+/** 谁的账号设了头像就用谁的；"mobile" 是自己的旧消息，映射到本机设备。 */
+private fun avatarUrlFor(state: DecoState?, message: ChatMessage, client: WhaleClient): String? {
+    if (state == null) return null
+    val key = message.senderId ?: message.sender
+    val mediaId = state.avatars[key]
+        ?: if (key == "mobile") client.prefs.deviceId?.let { state.avatars[it] } else null
+    return mediaId?.let { client.mediaUrl(it) }
+}
+
 @Composable
 private fun BubbleSurface(
     context: Context,

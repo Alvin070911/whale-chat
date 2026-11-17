@@ -72,6 +72,7 @@ export default function App() {
     peer: DecorationDoc | null;
     byUser: Record<string, DecorationDoc | null>;
   }>({ self: null, peer: null, byUser: {} });
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [decoCatalog, setDecoCatalog] = useState<DecoCatalog | null>(null);
   const [decoSelection, setDecoSelection] = useState<DecoSelection | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ id: string; from: { x: number; y: number } } | null>(null);
@@ -126,6 +127,7 @@ export default function App() {
         peer: normalizeDecoDoc(data.peer),
         byUser,
       });
+      setAvatars(data.avatars ?? {});
       setDecoCatalog(data.catalog);
       setDecoSelection(data.selection);
     } catch {
@@ -543,6 +545,7 @@ export default function App() {
             <MessageList
               chatId={active}
               deco={deco}
+              avatars={avatars}
               dark={(prefs.theme as string) !== "light"}
               flyId={flyTarget?.id ?? null}
               flyFrom={flyTarget?.from ?? null}

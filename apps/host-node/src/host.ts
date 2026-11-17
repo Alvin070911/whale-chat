@@ -208,18 +208,37 @@ export class HostService extends EventEmitter {
     self: DecorationDoc;
     peer: DecorationDoc;
     byUser: Record<string, DecorationDoc>;
+    avatars: Record<string, string>;
   } {
     const otherId = viewerId === "pc" ? (this.peer?.deviceId ?? "mobile") : "pc";
     return {
       self: this.decorationDoc(viewerId),
       peer: this.decorationDoc(otherId),
       byUser: this.decorationByUser(),
+      avatars: this.avatars(),
     };
+  }
+
+  /** 自定义头像：owner → mediaId。没设置就不返回。 */
+  avatars(): Record<string, string> {
+    return this.store.listAvatars();
+  }
+
+  setAvatar(ownerId: string, mediaId: string): void {
+    if (!mediaId) {
+      this.store.clearAvatar(ownerId);
+    } else {
+      this.store.setAvatar(ownerId, mediaId);
+    }
+    this.pushDecoState();
+    this.publish("deco");
+    log(this.paths, "头像已更新 owner=" + ownerId + " media=" + (mediaId || "-"));
   }
 
   /** 所有会说话的实体 → 各自的装扮文档（没有选择也给一份空文档）。 */
   decorationByUser(): Record<string, DecorationDoc> {
-    const map: Record<string, DecorationDoc> = { pc: this.decorationDoc("pc") };
+    // dsh 是 AI，也给它一份装扮（可以在设置里单独配）
+    const map: Record<string, DecorationDoc> = { pc: this.decorationDoc("pc"), dsh: this.decorationDoc("dsh") };
     for (const peer of this.store.listPeers()) {
       map[peer.deviceId] = this.decorationDoc(peer.deviceId);
     }
@@ -657,6 +676,7 @@ export class HostService extends EventEmitter {
         },
         stateFor: (viewerId) => this.decoStateFor(viewerId),
         pushState: () => this.pushDecoState(),
+        setAvatar: (ownerId, mediaId) => this.setAvatar(ownerId, mediaId),
         publish: (topic, data) => this.publish(topic, data),
         viewerOf: (target) => {
           const entry = this.connections.get(target as WebSocket);

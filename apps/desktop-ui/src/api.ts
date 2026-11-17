@@ -172,11 +172,19 @@ export const api = {
       self: unknown;
       peer: unknown;
       byUser: Record<string, unknown>;
+      avatars: Record<string, string>;
+      aiSelection: import("./deco/model").DecoSelection;
     }>("/deco"),
-  setDeco: (selection: Partial<import("./deco/model").DecoSelection>) =>
-    request<{ ok: boolean; selection: import("./deco/model").DecoSelection }>("/deco", {
+  setDeco: (selection: Partial<import("./deco/model").DecoSelection>, owner = "pc") =>
+    request<{ ok: boolean; selection: import("./deco/model").DecoSelection }>(
+      "/deco" + (owner === "pc" ? "" : "?owner=" + encodeURIComponent(owner)),
+      { method: "POST", body: JSON.stringify(selection) },
+    ),
+  /** 自定义头像；mediaId 传空字符串表示恢复默认图标。 */
+  setAvatar: (owner: string, mediaId: string) =>
+    request<{ ok: boolean; avatars: Record<string, string> }>("/avatar", {
       method: "POST",
-      body: JSON.stringify(selection),
+      body: JSON.stringify({ owner, mediaId }),
     }),
 };
 

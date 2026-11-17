@@ -237,6 +237,20 @@ export class LocalApiServer {
       return;
     }
 
+    // ---- 自定义头像（本机设置页用；手机走 deco 帧的 avatar op） ----
+    if (route === "/avatar" && (request.method === "POST" || request.method === "PATCH")) {
+      const body = await this.body(request);
+      const owner = String(body.owner ?? "pc");
+      const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+      if (owner !== "pc" && owner !== "dsh" && !/^dev_[A-Za-z0-9_-]+$/.test(owner)) {
+        this.json(response, 400, { error: "不认识的 owner" });
+        return;
+      }
+      this.host.setAvatar(owner, mediaId);
+      this.json(response, 200, { ok: true, avatars: this.host.avatars() });
+      return;
+    }
+
     // ---- 装扮 ----
     if (route === "/deco") {
       if (request.method === "GET") {
@@ -244,9 +258,11 @@ export class LocalApiServer {
           enabled: this.host.decoEnabled,
           catalog: this.host.catalog,
           selection: this.host.decorationSelection("pc"),
+          aiSelection: this.host.decorationSelection("dsh"),
           self: this.host.decorationDoc("pc"),
           peer: this.host.decorationDoc(this.host.peer?.deviceId ?? "mobile"),
           byUser: this.host.decorationByUser(),
+          avatars: this.host.avatars(),
         });
         return;
       }

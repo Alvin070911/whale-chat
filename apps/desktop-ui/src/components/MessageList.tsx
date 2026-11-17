@@ -180,6 +180,7 @@ export default function MessageList({
   group = false,
   chatId,
   deco,
+  avatars = {},
   dark = true,
   flyId,
   flyFrom,
@@ -199,6 +200,8 @@ export default function MessageList({
     peer: DecorationDoc | null;
     byUser?: Record<string, DecorationDoc | null>;
   };
+  /** 自定义头像：owner（pc / dsh / deviceId） → 媒体 id */
+  avatars?: Record<string, string>;
   dark?: boolean;
   /** 刚发出的一条：做「飞入」（7.2） */
   flyId?: string | null;
@@ -334,6 +337,10 @@ export default function MessageList({
           lastTs = message.ts;
           const doc = docFor(message);
           const kind = kindOf(message);
+          // 自定义头像：谁的账号设了就用谁的照片，没设还是原来的图标
+          const senderKey = message.senderId ?? message.sender;
+          const avatarMedia = avatars[senderKey] ?? (senderKey === "mobile" ? Object.values(avatars)[0] : undefined);
+          const avatarUrl = avatarMedia ? mediaUrl(avatarMedia) : null;
           if (kind === "system") {
             return (
               <div key={message.id} style={{ display: "contents" }}>
@@ -353,12 +360,21 @@ export default function MessageList({
                 data-mid={message.id}
               >
                 <FramedAvatar doc={doc} size={32} base={base} className="">
-                  <div
-                    className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
-                    style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
-                  >
-                    {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
-                  </div>
+                  {avatarUrl ? (
+                    <img
+                      className="avatar avatar-photo"
+                      src={avatarUrl}
+                      alt=""
+                      style={{ width: 32, height: 32, borderRadius: 11, objectFit: "cover", opacity: grouped ? 0 : 1 }}
+                    />
+                  ) : (
+                    <div
+                      className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
+                      style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
+                    >
+                      {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
+                    </div>
+                  )}
                   <PendantLayer pendants={doc?.pendants ?? []} scope="avatar" base={base} />
                 </FramedAvatar>
                 <div className="msg-col">

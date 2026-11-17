@@ -394,6 +394,26 @@ async function main() {
       ? ok('消息带 senderId', withSenderId[withSenderId.length - 1].sender + ' → ' + withSenderId[withSenderId.length - 1].senderId)
       : fail('消息没有 senderId，装扮没法按人归因');
 
+    // 自定义头像：上传一张图 → 记到 owner 上 → 出现在 /deco 的 avatars 里
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const uploadRes = await fetch(API + '/upload?name=avatar.png&mime=image/png', { method: 'POST', body: pngBytes });
+    const uploaded = await uploadRes.json();
+    const avatarOk = !!uploaded?.id;
+    if (avatarOk) {
+      await post('/avatar', { owner: 'dsh', mediaId: uploaded.id });
+      const state = await json('/deco');
+      state.avatars?.dsh === uploaded.id
+        ? ok('AI 头像可设置并出现在装扮状态里')
+        : fail('头像没写进去：' + JSON.stringify(state.avatars));
+      // 恢复默认，别给下次留脏数据
+      await post('/avatar', { owner: 'dsh', mediaId: '' });
+    } else {
+      fail('头像上传失败');
+    }
+
     // 收尾：把本机装扮清掉，避免影响下次
     await post('/deco', { frame: null, bubble: null, pendants: [], background: null });
   }

@@ -96,6 +96,8 @@ data class DecoState(
     val peer: Decoration?,
     /** 每个会说话的实体各自的装扮：键是 pc / deviceId / mobile / dsh */
     val byUser: Map<String, Decoration?> = emptyMap(),
+    /** 自定义头像：owner（pc / dsh / deviceId） → 媒体 id */
+    val avatars: Map<String, String> = emptyMap(),
 ) {
     fun of(mine: Boolean): Decoration? = if (mine) self else peer
 
@@ -109,7 +111,7 @@ data class DecoState(
         // 老消息没 senderId：sender 是 mobile 就当是自己
         if (key == "mobile") return self
         if (key == "pc") return peer
-        if (key == "dsh") return null
+        if (key == "dsh") return byUser["dsh"]
         if (myDeviceId != null && key == myDeviceId) return self
         return peer
     }

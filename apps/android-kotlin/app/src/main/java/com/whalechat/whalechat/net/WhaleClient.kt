@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -112,6 +113,34 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
             put("background", JsonPrimitive(selection.background ?: ""))
         }
         send(Wire.deco("set", payload))
+    }
+
+    /** 换头像：先传到主机，再把 mediaId 记到 owner 上（target = self / dsh）。 */
+    fun setAvatar(target: String, bytes: ByteArray, name: String, mime: String) {
+        scope.launch {
+            try {
+                val id = upload(bytes, name, mime)
+                sendDecoAvatar(target, id)
+            } catch (error: Exception) {
+                _error.value = "头像上传失败：" + (error.message ?: "")
+            }
+        }
+    }
+
+    fun resetAvatar(target: String) {
+        sendDecoAvatar(target, "")
+    }
+
+    private fun sendDecoAvatar(target: String, mediaId: String) {
+        send(
+            Wire.deco(
+                "avatar",
+                buildJsonObject {
+                    put("target", JsonPrimitive(target))
+                    put("mediaId", JsonPrimitive(mediaId))
+                },
+            ),
+        )
     }
 
     fun requestDeco() {
@@ -360,10 +389,20 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                         (body["byUser"] as? JsonObject)?.forEach { (key, value) ->
                             byUser[key] = DecoParser.parse(value as? JsonObject, base)
                         }
+                        val avatars = mutableMapOf<String, String>()
+                        val rawAvatars = body["avatars"] as? JsonObject
+                        if (rawAvatars != null) {
+                            for ((ownerKey, ownerValue) in rawAvatars) {
+                                val primitive: JsonPrimitive? = ownerValue as? JsonPrimitive
+                                val mediaId: String? = primitive?.contentOrNull
+                                if (mediaId != null && mediaId.isNotEmpty()) avatars[ownerKey] = mediaId
+                            }
+                        }
                         _deco.value = DecoState(
                             self = DecoParser.parse(body["self"] as? JsonObject, base),
                             peer = DecoParser.parse(body["peer"] as? JsonObject, base),
                             byUser = byUser,
+                            avatars = avatars,
                         )
                         android.util.Log.i(
                             "WhaleDeco",
