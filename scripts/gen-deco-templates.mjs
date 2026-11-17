@@ -72,7 +72,20 @@ function canvas(w, h) {
   writeFileSync(dir + "/bubble_template.png", PNG.sync.write(c.png));
 }
 
-// 3) 聊天背景模板 1080×1920
+// 3) 挂件模板 160×160
+{
+  const S = 160, c = canvas(S, S);
+  c.fillRect(0, 0, S, S, [255, 255, 255, 0]);
+  c.circle(S / 2, S / 2, 68, [255, 120, 180, 90], 2);
+  c.circle(S / 2, S / 2, 58, [255, 120, 180, 55], 1);
+  c.line(S / 2, 0, S / 2, 16, [255, 120, 180, 140], 2);
+  c.line(S / 2, S - 16, S / 2, S - 1, [255, 120, 180, 140], 2);
+  c.line(0, S / 2, 16, S / 2, [255, 120, 180, 140], 2);
+  c.line(S - 16, S / 2, S - 1, S / 2, [255, 120, 180, 140], 2);
+  writeFileSync(dir + "/pendant_template.png", PNG.sync.write(c.png));
+}
+
+// 4) 聊天背景模板 1080×1920
 {
   const W = 1080, H = 1920, c = canvas(W, H);
   c.fillRect(0, 0, W, H, [20, 26, 40, 255]);

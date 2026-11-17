@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { api, getApiBase, mediaUrl } from "../api";
 import type { Health, Prefs } from "../types";
-import { CloseIcon, SettingsIcon } from "../Icons";
+import { SettingsIcon } from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
 import { cropSquareJpeg } from "../deco/avatar";
 
@@ -19,7 +19,7 @@ const TABS: { id: Tab; label: string }[] = [
 function useDecoUpload(reload: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const upload = useCallback(
-    async (kind: "bubble" | "frame" | "background") => {
+    async (kind: "bubble" | "frame" | "background" | "pendant") => {
       const input = document.createElement("input");
       input.type = "file";
       input.accept = "image/png,image/webp,image/jpeg";
@@ -40,7 +40,9 @@ function useDecoUpload(reload: () => void) {
               ? { outerRatio: 1.35, innerSafeRatio: 0.8, maskShape: "circle" }
               : kind === "bubble"
                 ? { slice: 42, borderWidthDp: 14, textColor: "#1B2430" }
-                : {};
+                : kind === "pendant"
+                  ? { sizeDp: 24, offsetX: -8, offsetY: -10 }
+                  : {};
           const created = await fetch(api + "/deco/custom", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -217,7 +219,7 @@ export default function SettingsDialog({
         <div className="dialog-head">
           <SettingsIcon size={17} />
           <div className="dialog-title">设置</div>
-          <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose}><CloseIcon size={16} /></button>
+          <div className="dialog-head-note">改完点「保存」，用「返回」回到聊天</div>
         </div>
 
         <div className="row" style={{ padding: "10px 20px 0", gap: 6 }}>
@@ -406,6 +408,14 @@ export default function SettingsDialog({
               </div>
 
               <div className="dress-title">挂件（最多 3 个）</div>
+              <div className="deco-actions">
+                <button className="deco-action" onClick={() => doUpload("pendant")}>
+                  上传挂件
+                </button>
+                <a className="deco-action" href={getApiBase() + "/deco/template/pendant"} download>
+                  模型下载
+                </a>
+              </div>
               <div className="deco-grid">
                 {(catalog?.pendants ?? []).map((item) => {
                   const on = (activeSelection?.pendants ?? []).includes(item.id);
@@ -790,13 +800,6 @@ export default function SettingsDialog({
       </>
   );
 
-  if (inline) {
-    return <div className="settings-page">{body}</div>;
-  }
-
-  return (
-    <div className="backdrop" onClick={onClose}>
-      {body}
-    </div>
-  );
+  // 设置就是一整页，不用弹窗、也没有右上角的叉
+  return <div className="settings-page">{body}</div>;
 }

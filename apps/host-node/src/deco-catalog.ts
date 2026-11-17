@@ -441,7 +441,7 @@ export function buildDecorationDoc(
   };
 }
 /** 用户上传的自定义装饰：按 kind 生成和内置条目同构的 doc，直接进 catalog。 */
-export type CustomKind = "bubble" | "frame" | "background";
+export type CustomKind = "bubble" | "frame" | "background" | "pendant";
 
 export interface CustomEntryRow {
   id: string;
@@ -500,6 +500,21 @@ export function buildCustomCatalogEntry(
         inner_safe_ratio: clampNumber(row.meta.innerSafeRatio, 0.5, 0.98, 0.8),
         mask_shape: (row.meta.maskShape as string) === "rounded" ? "rounded" : "circle",
         layers: [{ role: "front", z: 1, media: { type: "static", url: mediaUrl } }],
+      },
+    } as CatalogEntry<unknown>;
+  }
+  if (row.kind === "pendant") {
+    return {
+      id: row.id,
+      name: row.name,
+      custom: true,
+      doc: {
+        id: row.id,
+        anchor: "bubble_top_right@outer",
+        offset: { x: clampNumber(row.meta.offsetX, -40, 40, -8), y: clampNumber(row.meta.offsetY, -40, 40, -10) },
+        size_dp: clampNumber(row.meta.sizeDp, 12, 48, 24),
+        media: { type: "static", url: mediaUrl },
+        motion: { type: "float", amplitude_dp: 5, duration_ms: 3000 },
       },
     } as CatalogEntry<unknown>;
   }

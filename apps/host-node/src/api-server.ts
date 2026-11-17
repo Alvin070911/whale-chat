@@ -217,7 +217,12 @@ export class LocalApiServer {
     // ---- 模型下载：给用户照着画的模板 ----
     if (request.method === "GET" && route.startsWith("/deco/template/")) {
       const kind = route.slice("/deco/template/".length);
-      const file = { bubble: "bubble_template.png", frame: "frame_template.png", background: "background_template.png" }[kind];
+      const file = {
+        bubble: "bubble_template.png",
+        frame: "frame_template.png",
+        background: "background_template.png",
+        pendant: "pendant_template.png",
+      }[kind];
       if (!file) {
         this.json(response, 404, { error: "没有这套模板" });
         return;
@@ -496,8 +501,8 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       if (request.method === "POST") {
         const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
         const kind = body.kind;
-        if (kind !== "bubble" && kind !== "frame" && kind !== "background") {
-          this.json(response, 400, { error: "kind 必须是 bubble/frame/background" });
+        if (kind !== "bubble" && kind !== "frame" && kind !== "background" && kind !== "pendant") {
+          this.json(response, 400, { error: "kind 必须是 bubble/frame/background/pendant" });
           return;
         }
         const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";

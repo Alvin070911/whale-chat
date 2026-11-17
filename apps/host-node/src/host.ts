@@ -216,6 +216,7 @@ export class HostService extends EventEmitter {
       const entry = buildCustomCatalogEntry(row, "bundled://media/" + row.mediaId);
       if (row.kind === "bubble") this.catalog.bubbles.push(entry as never);
       else if (row.kind === "frame") this.catalog.frames.push(entry as never);
+      else if (row.kind === "pendant") this.catalog.pendants.push(entry as never);
       else this.catalog.backgrounds.push(entry as never);
     }
   }
@@ -234,7 +235,7 @@ export class HostService extends EventEmitter {
   }
 
   addCustom(input: {
-    kind: "bubble" | "frame" | "background";
+    kind: "bubble" | "frame" | "background" | "pendant";
     name: string;
     mediaId: string;
     meta?: Record<string, unknown>;
@@ -252,6 +253,7 @@ export class HostService extends EventEmitter {
     const entry = buildCustomCatalogEntry(row, "bundled://media/" + row.mediaId);
     if (row.kind === "bubble") this.catalog.bubbles.push(entry as never);
     else if (row.kind === "frame") this.catalog.frames.push(entry as never);
+    else if (row.kind === "pendant") this.catalog.pendants.push(entry as never);
     else this.catalog.backgrounds.push(entry as never);
     return row;
   }
@@ -266,6 +268,7 @@ export class HostService extends EventEmitter {
     };
     if (row.kind === "bubble") drop(this.catalog.bubbles as never);
     else if (row.kind === "frame") drop(this.catalog.frames as never);
+    else if (row.kind === "pendant") drop(this.catalog.pendants as never);
     else drop(this.catalog.backgrounds as never);
     return true;
   }

@@ -61,7 +61,7 @@ type DatabaseSync = InstanceType<typeof DatabaseSync>;
 /** 用户上传的自定义装饰条目。 */
 export interface CustomDecoRow {
   id: string;
-  kind: "bubble" | "frame" | "background";
+  kind: "bubble" | "frame" | "background" | "pendant";
   name: string;
   mediaId: string;
   meta: Record<string, unknown>;
