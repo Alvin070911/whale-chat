@@ -1511,6 +1511,15 @@ private fun BubbleSurface(
                 bottom = pad(side.padBottom),
             ),
     ) {
+        // 动图流光：铺在气泡内部、文字下面
+        val anim = theme.animated
+        if (anim != null && !reduced) {
+            com.whalechat.whalechat.ui.deco.DecoImage(
+                url = anim.url,
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = anim.opacity },
+                reduced = false,
+            )
+        }
         androidx.compose.runtime.CompositionLocalProvider(
             LocalContentColor provides ink,
         ) {

@@ -36,8 +36,18 @@ export interface BubbleSideDoc {
   bg_url_dark_web?: string;
 }
 
+/** 动图气泡的流光叠层（扩展字段）。 */
+export interface BubbleAnimatedDoc {
+  type: "apng" | "animated_webp";
+  url: string;
+  first_frame_url?: string;
+  fallback_static_url?: string;
+  opacity: number;
+}
+
 export interface BubbleThemeDoc {
   id: string;
+  animated?: BubbleAnimatedDoc;
   incoming: BubbleSideDoc;
   outgoing: BubbleSideDoc;
   text_color: { light: string; dark: string };
@@ -226,8 +236,26 @@ export function normalizeDecoDoc(raw: unknown): DecorationDoc | null {
     const outgoing = side(rawBubble.outgoing);
     if (incoming && outgoing) {
       const colors = (rawBubble.text_color ?? {}) as Record<string, unknown>;
+      const rawAnimated = rawBubble.animated as Record<string, unknown> | undefined;
+      let animated: BubbleAnimatedDoc | undefined;
+      if (rawAnimated && typeof rawAnimated.url === "string" && isAllowedDecoUrl(rawAnimated.url)) {
+        animated = {
+          type: rawAnimated.type === "animated_webp" ? "animated_webp" : "apng",
+          url: rawAnimated.url,
+          first_frame_url:
+            typeof rawAnimated.first_frame_url === "string" && isAllowedDecoUrl(rawAnimated.first_frame_url)
+              ? rawAnimated.first_frame_url
+              : undefined,
+          fallback_static_url:
+            typeof rawAnimated.fallback_static_url === "string" && isAllowedDecoUrl(rawAnimated.fallback_static_url)
+              ? rawAnimated.fallback_static_url
+              : undefined,
+          opacity: clamp(num(rawAnimated.opacity, 0.5), 0, 1),
+        };
+      }
       bubble = {
         id: String(rawBubble.id ?? "bubble"),
+        ...(animated ? { animated } : {}),
         incoming,
         outgoing,
         text_color: {

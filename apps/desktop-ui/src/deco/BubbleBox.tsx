@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { mediaUrlOf, type DecorationDoc } from "./model";
+import { DecoImg } from "./DecoImg";
+import { useReducedMotion } from "../motion";
 
 /**
  * 气泡：九宫格用 border-image 实现（规范 6.3.1）。
@@ -63,10 +65,18 @@ export function DecoBubble({
   onClick?: () => void;
 }) {
   const deco = bubbleStyle(doc, mine, dark, base);
+  const reduced = useReducedMotion();
+  const animated = doc?.bubble_theme?.animated;
   const cls = "bubble" + (className ? " " + className : "") + (deco ? " deco" : "");
   return (
     <div className={cls} style={deco ? { ...deco.style, ...style } : style} onClick={onClick}>
-      {children}
+      {animated && (
+        // 动图流光：铺在气泡内部（不含九宫格边框），文字在它上面
+        <span className="bubble-anim" aria-hidden="true" style={{ opacity: animated.opacity }}>
+          <DecoImg media={{ ...animated, type: animated.type }} base={base} reduced={reduced} />
+        </span>
+      )}
+      <span className="bubble-content">{children}</span>
     </div>
   );
 }

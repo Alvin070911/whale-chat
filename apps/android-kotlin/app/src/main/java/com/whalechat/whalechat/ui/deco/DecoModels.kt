@@ -60,8 +60,17 @@ data class BubbleSideDoc(
     val textDark: String?,
 )
 
+/** 动图气泡的流光叠层（扩展字段）。 */
+data class BubbleAnimatedDoc(
+    val type: String,
+    val url: String,
+    val firstFrameUrl: String?,
+    val opacity: Float,
+)
+
 data class BubbleThemeDoc(
     val id: String,
+    val animated: BubbleAnimatedDoc? = null,
     val incoming: BubbleSideDoc,
     val outgoing: BubbleSideDoc,
     val textLight: String,
@@ -250,8 +259,17 @@ object DecoParser {
         val incoming = side(raw.obj("incoming"), base) ?: return null
         val outgoing = side(raw.obj("outgoing"), base) ?: return null
         val colors = raw.obj("text_color")
+        val rawAnimated = raw.obj("animated")
+        val animUrl = rawAnimated.str("url")?.takeIf { allowed(it) }
+        val animated = if (animUrl == null) null else BubbleAnimatedDoc(
+            type = if (rawAnimated.str("type") == "animated_webp") "animated_webp" else "apng",
+            url = abs(animUrl, base),
+            firstFrameUrl = rawAnimated.str("first_frame_url")?.takeIf { allowed(it) }?.let { abs(it, base) },
+            opacity = clamp(rawAnimated.num("opacity", 0.55f), 0f, 1f),
+        )
         return BubbleThemeDoc(
             id = raw.str("id") ?: "bubble",
+            animated = animated,
             incoming = incoming,
             outgoing = outgoing,
             textLight = colors.str("light") ?: "#1B2430",

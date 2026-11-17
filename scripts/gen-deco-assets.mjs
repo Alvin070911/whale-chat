@@ -480,11 +480,37 @@ const BUBBLE_THEMES = [
     inText: "#3A1526", outText: "#FFFFFF",
   },
   {
+    id: "bubble_stardust", name: "星尘（动图）", deco: "star", bodyTop: 14, animated: true,
+    inFill: "#141A2B", inBorder: "#4E6BB8", outFill: "#1E2B4D", outBorder: "#5A7BC8",
+    inText: "#EAF0FF", outText: "#FFFFFF",
+  },
+  {
     id: "bubble_night", name: "夜航", deco: "star", bodyTop: 14,
     inFill: "#1B2130", inBorder: "#3A4658", outFill: "#2A3A57", outBorder: "#4C6690",
     inText: "#E8EEF9", outText: "#E8EEF9",
   },
 ];
+
+
+/** 动图气泡的流光叠层：12 帧，竖向均匀的亮带从左扫到右。 */
+function shimmerFrames(count = 12) {
+  const S = 96;
+  const frames = [];
+  for (let k = 0; k < count; k++) {
+    const cv = new Cv(S, S);
+    const phase = k / count;
+    for (let x = 0; x < S; x++) {
+      const t = Math.abs(((x / S - phase + 1) % 1) - 0.5) * 2; // 0 = 带中心
+      const band = Math.pow(Math.max(0, 1 - t / 0.28), 2);
+      if (band <= 0.01) continue;
+      for (let y = 0; y < S; y++) {
+        cv.blend(x, y, 0.75, 0.92, 1, band * 0.55);
+      }
+    }
+    frames.push(cv);
+  }
+  return frames;
+}
 
 // ---------------- 输出 ----------------
 
@@ -626,8 +652,24 @@ function main() {
         text_color: { light: dir === "out" ? theme.outText : theme.inText, dark: dir === "out" ? theme.outText : theme.inText },
       };
     }
+    const extra = {};
+    if (theme.animated) {
+      // 动图流光：竖带横向扫过，九宫格拉伸不会破
+      const frames = shimmerFrames();
+      const f0 = "b_anim_" + theme.id + "_f0.png";
+      const anim = "b_anim_" + theme.id + ".png";
+      write(f0, pngOf(frames[0]));
+      write(anim, encodeApng(frames.map((item) => item.toRGBA()), frames[0].w, frames[0].h, 1000 / 10));
+      extra.animated = {
+        type: "apng",
+        url: "bundled://deco/" + anim,
+        first_frame_url: "bundled://deco/" + f0,
+        opacity: 0.55,
+      };
+    }
     catalog.bubbles.push({
       id: theme.id, name: theme.name,
+      animated: !!theme.animated,
       doc: {
         id: theme.id,
         incoming: out.in,
@@ -635,6 +677,7 @@ function main() {
         text_color: { light: theme.inText, dark: theme.inText },
         bubble_max_width_ratio: 0.62,
         gradient_policy: "none",
+        ...extra,
       },
     });
   }

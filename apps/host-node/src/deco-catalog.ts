@@ -47,8 +47,18 @@ export interface BubbleSideDoc {
   bg_url_dark_web?: string;
 }
 
+/** 动图气泡的流光叠层（扩展字段，规范里没有动图气泡这一说）。 */
+export interface BubbleAnimatedDoc {
+  type: "apng" | "animated_webp";
+  url: string;
+  first_frame_url?: string;
+  fallback_static_url?: string;
+  opacity?: number;
+}
+
 export interface BubbleThemeDoc {
   id: string;
+  animated?: BubbleAnimatedDoc;
   incoming: BubbleSideDoc;
   outgoing: BubbleSideDoc;
   text_color: { light: string; dark: string };
@@ -327,9 +337,24 @@ export function buildDecorationDoc(
     };
     const incoming = fixSide(source.incoming);
     const outgoing = fixSide(source.outgoing);
+    // 动图流光：URL 同样要过白名单
+    const rawAnimated = (source as { animated?: Record<string, unknown> }).animated;
+    let animated: BubbleAnimatedDoc | undefined;
+    if (rawAnimated && typeof rawAnimated.url === "string" && isAllowedMediaUrl(rawAnimated.url)) {
+      animated = {
+        type: rawAnimated.type === "animated_webp" ? "animated_webp" : "apng",
+        url: rawAnimated.url,
+        first_frame_url:
+          typeof rawAnimated.first_frame_url === "string" && isAllowedMediaUrl(rawAnimated.first_frame_url)
+            ? rawAnimated.first_frame_url
+            : undefined,
+        opacity: clampNumber(rawAnimated.opacity, 0, 1, 0.5),
+      };
+    }
     if (incoming && outgoing) {
       bubbleTheme = {
         id: source.id ?? bubbleEntry.id,
+        ...(animated ? { animated } : {}),
         incoming,
         outgoing,
         text_color: {

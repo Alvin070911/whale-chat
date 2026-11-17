@@ -333,6 +333,7 @@ export default function MessageList({
           const showDay = day !== lastDay;
           lastDay = day;
           const mine = message.sender === "pc";
+          // 分组只影响「发送者名字」要不要重复显示，头像每条都画
           const grouped = !showDay && message.sender === lastSender && message.ts - lastTs < 180000;
           lastSender = message.sender;
           lastTs = message.ts;
@@ -377,7 +378,7 @@ export default function MessageList({
                 }
                 data-mid={message.id}
               >
-                <FramedAvatar doc={doc} size={32} base={base} className={grouped ? "avatar-hidden" : ""}>
+                <FramedAvatar doc={doc} size={32} base={base}>
                   <AvatarPhoto
                     url={avatarUrl ?? ""}
                     className="avatar avatar-photo"
@@ -386,7 +387,6 @@ export default function MessageList({
                       height: coreSize,
                       borderRadius: maskRadius,
                       objectFit: "cover",
-                      opacity: grouped ? 0 : 1,
                     }}
                     fallback={
                       <div
@@ -396,7 +396,6 @@ export default function MessageList({
                           height: coreSize,
                           borderRadius: maskRadius,
                           fontSize: 14,
-                          opacity: grouped ? 0 : 1,
                         }}
                       >
                         {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}

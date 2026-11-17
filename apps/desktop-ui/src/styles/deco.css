@@ -149,6 +149,25 @@
   max-width: 100%;
   word-break: break-word;
 }
+.bubble-anim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+  z-index: 0;
+}
+.bubble-anim img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+}
+.bubble-content {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
 .bubble.deco.media {
   padding: 0;
   overflow: visible;
@@ -309,10 +328,6 @@
 }
 .msg-row .avatar.ai {
   color: #bfefff;
-}
-/* 连发的消息整列头像都收起来——框也得一起收，否则只剩一个空环 */
-.avatar-slot.avatar-hidden {
-  opacity: 0;
 }
 .avatar-photo {
   background: var(--surface2, #1b2334);

@@ -106,6 +106,7 @@
     {
       "id": "bubble_cloud",
       "name": "云白",
+      "animated": false,
       "doc": {
         "id": "bubble_cloud",
         "incoming": {
@@ -151,6 +152,7 @@
     {
       "id": "bubble_mint",
       "name": "薄荷",
+      "animated": false,
       "doc": {
         "id": "bubble_mint",
         "incoming": {
@@ -196,6 +198,7 @@
     {
       "id": "bubble_cat",
       "name": "猫耳",
+      "animated": false,
       "doc": {
         "id": "bubble_cat",
         "incoming": {
@@ -239,8 +242,61 @@
       }
     },
     {
+      "id": "bubble_stardust",
+      "name": "星尘（动图）",
+      "animated": true,
+      "doc": {
+        "id": "bubble_stardust",
+        "incoming": {
+          "bg_url_android": "bundled://deco/b_in_stardust.9.png",
+          "bg_url_web": "bundled://deco/b_in_stardust_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#EAF0FF",
+            "dark": "#EAF0FF"
+          }
+        },
+        "outgoing": {
+          "bg_url_android": "bundled://deco/b_out_stardust.9.png",
+          "bg_url_web": "bundled://deco/b_out_stardust_web.png",
+          "slice": 42,
+          "border_width_dp": 14,
+          "padding": {
+            "top": 19,
+            "right": 17,
+            "bottom": 17,
+            "left": 17
+          },
+          "text_color": {
+            "light": "#FFFFFF",
+            "dark": "#FFFFFF"
+          }
+        },
+        "text_color": {
+          "light": "#EAF0FF",
+          "dark": "#EAF0FF"
+        },
+        "bubble_max_width_ratio": 0.62,
+        "gradient_policy": "none",
+        "animated": {
+          "type": "apng",
+          "url": "bundled://deco/b_anim_bubble_stardust.png",
+          "first_frame_url": "bundled://deco/b_anim_bubble_stardust_f0.png",
+          "opacity": 0.55
+        }
+      }
+    },
+    {
       "id": "bubble_night",
       "name": "夜航",
+      "animated": false,
       "doc": {
         "id": "bubble_night",
         "incoming": {
