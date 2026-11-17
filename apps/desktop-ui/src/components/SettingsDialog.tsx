@@ -14,6 +14,35 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "conn", label: "连接与更新" },
 ];
 
+/** 居中裁成正方形并缩到 256，输出 JPEG 字节。 */
+async function cropSquareJpeg(raw: Uint8Array): Promise<Uint8Array> {
+  const bitmap = await createImageBitmap(new Blob([raw as unknown as BlobPart]));
+  const side = Math.min(bitmap.width, bitmap.height);
+  const target = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = target;
+  canvas.height = target;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("剪裁失败：拿不到画布");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    bitmap,
+    Math.round((bitmap.width - side) / 2),
+    Math.round((bitmap.height - side) / 2),
+    side,
+    side,
+    0,
+    0,
+    target,
+    target,
+  );
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+  if (!blob) throw new Error("剪裁失败：编码没成功");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 export default function SettingsDialog({
   health,
   prefs,

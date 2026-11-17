@@ -308,7 +308,7 @@ function frameHalo() {
     }
     frontFrames.push(front);
   }
-  return { behind, front: frontFrames[0], frontFrames, outer: 1.4, innerSafe: 0.78 };
+  return { behind, front: frontFrames[0], frontFrames, outer: 1.4, innerSafe: 0.78, mask: "circle" };
 }
 
 function frameCat() {
@@ -325,7 +325,7 @@ function frameCat() {
     const a = (i / 6) * Math.PI * 2 + 0.2;
     paint(front, sdCircle(c + Math.cos(a) * 101, c + Math.sin(a) * 101, 3), solidA("#FFEAF4", 0.9));
   }
-  return { behind: null, front, outer: 1.5, innerSafe: 0.8 };
+  return { behind: null, front, outer: 1.5, innerSafe: 0.8, mask: "rounded" };
 }
 
 function frameFlame() {
@@ -344,7 +344,7 @@ function frameFlame() {
     const a = (i / 5) * Math.PI * 2 + 0.4;
     paint(front, sdCircle(c + Math.cos(a) * 106, c + Math.sin(a) * 106, 5), solidA("#FFF3D6", 1));
   }
-  return { behind, front, outer: 1.6, innerSafe: 0.76 };
+  return { behind, front, outer: 1.6, innerSafe: 0.76, mask: "circle" };
 }
 
 // ---------------- 挂件 ----------------
@@ -565,7 +565,7 @@ function main() {
       id, name,
       doc: {
         id, outer_ratio: f.outer, inner_safe_ratio: f.innerSafe,
-        mask_shape: "circle", layers,
+        mask_shape: f.mask ?? "circle", layers,
         floating: { enabled: true, amplitude_dp: 3, duration_ms: 3000 },
       },
     });

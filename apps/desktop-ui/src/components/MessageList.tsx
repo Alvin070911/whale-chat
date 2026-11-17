@@ -5,7 +5,7 @@ import { bytes, dayLabel, duration, hourMinute } from "../format";
 import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
 import { useSpringScroller } from "../spring";
 import { EASE, MOTION, isReduced, useReducedMotion } from "../motion";
-import type { DecorationDoc } from "../deco/model";
+import { avatarCoreSize, avatarMaskRadius, type DecorationDoc } from "../deco/model";
 import { FramedAvatar } from "../deco/AvatarFrame";
 import { DecoBubble } from "../deco/BubbleBox";
 import { PendantLayer } from "../deco/Pendant";
@@ -341,6 +341,9 @@ export default function MessageList({
           const senderKey = message.senderId ?? message.sender;
           const avatarMedia = avatars[senderKey] ?? (senderKey === "mobile" ? Object.values(avatars)[0] : undefined);
           const avatarUrl = avatarMedia ? mediaUrl(avatarMedia) : null;
+          // 头像按框剪裁：圆形框就剪成圆，方形框就留直角；尺寸缩进框的内圈
+          const maskRadius = avatarMaskRadius(doc?.avatar_frame?.mask_shape, 32);
+          const coreSize = avatarCoreSize(doc?.avatar_frame, 32);
           if (kind === "system") {
             return (
               <div key={message.id} style={{ display: "contents" }}>
@@ -365,12 +368,24 @@ export default function MessageList({
                       className="avatar avatar-photo"
                       src={avatarUrl}
                       alt=""
-                      style={{ width: 32, height: 32, borderRadius: 11, objectFit: "cover", opacity: grouped ? 0 : 1 }}
+                      style={{
+                        width: coreSize,
+                        height: coreSize,
+                        borderRadius: maskRadius,
+                        objectFit: "cover",
+                        opacity: grouped ? 0 : 1,
+                      }}
                     />
                   ) : (
                     <div
                       className={"avatar" + (message.sender === "dsh" ? " ai" : "")}
-                      style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14, opacity: grouped ? 0 : 1 }}
+                      style={{
+                        width: coreSize,
+                        height: coreSize,
+                        borderRadius: maskRadius,
+                        fontSize: 14,
+                        opacity: grouped ? 0 : 1,
+                      }}
                     >
                       {message.sender === "dsh" ? <WhaleLogo size={19} /> : mine ? <LaptopIcon size={18} /> : <SmartphoneIcon size={18} />}
                     </div>

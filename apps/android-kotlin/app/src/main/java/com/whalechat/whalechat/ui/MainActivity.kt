@@ -999,9 +999,7 @@ private fun DecoPicker(client: WhaleClient) {
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-                }
+                val bytes = withContext(Dispatchers.IO) { cropSquareJpeg(context, uri) }
                 if (bytes != null && bytes.isNotEmpty()) {
                     client.setAvatar("self", bytes, "avatar.jpg", "image/jpeg")
                 }
@@ -1011,9 +1009,7 @@ private fun DecoPicker(client: WhaleClient) {
     val aiAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-                }
+                val bytes = withContext(Dispatchers.IO) { cropSquareJpeg(context, uri) }
                 if (bytes != null && bytes.isNotEmpty()) {
                     client.setAvatar("dsh", bytes, "avatar.jpg", "image/jpeg")
                 }
@@ -1280,18 +1276,22 @@ private fun RowAvatar(
     photoUrl: String? = null,
     token: String? = null,
 ) {
+    val frame = if (doc?.enabled == true) doc.frame else null
+    // 头像按框的形状剪裁，并缩进框的内圈（规范 4.3）
+    val core = com.whalechat.whalechat.ui.deco.avatarCoreSize(frame, 30f).dp
+    val shape = com.whalechat.whalechat.ui.deco.avatarMaskShape(frame?.maskShape)
     FramedAvatar(
-        frame = if (doc?.enabled == true) doc.frame else null,
+        frame = frame,
         size = 30.dp,
         reduced = reduced,
     ) {
         if (photoUrl != null) {
-            com.whalechat.whalechat.ui.deco.AvatarPhoto(photoUrl, token, 30.dp)
+            com.whalechat.whalechat.ui.deco.AvatarPhoto(photoUrl, token, core, shape = shape)
         } else {
         Box(
             Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(core)
+                .clip(shape)
                 .background(if (ai) WhaleColors.current.ai else WhaleColors.current.surface2),
             contentAlignment = Alignment.Center,
         ) {
@@ -1695,6 +1695,41 @@ private fun VoiceBubble(
             fontSize = 13.sp,
         )
     }
+}
+
+/**
+ * 居中裁成正方形并缩到 256，输出 JPEG 字节。
+ * 先裁再传：头像永远是被框适配的方图，也不会把几 MB 的原图塞给主机。
+ */
+private fun cropSquareJpeg(context: Context, uri: Uri): ByteArray? {
+    return runCatching {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+        }
+        val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sample = 1
+        while (longest / sample > 1024) sample *= 2
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, opts)
+        } ?: return null
+        val side = minOf(raw.width, raw.height).coerceAtLeast(1)
+        val square = android.graphics.Bitmap.createBitmap(
+            raw,
+            (raw.width - side) / 2,
+            (raw.height - side) / 2,
+            side,
+            side,
+        )
+        val scaled = android.graphics.Bitmap.createScaledBitmap(square, 256, 256, true)
+        val out = java.io.ByteArrayOutputStream()
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+        if (square !== raw) raw.recycle()
+        if (scaled !== square && scaled !== raw) square.recycle()
+        scaled.recycle()
+        out.toByteArray()
+    }.getOrNull()
 }
 
 private fun openFile(context: Context, file: File, mime: String) {

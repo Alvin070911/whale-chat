@@ -169,7 +169,13 @@ fun DecoImage(url: String, modifier: Modifier = Modifier, reduced: Boolean = fal
 
 /** 自定义头像：带 Authorization 头去主机取图（47801 的媒体是要鉴权的）。 */
 @Composable
-fun AvatarPhoto(url: String, token: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+fun AvatarPhoto(
+    url: String,
+    token: String?,
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(size / 3),
+) {
     val context = LocalContext.current
     val painter = rememberAsyncImagePainter(
         model = ImageRequest.Builder(context)
@@ -184,7 +190,7 @@ fun AvatarPhoto(url: String, token: String?, size: androidx.compose.ui.unit.Dp, 
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size / 3)),
+            .clip(shape),
     )
 }
 

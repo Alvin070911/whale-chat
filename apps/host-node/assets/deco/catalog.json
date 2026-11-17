@@ -47,7 +47,7 @@
         "id": "frame_cat",
         "outer_ratio": 1.5,
         "inner_safe_ratio": 0.8,
-        "mask_shape": "circle",
+        "mask_shape": "rounded",
         "layers": [
           {
             "role": "front",

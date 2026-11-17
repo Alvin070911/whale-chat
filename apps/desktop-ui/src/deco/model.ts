@@ -296,6 +296,26 @@ export function normalizeDecoDoc(raw: unknown): DecorationDoc | null {
   };
 }
 
+/**
+ * 头像该按什么形状剪裁（规范 4.3 的 mask_shape）。
+ * 没有框就是 App 默认的圆角方块。
+ */
+export function avatarMaskRadius(shape: string | undefined, size: number): string {
+  if (shape === "circle") return "50%";
+  if (shape === "square") return "2px";
+  return Math.round(size * 0.34) + "px";
+}
+
+/**
+ * 头像核心尺寸：框的视觉内圈是 outer_ratio × inner_safe_ratio × 48dp，
+ * 头像要缩到这个内圈里，不能露到框外面（规范 4.3）。
+ */
+export function avatarCoreSize(frame: AvatarFrameDoc | null | undefined, size: number): number {
+  if (!frame) return size;
+  const hole = frame.outer_ratio * frame.inner_safe_ratio;
+  return Math.round(size * Math.min(1, hole));
+}
+
 /** bundled://deco/x.png → 主机上的实际地址；http(s) 原样返回（第 12 章白名单另行校验）。 */
 export function mediaUrlOf(url: string, base: string): string {
   if (!url) return "";

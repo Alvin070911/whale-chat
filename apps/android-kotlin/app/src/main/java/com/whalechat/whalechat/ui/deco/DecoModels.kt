@@ -1,5 +1,6 @@
 package com.whalechat.whalechat.ui.deco
 
+import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -125,6 +126,20 @@ data class DecoSelection(
     val pendants: List<String> = emptyList(),
     val background: String? = null,
 )
+
+/** 头像该按什么形状剪裁（规范 4.3 的 mask_shape），没有框就沿用 App 的圆角方块。 */
+fun avatarMaskShape(shape: String?): androidx.compose.ui.graphics.Shape = when (shape) {
+    "circle" -> androidx.compose.foundation.shape.CircleShape
+    "square" -> androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
+    else -> androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+}
+
+/** 头像核心尺寸：缩进框的视觉内圈（outer_ratio × inner_safe_ratio），不露到框外。 */
+fun avatarCoreSize(frame: AvatarFrameDoc?, sizeDp: Float): Float {
+    if (frame == null) return sizeDp
+    val hole = frame.outerRatio * frame.innerSafeRatio
+    return sizeDp * minOf(1f, hole)
+}
 
 object DecoParser {
     private fun JsonObject?.str(key: String): String? =
