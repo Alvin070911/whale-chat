@@ -494,9 +494,16 @@ html[data-theme="light"] .reasoning-head {
   padding: 3px 0;
 }
 
-/* 头像跟气泡顶端对齐，不要跟着下面那行时间跑 */
-.msg-row > .avatar {
+/* 头像跟气泡顶端对齐，不要跟着下面那行时间跑。
+   加了头像框之后真正的直接子元素是 .avatar-slot，规则要跟着挪过来。 */
+.msg-row > .avatar,
+.msg-row > .avatar-slot {
   margin-top: 3px;
+  flex: none;
+}
+/* 群聊里气泡上面还有一行发送者名字，头像要往下让出那一行 */
+.msg-row.has-name > .avatar-slot {
+  margin-top: 19px;
 }
 
 .msg-row.mine {

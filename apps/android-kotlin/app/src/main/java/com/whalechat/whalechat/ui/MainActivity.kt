@@ -1355,10 +1355,14 @@ private fun MessageRow(
                 translationY = (1f - enter.value) * enterPx
             },
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom,
+        // 头像跟气泡顶端齐平，不要沉到下面那行时间上去
+        verticalAlignment = Alignment.Top,
     ) {
         if (!mine) {
-            RowAvatar(doc, reduced, false, message.sender == "dsh", photoUrl, client.authHeader())
+            // 群聊里气泡上面还有一行发送者名字，头像要让出那一行
+            Box(Modifier.padding(top = if (group) 17.dp else 2.dp)) {
+                RowAvatar(doc, reduced, false, message.sender == "dsh", photoUrl, client.authHeader())
+            }
             Spacer(Modifier.width(6.dp))
         }
         Column(
@@ -1416,7 +1420,9 @@ private fun MessageRow(
         }
         if (mine) {
             Spacer(Modifier.width(6.dp))
-            RowAvatar(doc, reduced, true, false, photoUrl, client.authHeader())
+            Box(Modifier.padding(top = 2.dp)) {
+                RowAvatar(doc, reduced, true, false, photoUrl, client.authHeader())
+            }
         }
     }
 }

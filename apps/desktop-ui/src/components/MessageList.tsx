@@ -360,7 +360,13 @@ export default function MessageList({
             <div key={message.id} style={{ display: "contents" }}>
               {showDay && <div className="day">{day}</div>}
               <div
-                className={"msg-row" + (mine ? " mine" : "") + (message.sender === "dsh" ? " dsh" : "") + (entering ? " slide-in" : "")}
+                className={
+                  "msg-row" +
+                  (mine ? " mine" : "") +
+                  (message.sender === "dsh" ? " dsh" : "") +
+                  (group && !grouped && !mine ? " has-name" : "") +
+                  (entering ? " slide-in" : "")
+                }
                 data-mid={message.id}
               >
                 <FramedAvatar doc={doc} size={32} base={base} className="">
