@@ -319,9 +319,23 @@ export default function Composer({
     try {
       for (const attachment of attachments) {
         const item = await settleVideo(attachment);
+        // 大图先出一张 640 的缩略图：对方先看到小的，点开才拉原图
+        let thumbId = "";
+        if (item.kind === "image" && item.size > 300 * 1024) {
+          try {
+            const thumb = await makeThumb(item.bytes, 640);
+            if (thumb && thumb.length < item.size * 0.8) {
+              const uploadedThumb = await api.upload(thumb, "thumb.jpg", "image/jpeg");
+              thumbId = uploadedThumb.id;
+            }
+          } catch {
+            thumbId = "";
+          }
+        }
         const uploaded = await api.upload(item.bytes, item.name, item.mimeType);
         await api.sendMedia({
           mediaId: uploaded.id,
+          ...(thumbId ? { thumbMediaId: thumbId } : {}),
           kind: item.kind,
           name: item.name,
           size: uploaded.size,
@@ -468,6 +482,29 @@ export default function Composer({
       </div>
     </div>
   );
+}
+
+/** 居中缩放成 max 边长的 JPEG；失败返回 null（那就发原图）。 */
+async function makeThumb(input: Uint8Array, max: number): Promise<Uint8Array | null> {
+  try {
+    const bitmap = await createImageBitmap(new Blob([input as unknown as BlobPart]));
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob) return null;
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
 }
 
 function guessMime(name: string): string {

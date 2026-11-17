@@ -282,8 +282,11 @@ export class MessageStore {
     const ids = new Set<string>();
     const messages = this.db.prepare("SELECT payload FROM messages").all() as { payload: string }[];
     for (const row of messages) {
-      const match = /"mediaId"\s*:\s*"([^"]+)"/.exec(row.payload ?? "");
-      if (match) ids.add(match[1]);
+      const payload = row.payload ?? "";
+      for (const key of ["mediaId", "thumbMediaId"]) {
+        const match = new RegExp('"' + key + '"\\s*:\\s*"([^"]+)"').exec(payload);
+        if (match) ids.add(match[1]);
+      }
     }
     for (const row of this.db.prepare("SELECT media_id FROM avatars").all() as { media_id: string }[]) {
       ids.add(row.media_id);

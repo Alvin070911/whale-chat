@@ -136,9 +136,18 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
   }
   if (kind === "image") {
     const url = mediaUrl(payload.mediaId ?? "");
+    // 有缩略图就先显示缩略图（小、快），点开才拉原图
+    const thumb = payload.thumbMediaId ? mediaUrl(payload.thumbMediaId) : url;
     return (
       <>
-        <img loading="lazy" decoding="async" src={url} alt="" onClick={() => onPreview(url)} style={{ cursor: "zoom-in" }} />
+        <img
+          loading="lazy"
+          decoding="async"
+          src={thumb}
+          alt=""
+          onClick={() => onPreview(url)}
+          style={{ cursor: "zoom-in" }}
+        />
         {payload.caption ? <div style={{ padding: "7px 8px 3px" }}>{payload.caption}</div> : null}
       </>
     );

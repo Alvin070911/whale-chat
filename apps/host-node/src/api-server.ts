@@ -798,8 +798,8 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       if (request.method === "POST") {
         const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
         const kind = body.kind;
-        if (kind !== "bubble" && kind !== "frame" && kind !== "background") {
-          this.json(response, 400, { error: "kind 必须是 bubble/frame/background" });
+        if (kind !== "bubble" && kind !== "frame" && kind !== "background" && kind !== "pendant") {
+          this.json(response, 400, { error: "kind 必须是 bubble/frame/background/pendant" });
           return;
         }
         const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
@@ -1013,6 +1013,7 @@ if (request.method === "GET" && route.startsWith("/media/")) {
     const size = Number(body.size ?? 0) || undefined;
     const mimeType = typeof body.mimeType === "string" ? body.mimeType : undefined;
     const kind = String(body.kind ?? "file");
+    const thumbMediaId = typeof body.thumbMediaId === "string" && body.thumbMediaId ? body.thumbMediaId : undefined;
     const durationMs = Number(body.durationMs ?? 0) || 0;
     if (kind === "image") {
       return {
@@ -1020,6 +1021,7 @@ if (request.method === "GET" && route.startsWith("/media/")) {
         width: Number(body.width ?? 0) || undefined,
         height: Number(body.height ?? 0) || undefined,
         caption: typeof body.caption === "string" ? body.caption : undefined,
+        ...(thumbMediaId ? { thumbMediaId } : {}),
       };
     }
     if (kind === "video") {

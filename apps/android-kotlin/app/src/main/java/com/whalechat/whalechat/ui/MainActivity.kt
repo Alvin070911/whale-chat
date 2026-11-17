@@ -1627,9 +1627,12 @@ private fun ReasoningBox(text: String) {
 @Composable
 private fun ImageBubble(context: Context, client: WhaleClient, message: ChatMessage) {
     val mediaId = message.mediaId() ?: return
+    // 有缩略图就先显示缩略图：几 MB 的大图不至于每条都整张拉
+    val thumbId = (message.payload["thumbMediaId"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+    val displayId = if (thumbId.isNullOrEmpty()) mediaId else thumbId
     AsyncImage(
         model = ImageRequest.Builder(context)
-            .data(client.mediaUrl(mediaId))
+            .data(client.mediaUrl(displayId))
             .addHeader("Authorization", client.authHeader() ?: "")
             .crossfade(true)
             .build(),
