@@ -69,7 +69,10 @@ export function FramedAvatar({
           style={{ width: outer, height: outer, ...floatStyle }}
         />
       )}
-      <div className="avatar-slot-core" style={{ width: core, height: core }}>
+      <div
+        className={"avatar-slot-core" + (float?.enabled && !reduced ? " float" : "")}
+        style={{ width: core, height: core, ...floatStyle }}
+      >
         {children}
       </div>
       {front && (

@@ -39,7 +39,10 @@
 .avatar-frame.front {
   z-index: 25;
 }
-.avatar-frame.float {
+/* 框和头像内核要一起飘：只飘框的话，任一时刻头像都相对框偏了 amplitude 那么多，
+   看起来就是「头像没装正」。同一组动画变量保证两者同步。 */
+.avatar-frame.float,
+.avatar-slot-core.float {
   animation: deco-float var(--deco-float-dur, var(--duration-deco-float)) var(--ease-standard) infinite alternate;
 }
 @keyframes deco-float {
