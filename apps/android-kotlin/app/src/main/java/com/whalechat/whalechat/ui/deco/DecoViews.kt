@@ -213,7 +213,8 @@ fun FramedAvatar(
         return
     }
     val outer = size * frame.outerRatio
-    Box(modifier.size(size)) {
+    // 整块按框的外径占位，头像内核居中——跟桌面保持一致，不然大框会浮在气泡上方
+    Box(modifier.size(outer)) {
         frame.behind?.let { layer ->
             DecoImage(layer.media.displayUrl(reduced), Modifier.size(outer).align(Alignment.Center), reduced)
         }

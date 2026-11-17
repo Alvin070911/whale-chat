@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useReducedMotion } from "../motion";
-import type { DecorationDoc } from "./model";
+import { avatarCoreSize, type DecorationDoc } from "./model";
 import { DecoImg } from "./DecoImg";
 
 /**
@@ -45,6 +45,8 @@ export function FramedAvatar({
   }
 
   const outer = Math.round(size * frame.outer_ratio);
+  // 整块占位按框的外径算，头像内核居中——否则大框会整体浮在气泡上方，看着是歪的
+  const core = avatarCoreSize(frame, size);
   const behind = frame.layers.find((layer) => layer.role === "behind");
   const front = frame.layers.find((layer) => layer.role === "front");
   const float = frame.floating;
@@ -57,7 +59,7 @@ export function FramedAvatar({
       : undefined;
 
   return (
-    <div className={"avatar-slot has-frame " + className} style={{ width: size, height: size }} title={title}>
+    <div className={"avatar-slot has-frame " + className} style={{ width: outer, height: outer }} title={title}>
       {behind && (
         <DecoImg
           media={behind.media}
@@ -67,7 +69,9 @@ export function FramedAvatar({
           style={{ width: outer, height: outer, ...floatStyle }}
         />
       )}
-      <div className="avatar-slot-core">{children}</div>
+      <div className="avatar-slot-core" style={{ width: core, height: core }}>
+        {children}
+      </div>
       {front && (
         <DecoImg
           media={front.media}

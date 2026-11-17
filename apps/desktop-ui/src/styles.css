@@ -498,13 +498,13 @@ html[data-theme="light"] .reasoning-head {
    加了头像框之后真正的直接子元素是 .avatar-slot，规则要跟着挪过来。 */
 .msg-row > .avatar,
 .msg-row > .avatar-slot {
-  /* 头像比气泡再高一点点（-4px），这是 QQ/微信那种「头冒出来」的观感 */
-  margin-top: -4px;
+  /* 头像比气泡再高一点点，这是 QQ/微信那种「头冒出来」的观感 */
+  margin-top: -2px;
   flex: none;
 }
 /* 群聊里气泡上面还有一行发送者名字，头像要往下让出那一行 */
 .msg-row.has-name > .avatar-slot {
-  margin-top: 15px;
+  margin-top: 17px;
 }
 
 .msg-row.mine {
