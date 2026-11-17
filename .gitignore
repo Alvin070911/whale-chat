@@ -58,3 +58,7 @@ tmp-*.mjs
 tmp-*.html
 *.orig
 *.rej
+
+# --- 运行时数据 / 检查点（体积大，不入库） ---
+hub/
+*.th
