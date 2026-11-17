@@ -8,18 +8,12 @@ contextBridge.exposeInMainWorld("whale", {
   openFirewall: () => ipcRenderer.invoke("net:openFirewall") as Promise<{ ok: boolean; elevated?: boolean; reason?: string }>,
   openExternal: (url: string) => ipcRenderer.invoke("shell:openExternal", url),
   ffmpegStatus: () => ipcRenderer.invoke("video:ffmpeg") as Promise<{ installed: boolean; path: string }>,
-  downloadFfmpeg: () => ipcRenderer.invoke("video:downloadFfmpeg") as Promise<{ ok: boolean; path?: string; reason?: string }>,
   compressVideo: (payload: { path: string; maxHeight?: number; crf?: number }) =>
     ipcRenderer.invoke("video:compress", payload) as Promise<{ ok: boolean; path?: string; reason?: string }>,
   onVideoProgress: (handler: (payload: { jobId?: string; timeMs?: number }) => void) => {
     const listener = (_event: unknown, payload: { jobId?: string; timeMs?: number }) => handler(payload);
     ipcRenderer.on("video:progress", listener);
     return () => ipcRenderer.removeListener("video:progress", listener);
-  },
-  onFfmpegDownload: (handler: (payload: { received: number; total: number; pct: number }) => void) => {
-    const listener = (_event: unknown, payload: { received: number; total: number; pct: number }) => handler(payload);
-    ipcRenderer.on("video:download", listener);
-    return () => ipcRenderer.removeListener("video:download", listener);
   },
   reveal: (target: string) => ipcRenderer.invoke("shell:showItem", target),
   quit: () => ipcRenderer.invoke("app:quit"),

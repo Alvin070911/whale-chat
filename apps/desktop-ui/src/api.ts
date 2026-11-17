@@ -21,30 +21,28 @@ declare global {
       openFirewall(): Promise<{ ok: boolean; elevated?: boolean; reason?: string }>;
       openExternal(url: string): Promise<void>;
       ffmpegStatus(): Promise<{ installed: boolean; path: string }>;
-      downloadFfmpeg(): Promise<{ ok: boolean; path?: string; reason?: string }>;
       compressVideo(payload: { path: string; maxHeight?: number; crf?: number }): Promise<{
         ok: boolean;
         path?: string;
         reason?: string;
       }>;
       onVideoProgress(handler: (payload: { jobId?: string; timeMs?: number }) => void): () => void;
-      onFfmpegDownload(handler: (payload: { received: number; total: number; pct: number }) => void): () => void;
-      reveal(target: string): Promise<void>;
-      quit(): Promise<void>;
-      setLoginItem(enabled: boolean): Promise<boolean>;
-      loginItemState(): Promise<boolean>;
-      notify(payload: { title: string; body: string; chatId: string }): Promise<boolean>;
-      onNotifyOpen(handler: (chatId: string) => void): () => void;
-      onTrayMuted(handler: (muted: boolean) => void): () => void;
-      winMinimize(): Promise<void>;
-      winToggleMaximize(): Promise<boolean>;
-      winClose(): Promise<void>;
       dshPlugin(action: "status" | "install" | "remove"): Promise<{
         ok: boolean;
         status?: { installed: boolean; enabled: boolean; path: string; profile: string };
         output?: string;
         reason?: string;
       }>;
+      notify(payload: { title: string; body: string; chatId: string }): Promise<boolean>;
+      onNotifyOpen(handler: (chatId: string) => void): () => void;
+      onTrayMuted(handler: (muted: boolean) => void): () => void;
+      winMinimize(): Promise<void>;
+      winToggleMaximize(): Promise<boolean>;
+      winClose(): Promise<void>;
+      reveal(target: string): Promise<void>;
+      quit(): Promise<void>;
+      setLoginItem(enabled: boolean): Promise<boolean>;
+      loginItemState(): Promise<boolean>;
       checkUpdate(feedUrl: string): Promise<{
         ok: boolean;
         upToDate?: boolean;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { IncomingFile } from "../types";
 import { api } from "../api";
+import { compressVideo } from "../media/compress";
 import { bytes } from "../format";
 import { CloseIcon, MicIcon, PaperclipIcon, SendIcon } from "../Icons";
 
@@ -253,36 +254,48 @@ export default function Composer({
   /** 大视频发送前问一句：压缩还是原图。 */
   const settleVideo = async (item: PendingAttachment): Promise<PendingAttachment> => {
     const LIMIT = 12 * 1024 * 1024;
-    if (item.kind !== "video" || item.size <= LIMIT || !window.whale?.compressVideo) return item;
-    const status = await window.whale.ffmpegStatus();
+    if (item.kind !== "video" || item.size <= LIMIT) return item;
     const megabytes = (item.size / 1048576).toFixed(0);
-    const choice = window.confirm(
-      `这个视频 ${megabytes} MB，发送前要不要压缩？\n\n确定 = 压缩后发送（清晰度降一些，体积小很多）\n取消 = 原图发送` +
-        (status.installed ? "" : "\n\n注意：压缩组件还没装，压缩前会先下载（约 73MB，只下一次）"),
+    const seconds = item.durationMs ? Math.round(item.durationMs / 1000) : 0;
+    const agree = window.confirm(
+      `这个视频 ${megabytes} MB${seconds ? "（" + seconds + " 秒）" : ""}，发送前压缩吗？\n\n` +
+        "确定 = 压缩后发送" +
+        (seconds ? `（大约要 ${seconds} 秒，缩到 1280 宽、体积小很多）` : "（缩到 1280 宽，体积小很多）") +
+        "\n取消 = 原图发送",
     );
-    if (!choice) return item;
-    if (!item.path) {
-      onToast("这个视频拿不到本地路径，只能原图发送");
-      return item;
-    }
+    if (!agree) return item;
     try {
-      if (!status.installed) {
-        setBusyLabel("正在下载压缩组件…");
-        const downloaded = await window.whale.downloadFfmpeg();
-        if (!downloaded.ok) throw new Error(downloaded.reason ?? "下载失败");
+      // 有 ffmpeg 就用它（快、质量好）；没有就用浏览器自带的编码器（实时，但零依赖）
+      const ffmpeg = (await window.whale?.ffmpegStatus?.()) ?? { installed: false, path: "" };
+      if (ffmpeg.installed && item.path && window.whale?.compressVideo) {
+        setBusyLabel("正在压缩视频…");
+        const result = await window.whale.compressVideo({ path: item.path, maxHeight: 1080, crf: 28 });
+        if (result.ok && result.path) {
+          const bytes = await window.whale.readFile(result.path);
+          onToast(`已压缩：${megabytes} MB → ${(bytes.length / 1048576).toFixed(1)} MB`);
+          return {
+            ...item,
+            bytes: new Uint8Array(bytes),
+            size: bytes.length,
+            name: item.name.replace(/\.[^.]+$/, "") + ".mp4",
+            mimeType: "video/mp4",
+            previewUrl: undefined,
+          };
+        }
       }
-      setBusyLabel("正在压缩视频…");
-      const result = await window.whale.compressVideo({ path: item.path, maxHeight: 1080, crf: 28 });
-      if (!result.ok || !result.path) throw new Error(result.reason ?? "压缩失败");
-      const bytes = await window.whale.readFile(result.path);
-      const newName = item.name.replace(/\.[^.]+$/, "") + ".mp4";
-      onToast(`已压缩：${megabytes} MB → ${(bytes.length / 1048576).toFixed(1)} MB`);
+      const compressed = await compressVideo(new Blob([item.bytes as unknown as BlobPart]), item.name, (progress) => {
+        setBusyLabel(`正在压缩 ${Math.round(progress.ratio * 100)}%（${Math.round(progress.seconds)}/${Math.round(progress.totalSeconds)} 秒）`);
+      });
+      onToast(`已压缩：${megabytes} MB → ${(compressed.bytes.length / 1048576).toFixed(1)} MB`);
       return {
         ...item,
-        bytes: new Uint8Array(bytes),
-        size: bytes.length,
-        name: newName,
-        mimeType: "video/mp4",
+        bytes: compressed.bytes,
+        size: compressed.bytes.length,
+        name: compressed.name,
+        mimeType: compressed.mimeType,
+        width: compressed.width,
+        height: compressed.height,
+        durationMs: compressed.durationMs,
         previewUrl: undefined,
       };
     } catch (error) {
