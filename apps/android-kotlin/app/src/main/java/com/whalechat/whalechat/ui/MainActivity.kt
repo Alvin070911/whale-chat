@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -79,14 +80,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import android.os.SystemClock
+import kotlinx.coroutines.android.awaitFrame
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -111,6 +121,7 @@ import com.whalechat.whalechat.ui.deco.loadDecoBitmap
 import com.whalechat.whalechat.ui.deco.parseColor
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -342,6 +353,18 @@ private fun BigButton(text: String, primary: Boolean = false, onClick: () -> Uni
     }
 }
 
+/** 飞入途中画面的幽灵副本。 */
+private data class FlightGhost(
+    val messageId: String,
+    val text: String,
+    /** 起飞点（发送按钮中心，窗口坐标） */
+    val from: Offset,
+    /** 整个消息列表的窗口矩形：用来算幽灵最后落在哪 */
+    val area: Rect,
+    /** 目标行在窗口里的垂直中心 */
+    val centerY: Float,
+)
+
 // ---------------- 聊天 ----------------
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -366,6 +389,10 @@ internal fun ChatScreen(
     var showTheme by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var emojiOpen by remember { mutableStateOf(false) }
+    // 7.2 发送飞入：记下发按钮位置，等这条消息落到列表里再把它「飞」过去
+    var sendButtonCenter by remember { mutableStateOf<Offset?>(null) }
+    var listRect by remember { mutableStateOf<Rect?>(null) }
+    var flightGhost by remember { mutableStateOf<FlightGhost?>(null) }
     val recorderContext = LocalContext.current
     val recorder = remember { VoiceRecorder(recorderContext) }
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
@@ -566,7 +593,8 @@ internal fun ChatScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 12.dp)
+                .onGloballyPositioned { listRect = it.boundsInWindow() },
             verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
         ) {
@@ -582,6 +610,7 @@ internal fun ChatScreen(
                     doc = decoState?.of(message.sender == "mobile"),
                     reduced = reduced,
                     animateEnter = isNew,
+                    hidden = flightGhost?.messageId == message.id,
                 )
             }
             if (typing) {
@@ -762,15 +791,46 @@ internal fun ChatScreen(
                 color = if (input.isBlank()) WhaleColors.current.surface2 else WhaleColors.current.accent,
                 modifier = Modifier
                     .size(42.dp)
+                    // 飞入的起点：发送按钮在窗口里的中心
+                    .onGloballyPositioned { sendButtonCenter = it.boundsInWindow().center }
                     .graphicsLayer {
                         scaleX = sendScale
                         scaleY = sendScale
                     }
                     .clip(CircleShape)
                     .clickable(enabled = input.isNotBlank()) {
-                        client.sendText(input)
+                        val content = input
+                        val from = sendButtonCenter
+                        client.sendText(content)
                         input = ""
-                        scope.launch { }
+                        // 7.2 发送飞入：等这条消息真正落到列表里，再量位置放幽灵
+                        if (!reduced && content.isNotBlank() && from != null) {
+                            scope.launch {
+                                val rows = kotlinx.coroutines.withTimeoutOrNull(1500) {
+                                    client.messages.first { list ->
+                                        list.any { it.sender == "mobile" && it.text() == content }
+                                    }
+                                } ?: return@launch
+                                val target = rows.lastOrNull { it.sender == "mobile" && it.text() == content }
+                                    ?: return@launch
+                                awaitFrame()
+                                val area = listRect ?: return@launch
+                                val info = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == target.id } ?: return@launch
+                                flightGhost = FlightGhost(
+                                    messageId = target.id,
+                                    text = content,
+                                    from = from,
+                                    area = area,
+                                    centerY = area.top + info.offset + info.size / 2f,
+                                )
+                                try {
+                                    kotlinx.coroutines.delay(Motion.FLY.toLong())
+                                } finally {
+                                    flightGhost = null
+                                }
+                            }
+                        }
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -789,8 +849,51 @@ internal fun ChatScreen(
         }
 
     }
+    // 7.2 幽灵：从发送按钮飞到刚落地的那条消息上
+    FlightGhostOverlay(flightGhost, reduced)
     }
 
+}
+
+/** 飞入动画的画面副本：跟真气泡同款，落点对齐。 */
+@Composable
+private fun FlightGhostOverlay(ghost: FlightGhost?, reduced: Boolean) {
+    if (ghost == null || reduced) return
+    val density = LocalDensity.current
+    val progress = remember(ghost.messageId) { Animatable(0f) }
+    LaunchedEffect(ghost.messageId) {
+        progress.animateTo(1f, tween(durationMillis = Motion.FLY, easing = Motion.EASE_ENTER))
+    }
+    val p = progress.value
+    // 幽灵自己是 wrap 的，量出来才知道往哪放
+    var size by remember(ghost.messageId) { mutableStateOf(androidx.compose.ui.geometry.Size(0f, 0f)) }
+    val avatarRail = with(density) { 48.dp.toPx() }
+    val targetX = ghost.area.right - avatarRail - size.width / 2f
+    val center = lerp(ghost.from, Offset(targetX, ghost.centerY), p)
+    Box(
+        Modifier
+            .offset {
+                IntOffset(
+                    (center.x - size.width / 2f).roundToInt(),
+                    (center.y - size.height / 2f).roundToInt(),
+                )
+            }
+            .graphicsLayer {
+                scaleX = 0.55f + 0.45f * p
+                scaleY = 0.55f + 0.45f * p
+                alpha = 0.25f + 0.75f * p
+            }
+            .onGloballyPositioned { size = androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()) },
+    ) {
+        Surface(
+            shape = RoundedCornerShape(Whale.bubbleState.value.dp),
+            color = WhaleColors.current.mine,
+        ) {
+            Box(Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(ghost.text, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp, maxLines = 4)
+            }
+        }
+    }
 }
 
 @Composable
@@ -1105,6 +1208,8 @@ private fun MessageRow(
     doc: Decoration? = null,
     reduced: Boolean = false,
     animateEnter: Boolean = false,
+    /** 飞入途中先把真实那条藏起来，避免幽灵和本体同时出现 */
+    hidden: Boolean = false,
 ) {
     val mine = message.sender == "mobile"
     if (message.type == "system") {
@@ -1136,7 +1241,7 @@ private fun MessageRow(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                alpha = enter.value
+                alpha = if (hidden) 0f else enter.value
                 translationY = (1f - enter.value) * enterPx
             },
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
