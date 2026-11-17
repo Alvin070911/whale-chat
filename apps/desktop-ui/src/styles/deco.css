@@ -162,6 +162,12 @@
   height: 100%;
   object-fit: fill;
   display: block;
+  /* 基础样式里 .bubble img 有个给图片消息用的黑色占位底，
+     这层流光必须透明，否则整块气泡会被压暗、看起来「粗」 */
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
 }
 .bubble-content {
   position: relative;

@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import { mediaUrlOf, type DecorationDoc } from "./model";
-import { DecoImg } from "./DecoImg";
 import { useReducedMotion } from "../motion";
 
 /**
@@ -71,9 +70,15 @@ export function DecoBubble({
   return (
     <div className={cls} style={deco ? { ...deco.style, ...style } : style} onClick={onClick}>
       {animated && (
-        // 动图流光：铺在气泡内部（不含九宫格边框），文字在它上面
+        // 动图流光：铺在气泡内部（不含九宫格边框），文字在它上面。
+        // 这里直接用原图，不走缩略图缓存 —— createImageBitmap 解 APNG 时会给出
+        // 不透明的首帧，经 canvas 转一道就会变成黑底，把气泡整块压暗。
         <span className="bubble-anim" aria-hidden="true" style={{ opacity: animated.opacity }}>
-          <DecoImg media={{ ...animated, type: animated.type }} base={base} reduced={reduced} />
+          <img
+            src={mediaUrlOf(reduced ? animated.first_frame_url ?? animated.url : animated.url, base)}
+            alt=""
+            draggable={false}
+          />
         </span>
       )}
       <span className="bubble-content">{children}</span>
