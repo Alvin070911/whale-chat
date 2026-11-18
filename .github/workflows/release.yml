@@ -23,6 +23,8 @@ jobs:
           npm -v
           git log -1 --oneline
       - run: npm ci --no-audit --no-fund
+      - name: 构建协议包（CI 新克隆没有 dist，测试会 import 不到）
+        run: npm run build --workspace @whale/protocol-ts
       - name: 单元测试
         run: npm run test
       - name: 构建 host
