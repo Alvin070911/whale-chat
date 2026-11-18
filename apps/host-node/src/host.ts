@@ -171,6 +171,7 @@ export class HostService extends EventEmitter {
     super();
     this.paths = paths;
     this.store = MessageStore.open(paths.dbPath);
+    this.loadApiToken();
     this.identity = loadIdentity(paths);
     this.decoDir = resolveDecoDir();
     this.catalog = loadCatalog(this.decoDir);
@@ -219,6 +220,35 @@ export class HostService extends EventEmitter {
       else if (row.kind === "pendant") this.catalog.pendants.push(entry as never);
       else this.catalog.backgrounds.push(entry as never);
     }
+  }
+
+  /** 本地 API 的令牌：写文件给插件和界面读，改状态的请求要带它。 */
+  apiToken: string = "";
+
+  private loadApiToken(): void {
+    const file = path.join(this.paths.root, "api-token");
+    try {
+      if (existsSync(file)) {
+        this.apiToken = readFileSync(file, "utf8").trim();
+      }
+    } catch {
+      this.apiToken = "";
+    }
+    if (!this.apiToken) {
+      this.apiToken = randomBytes(24).toString("hex");
+      try {
+        writeFileSync(file, this.apiToken, "utf8");
+      } catch {
+        // 写不了就只在内存里用
+      }
+    }
+  }
+
+  /** 校验请求头里的令牌；只对会改状态的请求要求。 */
+  checkToken(headers: Record<string, string | string[] | undefined>): boolean {
+    const raw = headers["x-whale-token"];
+    const token = Array.isArray(raw) ? raw[0] : raw;
+    return !!token && token === this.apiToken;
   }
 
   /** 表情包：AI 按名字发。 */

@@ -244,6 +244,14 @@ function quitApp(): void {
 }
 
 function registerIpc(): void {
+  ipcMain.handle("api:token", () => {
+    try {
+      return readFileSync(path.join(app.getPath("userData"), "api-token"), "utf8").trim();
+    } catch {
+      return "";
+    }
+  });
+
   ipcMain.handle("app:info", () => ({
     apiBase,
     version: app.getVersion(),

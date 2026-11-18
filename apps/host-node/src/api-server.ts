@@ -107,6 +107,14 @@ export class LocalApiServer {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const route = url.pathname;
 
+    // 改状态的请求必须带令牌（GET 的图片/资源保持开放，<img> 带不了 header）
+    if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") {
+      if (!this.host.checkToken(request.headers as Record<string, string | string[] | undefined>)) {
+        this.json(response, 401, { error: "缺少或错误的 x-whale-token" });
+        return;
+      }
+    }
+
     if (request.method === "OPTIONS") {
       response.writeHead(204, {
         "access-control-allow-origin": "*",

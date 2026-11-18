@@ -14,6 +14,7 @@ import type {
 declare global {
   interface Window {
     whale?: {
+      apiToken(): Promise<string>;
       info(): Promise<{ apiBase: string; version: string; platform: string; dataDir: string; dev: boolean }>;
       openFiles(): Promise<{ name: string; path: string; size: number; data: Uint8Array }[]>;
       readFile(filePath: string): Promise<Uint8Array>;
@@ -57,6 +58,14 @@ declare global {
 }
 
 let apiBase = "http://127.0.0.1:47802";
+/** 主机生成的本机令牌，改状态的请求要带上。 */
+let apiToken = "";
+export function setApiToken(value: string) {
+  apiToken = value;
+}
+export function tokenHeaders(): Record<string, string> {
+  return apiToken ? { "x-whale-token": apiToken } : {};
+}
 
 export function setApiBase(base: string): void {
   apiBase = base;
@@ -70,6 +79,7 @@ async function request<T>(route: string, init?: RequestInit): Promise<T> {
   const response = await fetch(apiBase + route, {
     ...init,
     headers: {
+      ...tokenHeaders(),
       ...(init?.body && !(init.body instanceof Uint8Array) ? { "content-type": "application/json" } : {}),
       ...(init?.headers ?? {}),
     },

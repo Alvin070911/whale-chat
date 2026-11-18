@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, mediaUrl, setApiBase, subscribe } from "./api";
+import { api, mediaUrl, setApiBase, subscribe , setApiToken } from "./api";
 import type { ConversationInfo, Health, PairingState, Prefs, State, WhaleMessage } from "./types";
 import { Shell, type Tab } from "./components/Shell";
 import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } from "./components/Panes";
@@ -193,6 +193,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    window.whale?.apiToken?.().then((token: string) => setApiToken(token ?? "")).catch(() => undefined);
+
     window.whale?.info().then((info) => setVersion(info.version)).catch(() => undefined);
   }, []);
 

@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("whale", {
   info: () => ipcRenderer.invoke("app:info"),
+  apiToken: () => ipcRenderer.invoke("api:token") as Promise<string>,
   openFiles: () => ipcRenderer.invoke("file:open"),
   readFile: (filePath: string) => ipcRenderer.invoke("file:read", filePath),
   saveFile: (payload: { name: string; data: Uint8Array }) => ipcRenderer.invoke("file:save", payload),

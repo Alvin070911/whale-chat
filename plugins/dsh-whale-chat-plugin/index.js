@@ -237,6 +237,30 @@ export function apply(ctx, config = {}) {
 
 function start(ctx, config = {}) {
   const api = String(config.api ?? 'http://127.0.0.1:47802').replace(/\/$/, '');
+  // 主机生成的令牌：插件和界面读同一个文件
+  function readApiToken() {
+    try {
+      const { join } = process.getBuiltinModule('node:path');
+      const candidates = [
+        config.apiTokenFile,
+        join(process.env.APPDATA || '', 'WhaleChat', 'api-token'),
+        join(process.env.LOCALAPPDATA || '', 'WhaleChat', 'api-token'),
+      ].filter(Boolean);
+      for (const file of candidates) {
+        try {
+          const token = process.getBuiltinModule('node:fs').readFileSync(file, 'utf8').trim();
+          if (token) return token;
+        } catch {
+          // 换下一个
+        }
+      }
+    } catch {
+      // 读不到就当没有
+    }
+    return '';
+  }
+  const apiToken = readApiToken();
+
   const pollMs = Math.max(500, Number(config.pollMs ?? 2000));
   // 发言格式：一轮最多几条、单条最多几个字、条与条之间隔多久
   const maxBubbles = Number(config.maxBubbles ?? 3);
