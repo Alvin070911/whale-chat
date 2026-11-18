@@ -5,6 +5,67 @@ import { SettingsIcon } from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
 import { cropSquareJpeg } from "../deco/avatar";
 
+
+/** 滑块 + 数字输入：数字框只能填阈值内的值，超了就夹回去。 */
+function SliderField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit = "",
+  sliderMin,
+  sliderMax,
+  format,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  /** 滑块自己的可视范围（比可填范围窄时用，比如百分比内部存 0~0.2） */
+  sliderMin?: number;
+  sliderMax?: number;
+  format?: (value: number) => string;
+  onChange: (value: number) => void;
+}) {
+  const clamp = (raw: number) => {
+    if (!Number.isFinite(raw)) return min;
+    const snapped = Math.round(raw / step) * step;
+    return Math.min(max, Math.max(min, Number(snapped.toFixed(4))));
+  };
+  return (
+    <div className="field">
+      <label>
+        {label}：{format ? format(value) : value + unit}
+      </label>
+      <div className="slider-row">
+        <input
+          type="range"
+          min={sliderMin ?? min}
+          max={sliderMax ?? max}
+          step={step}
+          value={value}
+          onChange={(event) => onChange(clamp(Number(event.target.value)))}
+        />
+        <input
+          className="slider-number"
+          type="number"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(event) => onChange(clamp(Number(event.target.value)))}
+          onBlur={(event) => onChange(clamp(Number(event.target.value)))}
+        />
+        {unit ? <span className="slider-unit">{unit}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 type Tab = "look" | "deco" | "ai" | "notify" | "conn";
 
 const TABS: { id: Tab; label: string }[] = [
@@ -308,11 +369,11 @@ export default function SettingsDialog({
               </div>
               <div className="field">
                 <label>气泡圆角：{radius}px</label>
-                <input type="range" min={6} max={26} value={radius} onChange={(event) => setRadius(Number(event.target.value))} />
+                <SliderField label="气泡圆角" value={radius} min={0} max={40} step={1} unit="px" onChange={setRadius} />
               </div>
               <div className="field">
                 <label>字号：{fontSize}px</label>
-                <input type="range" min={13} max={17} step={0.5} value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} />
+                <SliderField label="字号" value={fontSize} min={11} max={20} step={0.5} unit="px" onChange={setFontSize} />
               </div>
             </>
           )}
@@ -572,33 +633,89 @@ export default function SettingsDialog({
               <div className="hint" style={{ textAlign: "left", marginBottom: 8 }}>
                 制造"不完美"：会走神、会犹豫、会手滑、会撤回。改完点保存，插件 10 秒内生效。
               </div>
-              {(
-                [
-                  ["ignoreRate", "走神不回", 0, 0.2, 0.01, (v) => Math.round(v * 100) + "%"],
-                  ["observeMinMs", "观望最短", 0, 20000, 500, (v) => v / 1000 + " 秒"],
-                  ["observeMaxMs", "观望最长", 0, 40000, 500, (v) => v / 1000 + " 秒"],
-                  ["typoRate", "手滑打错字", 0, 0.1, 0.01, (v) => Math.round(v * 100) + "%"],
-                  ["recallRate", "发完撤回", 0, 0.1, 0.01, (v) => Math.round(v * 100) + "%"],
-                  ["proactiveMaxPerDay", "主动开口 / 天", 0, 6, 1, (v) => (v === 0 ? "关闭" : v + " 次")],
-                  ["proactiveMinGapMs", "两次主动间隔", 600000, 7200000, 300000, (v) => Math.round(v / 60000) + " 分钟"],
-                  ["proactiveIdleMs", "安静多久才主动", 600000, 7200000, 300000, (v) => Math.round(v / 60000) + " 分钟"],
-                  ["maxChars", "单条字数上限", 10, 80, 5, (v) => v + " 字"],
-                ] as [string, string, number, number, number, (value: number) => string][]
-              ).map(([key, label, min, max, step, format]) => (
-                <div className="field" key={key}>
-                  <label>
-                    {label}：{format(behavior[key] ?? min)}
-                  </label>
-                  <input
-                    type="range"
-                    min={min}
-                    max={max}
-                    step={step}
-                    value={behavior[key] ?? min}
-                    onChange={(event) => setBehavior((current) => ({ ...current, [key]: Number(event.target.value) }))}
-                  />
-                </div>
-              ))}
+              <SliderField
+                label="走神不回"
+                value={behavior.ignoreRate ?? 0.05}
+                min={0}
+                max={0.2}
+                step={0.01}
+                sliderMin={0}
+                sliderMax={0.2}
+                format={(v) => Math.round(v * 100) + "%"}
+                onChange={(v) => setBehavior((current) => ({ ...current, ignoreRate: v }))}
+              />
+              <SliderField
+                label="观望最短"
+                value={(behavior.observeMinMs ?? 8000) / 1000}
+                min={0}
+                max={40}
+                step={0.5}
+                unit="秒"
+                onChange={(v) => setBehavior((current) => ({ ...current, observeMinMs: v * 1000 }))}
+              />
+              <SliderField
+                label="观望最长"
+                value={(behavior.observeMaxMs ?? 25000) / 1000}
+                min={0}
+                max={60}
+                step={0.5}
+                unit="秒"
+                onChange={(v) => setBehavior((current) => ({ ...current, observeMaxMs: v * 1000 }))}
+              />
+              <SliderField
+                label="手滑打错字"
+                value={behavior.typoRate ?? 0.03}
+                min={0}
+                max={0.1}
+                step={0.01}
+                format={(v) => Math.round(v * 100) + "%"}
+                onChange={(v) => setBehavior((current) => ({ ...current, typoRate: v }))}
+              />
+              <SliderField
+                label="发完撤回"
+                value={behavior.recallRate ?? 0.02}
+                min={0}
+                max={0.1}
+                step={0.01}
+                format={(v) => Math.round(v * 100) + "%"}
+                onChange={(v) => setBehavior((current) => ({ ...current, recallRate: v }))}
+              />
+              <SliderField
+                label="主动开口 / 天"
+                value={behavior.proactiveMaxPerDay ?? 2}
+                min={0}
+                max={6}
+                step={1}
+                format={(v) => (v === 0 ? "关闭" : v + " 次")}
+                onChange={(v) => setBehavior((current) => ({ ...current, proactiveMaxPerDay: v }))}
+              />
+              <SliderField
+                label="两次主动间隔"
+                value={Math.round((behavior.proactiveMinGapMs ?? 3600000) / 60000)}
+                min={10}
+                max={180}
+                step={5}
+                unit="分钟"
+                onChange={(v) => setBehavior((current) => ({ ...current, proactiveMinGapMs: v * 60000 }))}
+              />
+              <SliderField
+                label="安静多久才主动"
+                value={Math.round((behavior.proactiveIdleMs ?? 2700000) / 60000)}
+                min={10}
+                max={180}
+                step={5}
+                unit="分钟"
+                onChange={(v) => setBehavior((current) => ({ ...current, proactiveIdleMs: v * 60000 }))}
+              />
+              <SliderField
+                label="单条字数上限"
+                value={behavior.maxChars ?? 30}
+                min={10}
+                max={80}
+                step={5}
+                unit="字"
+                onChange={(v) => setBehavior((current) => ({ ...current, maxChars: v }))}
+              />
 
               <div className="dress-title">人格</div>
               <div className="row between">
@@ -619,27 +736,14 @@ export default function SettingsDialog({
               </div>
               <div className="field">
                 <label>一次最多几条消息：{maxBubbles} 条</label>
-                <input
-                  type="range"
-                  min={1}
-                  max={12}
-                  value={maxBubbles}
-                  onChange={(event) => setMaxBubbles(Number(event.target.value))}
-                />
+                <SliderField label="一次最多几条消息" value={maxBubbles} min={1} max={12} step={1} unit=" 条" onChange={setMaxBubbles} />
                 <div className="hint" style={{ textAlign: "left" }}>
                   AI 每换一行就是一条消息；超过这个数会合并
                 </div>
               </div>
               <div className="field">
                 <label>每条之间停顿：{delay} ms</label>
-                <input
-                  type="range"
-                  min={200}
-                  max={3000}
-                  step={100}
-                  value={delay}
-                  onChange={(event) => setDelay(Number(event.target.value))}
-                />
+                <SliderField label="每条之间停顿" value={delay} min={100} max={5000} step={100} unit=" ms" onChange={setDelay} />
                 <div className="hint" style={{ textAlign: "left" }}>实际间隔会在这个值附近随机浮动</div>
               </div>
               <div className="row between">

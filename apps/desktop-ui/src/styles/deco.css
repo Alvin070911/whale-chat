@@ -540,3 +540,29 @@
     width: 96vw !important;
   }
 }
+
+/* 滑块 + 数字输入 */
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.slider-row input[type="range"] {
+  flex: 1;
+}
+.slider-number {
+  width: 76px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: right;
+}
+.slider-unit {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 34px;
+}
