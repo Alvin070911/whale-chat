@@ -75,8 +75,16 @@ export function getApiBase(): string {
   return apiBase;
 }
 
+/** 给绕过 request() 的裸 fetch 用：自动带上令牌。 */
+export function fetchWithToken(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    headers: { ...(init?.headers as Record<string, string> | undefined), ...tokenHeaders() },
+  });
+}
+
 async function request<T>(route: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(apiBase + route, {
+  const response = await fetchWithToken(apiBase + route, {
     ...init,
     headers: {
       ...tokenHeaders(),
@@ -127,7 +135,7 @@ export const api = {
   search: (query: string) =>
     request<{ messages: WhaleMessage[] }>("/search?q=" + encodeURIComponent(query)),
   upload: (bytes: Uint8Array, name: string, mime: string) =>
-    fetch(apiBase + "/upload?name=" + encodeURIComponent(name) + "&mime=" + encodeURIComponent(mime), {
+    fetchWithToken(apiBase + "/upload?name=" + encodeURIComponent(name) + "&mime=" + encodeURIComponent(mime), {
       method: "POST",
       body: bytes as unknown as BodyInit,
     }).then((response) => {

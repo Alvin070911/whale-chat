@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { api, getApiBase, mediaUrl } from "../api";
+import { api, getApiBase, mediaUrl , fetchWithToken } from "../api";
 import type { Health, Prefs } from "../types";
 import { SettingsIcon } from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
@@ -213,14 +213,14 @@ export default function SettingsDialog({
   }, []);
 
   const loadStickers = useCallback(() => {
-    return fetch(getApiBase() + "/stickers")
+    return fetchWithToken(getApiBase() + "/stickers")
       .then((response) => response.json())
       .then((data: { stickers?: { id: string; name: string; mediaId: string }[] }) => setStickers(data.stickers ?? []))
       .catch(() => undefined);
   }, []);
 
   const reloadBehavior = useCallback(() => {
-    fetch(getApiBase() + "/behavior")
+    fetchWithToken(getApiBase() + "/behavior")
       .then((response) => response.json())
       .then((data: Record<string, number>) => setBehavior((current) => ({ ...current, ...data })))
       .catch(() => undefined);
@@ -253,7 +253,7 @@ export default function SettingsDialog({
   const removeCustom = async (id: string) => {
     if (!window.confirm("删除这个自定义装饰？（已经选了它的会话会回到默认样式）")) return;
     try {
-      const response = await fetch(getApiBase() + "/deco/custom?id=" + encodeURIComponent(id), { method: "DELETE" });
+      const response = await fetchWithToken(getApiBase() + "/deco/custom?id=" + encodeURIComponent(id), { method: "DELETE" });
       if (!response.ok) throw new Error(await response.text());
       reloadDeco();
       onToast("已删除");
@@ -321,7 +321,7 @@ export default function SettingsDialog({
       } as Prefs);
       if (window.whale) await window.whale.setLoginItem(autoStart);
       // 行为层单独写一份，插件直接读这个，不用重启
-      await fetch(getApiBase() + "/behavior", {
+      await fetchWithToken(getApiBase() + "/behavior", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(behavior),
@@ -620,7 +620,7 @@ export default function SettingsDialog({
                     onContextMenu={async (event) => {
                       event.preventDefault();
                       if (!window.confirm("删除表情包「" + item.name + "」？")) return;
-                      await fetch(getApiBase() + "/stickers?id=" + encodeURIComponent(item.id), { method: "DELETE" });
+                      await fetchWithToken(getApiBase() + "/stickers?id=" + encodeURIComponent(item.id), { method: "DELETE" });
                       void loadStickers();
                     }}
                     onClick={() => undefined}
@@ -914,7 +914,7 @@ export default function SettingsDialog({
                 <button
                   className="btn"
                   onClick={async () => {
-                    const response = await fetch(getApiBase() + "/export?format=json");
+                    const response = await fetchWithToken(getApiBase() + "/export?format=json");
                     const buffer = new Uint8Array(await response.arrayBuffer());
                     const saved = await window.whale?.saveFile({ name: "鲸聊记录.json", data: buffer });
                     onToast(saved ? "已导出 JSON" : "已取消");
@@ -925,7 +925,7 @@ export default function SettingsDialog({
                 <button
                   className="btn"
                   onClick={async () => {
-                    const response = await fetch(getApiBase() + "/export?format=txt");
+                    const response = await fetchWithToken(getApiBase() + "/export?format=txt");
                     const buffer = new Uint8Array(await response.arrayBuffer());
                     const saved = await window.whale?.saveFile({ name: "鲸聊记录.txt", data: buffer });
                     onToast(saved ? "已导出 TXT" : "已取消");
@@ -1117,7 +1117,7 @@ export default function SettingsDialog({
                       if (!file) return;
                       if (!window.confirm("导入 " + file.name + "？已存在的消息会自动跳过。")) return;
                       try {
-                        const response = await fetch(getApiBase() + "/import", {
+                        const response = await fetchWithToken(getApiBase() + "/import", {
                           method: "POST",
                           headers: { "content-type": "application/json" },
                           body: await file.text(),

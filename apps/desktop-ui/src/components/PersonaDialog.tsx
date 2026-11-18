@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getApiBase } from "../api";
+import { getApiBase , fetchWithToken } from "../api";
 import { CloseIcon } from "../Icons";
 
 /** 人格按「段」编辑，最后拼成一份 Markdown 交给主机。 */
@@ -75,7 +75,7 @@ export function PersonaDialog({ onClose, onToast }: { onClose: () => void; onToa
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    fetch(getApiBase() + "/persona")
+    fetchWithToken(getApiBase() + "/persona")
       .then((response) => response.json())
       .then((data: { markdown?: string }) => {
         const text = data.markdown ?? "";
@@ -90,7 +90,7 @@ export function PersonaDialog({ onClose, onToast }: { onClose: () => void; onToa
   const save = async () => {
     setBusy(true);
     try {
-      const response = await fetch(getApiBase() + "/persona", {
+      const response = await fetchWithToken(getApiBase() + "/persona", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ markdown }),
