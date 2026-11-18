@@ -6,16 +6,14 @@ import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model"
 import { cropSquareJpeg } from "../deco/avatar";
 
 
-/** 滑块 + 数字输入：数字框只能填阈值内的值，超了就夹回去。 */
-function SliderField({
+/** 只填数字：失焦或回车才夹到阈值内，旁边把范围标出来。 */
+function NumberField({
   label,
   value,
   min,
   max,
   step = 1,
   unit = "",
-  sliderMin,
-  sliderMax,
   format,
   onChange,
 }: {
@@ -25,42 +23,48 @@ function SliderField({
   max: number;
   step?: number;
   unit?: string;
-  /** 滑块自己的可视范围（比可填范围窄时用，比如百分比内部存 0~0.2） */
-  sliderMin?: number;
-  sliderMax?: number;
   format?: (value: number) => string;
   onChange: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+
   const clamp = (raw: number) => {
     if (!Number.isFinite(raw)) return min;
     const snapped = Math.round(raw / step) * step;
     return Math.min(max, Math.max(min, Number(snapped.toFixed(4))));
   };
+  const commit = () => {
+    const next = clamp(Number(draft));
+    setDraft(String(next));
+    if (next !== value) onChange(next);
+  };
+  const text = (input: number) => (format ? format(input) : input + unit);
+
   return (
-    <div className="field">
-      <label>
-        {label}：{format ? format(value) : value + unit}
-      </label>
-      <div className="slider-row">
+    <div className="field number-field">
+      <label>{label}</label>
+      <div className="number-row">
         <input
-          type="range"
-          min={sliderMin ?? min}
-          max={sliderMax ?? max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(clamp(Number(event.target.value)))}
-        />
-        <input
-          className="slider-number"
+          className="number-input"
           type="number"
           min={min}
           max={max}
           step={step}
-          value={value}
-          onChange={(event) => onChange(clamp(Number(event.target.value)))}
-          onBlur={(event) => onChange(clamp(Number(event.target.value)))}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              commit();
+              event.currentTarget.blur();
+            }
+          }}
         />
-        {unit ? <span className="slider-unit">{unit}</span> : null}
+        {unit ? <span className="number-unit">{unit}</span> : null}
+        <span className="number-range">
+          {text(min)} ~ {text(max)}
+        </span>
       </div>
     </div>
   );
@@ -369,11 +373,11 @@ export default function SettingsDialog({
               </div>
               <div className="field">
                 <label>气泡圆角：{radius}px</label>
-                <SliderField label="气泡圆角" value={radius} min={0} max={40} step={1} unit="px" onChange={setRadius} />
+                <NumberField label="气泡圆角" value={radius} min={0} max={40} step={1} unit="px" onChange={setRadius} />
               </div>
               <div className="field">
                 <label>字号：{fontSize}px</label>
-                <SliderField label="字号" value={fontSize} min={11} max={20} step={0.5} unit="px" onChange={setFontSize} />
+                <NumberField label="字号" value={fontSize} min={11} max={20} step={0.5} unit="px" onChange={setFontSize} />
               </div>
             </>
           )}
@@ -633,18 +637,16 @@ export default function SettingsDialog({
               <div className="hint" style={{ textAlign: "left", marginBottom: 8 }}>
                 制造"不完美"：会走神、会犹豫、会手滑、会撤回。改完点保存，插件 10 秒内生效。
               </div>
-              <SliderField
+              <NumberField
                 label="走神不回"
                 value={behavior.ignoreRate ?? 0.05}
                 min={0}
                 max={0.2}
                 step={0.01}
-                sliderMin={0}
-                sliderMax={0.2}
                 format={(v) => Math.round(v * 100) + "%"}
                 onChange={(v) => setBehavior((current) => ({ ...current, ignoreRate: v }))}
               />
-              <SliderField
+              <NumberField
                 label="观望最短"
                 value={(behavior.observeMinMs ?? 8000) / 1000}
                 min={0}
@@ -653,7 +655,7 @@ export default function SettingsDialog({
                 unit="秒"
                 onChange={(v) => setBehavior((current) => ({ ...current, observeMinMs: v * 1000 }))}
               />
-              <SliderField
+              <NumberField
                 label="观望最长"
                 value={(behavior.observeMaxMs ?? 25000) / 1000}
                 min={0}
@@ -662,7 +664,7 @@ export default function SettingsDialog({
                 unit="秒"
                 onChange={(v) => setBehavior((current) => ({ ...current, observeMaxMs: v * 1000 }))}
               />
-              <SliderField
+              <NumberField
                 label="手滑打错字"
                 value={behavior.typoRate ?? 0.03}
                 min={0}
@@ -671,7 +673,7 @@ export default function SettingsDialog({
                 format={(v) => Math.round(v * 100) + "%"}
                 onChange={(v) => setBehavior((current) => ({ ...current, typoRate: v }))}
               />
-              <SliderField
+              <NumberField
                 label="发完撤回"
                 value={behavior.recallRate ?? 0.02}
                 min={0}
@@ -680,7 +682,7 @@ export default function SettingsDialog({
                 format={(v) => Math.round(v * 100) + "%"}
                 onChange={(v) => setBehavior((current) => ({ ...current, recallRate: v }))}
               />
-              <SliderField
+              <NumberField
                 label="主动开口 / 天"
                 value={behavior.proactiveMaxPerDay ?? 2}
                 min={0}
@@ -689,7 +691,7 @@ export default function SettingsDialog({
                 format={(v) => (v === 0 ? "关闭" : v + " 次")}
                 onChange={(v) => setBehavior((current) => ({ ...current, proactiveMaxPerDay: v }))}
               />
-              <SliderField
+              <NumberField
                 label="两次主动间隔"
                 value={Math.round((behavior.proactiveMinGapMs ?? 3600000) / 60000)}
                 min={10}
@@ -698,7 +700,7 @@ export default function SettingsDialog({
                 unit="分钟"
                 onChange={(v) => setBehavior((current) => ({ ...current, proactiveMinGapMs: v * 60000 }))}
               />
-              <SliderField
+              <NumberField
                 label="安静多久才主动"
                 value={Math.round((behavior.proactiveIdleMs ?? 2700000) / 60000)}
                 min={10}
@@ -707,7 +709,7 @@ export default function SettingsDialog({
                 unit="分钟"
                 onChange={(v) => setBehavior((current) => ({ ...current, proactiveIdleMs: v * 60000 }))}
               />
-              <SliderField
+              <NumberField
                 label="单条字数上限"
                 value={behavior.maxChars ?? 30}
                 min={10}
@@ -735,15 +737,13 @@ export default function SettingsDialog({
                 </div>
               </div>
               <div className="field">
-                <label>一次最多几条消息：{maxBubbles} 条</label>
-                <SliderField label="一次最多几条消息" value={maxBubbles} min={1} max={12} step={1} unit=" 条" onChange={setMaxBubbles} />
+                <NumberField label="一次最多几条消息" value={maxBubbles} min={1} max={12} step={1} unit=" 条" onChange={setMaxBubbles} />
                 <div className="hint" style={{ textAlign: "left" }}>
                   AI 每换一行就是一条消息；超过这个数会合并
                 </div>
               </div>
               <div className="field">
-                <label>每条之间停顿：{delay} ms</label>
-                <SliderField label="每条之间停顿" value={delay} min={100} max={5000} step={100} unit=" ms" onChange={setDelay} />
+                <NumberField label="每条之间停顿" value={delay} min={100} max={5000} step={100} unit=" ms" onChange={setDelay} />
                 <div className="hint" style={{ textAlign: "left" }}>实际间隔会在这个值附近随机浮动</div>
               </div>
               <div className="row between">
