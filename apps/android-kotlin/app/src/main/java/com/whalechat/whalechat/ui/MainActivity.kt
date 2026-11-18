@@ -667,6 +667,58 @@ internal fun ChatScreen(
             }
             var attachOpen by remember { mutableStateOf(false) }
             var stickerOpen by remember { mutableStateOf(false) }
+            var stickerReload by remember { mutableStateOf(0) }
+            var stickerPending by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
+            var stickerName by remember { mutableStateOf("") }
+            val stickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    scope.launch {
+                        val data = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                val mime = context.contentResolver.getType(uri) ?: "image/png"
+                                if (bytes == null) null else bytes to mime
+                            }.getOrNull()
+                        }
+                        if (data != null) {
+                            stickerPending = data
+                            stickerName = ""
+                        }
+                    }
+                }
+            }
+            if (stickerPending != null) {
+                androidx.compose.ui.window.Dialog(onDismissRequest = { stickerPending = null }) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
+                        Column(Modifier.padding(14.dp).fillMaxWidth()) {
+                            Text("给这张表情起个名字", fontSize = 14.sp)
+                            Spacer(Modifier.height(8.dp))
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = stickerName,
+                                onValueChange = { stickerName = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(WhaleColors.current.surface2, RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { stickerPending = null }) { Text("取消") }
+                                TextButton(onClick = {
+                                    val data = stickerPending
+                                    val name = stickerName.trim()
+                                    if (data != null && name.isNotEmpty()) {
+                                        client.uploadSticker(data.first, "sticker.png", data.second)
+                                        stickerPending = null
+                                        stickerOpen = false
+                                        stickerReload += 1
+                                    }
+                                }) { Text("保存") }
+                            }
+                        }
+                    }
+                }
+            }
             var personaOpen by remember { mutableStateOf(false) }
             var personaText by remember { mutableStateOf("") }
             LaunchedEffect(personaOpen) { if (personaOpen) personaText = client.persona() }
@@ -699,14 +751,17 @@ internal fun ChatScreen(
                     }
                 }
             }
-            val stickerList by produceState(emptyList<Pair<String, String>>()) {
+            val stickerList by produceState(emptyList<Pair<String, String>>(), stickerReload) {
                 value = client.stickers()
             }
             if (stickerOpen) {
                 androidx.compose.ui.window.Dialog(onDismissRequest = { stickerOpen = false }) {
                     Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
                         Column(Modifier.padding(14.dp)) {
-                            Text("表情包", fontSize = 14.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("表情包", fontSize = 14.sp)
+                                TextButton(onClick = { stickerPicker.launch("image/*") }) { Text("+ 上传", fontSize = 12.sp) }
+                            }
                             Spacer(Modifier.height(8.dp))
                             if (stickerList.isEmpty()) {
                                 Text("还没有表情包，去电脑上的设置里加", fontSize = 12.sp, color = WhaleColors.current.muted)
