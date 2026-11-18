@@ -167,6 +167,36 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     }.getOrDefault(emptyList())
   }
 
+  /** 上传并登记一张表情包。 */
+  fun uploadSticker(bytes: ByteArray, name: String, mime: String) {
+    scope.launch {
+      runCatching {
+        val id = upload(bytes, name, mime)
+        val token = authHeader() ?: return@runCatching
+        val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/sticker-add"
+        val body = buildJsonObject {
+          put("mediaId", JsonPrimitive(id))
+          put("name", JsonPrimitive(name))
+        }.toString()
+        http.newCall(
+          Request.Builder().url(url).header("Authorization", token)
+            .post(body.toRequestBody("application/json".toMediaTypeOrNull())).build(),
+        ).execute()
+      }
+    }
+  }
+
+  /** 删一张表情包。 */
+  fun removeSticker(id: String) {
+    scope.launch {
+      runCatching {
+        val token = authHeader() ?: return@runCatching
+        val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/sticker?id=" + id
+        http.newCall(Request.Builder().url(url).header("Authorization", token).delete().build()).execute()
+      }
+    }
+  }
+
   /** 发一张表情包。 */
   fun sendSticker(mediaId: String, name: String) {
     scope.launch {

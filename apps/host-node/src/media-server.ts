@@ -14,6 +14,8 @@ export interface MediaOptions {
   listStickers?: () => { id: string; name: string; mediaId: string }[];
   sendSticker?: (mediaId: string, name: string) => void | Promise<void>;
   /** 人格：手机也要能读能改（同样够不着 47802）。 */
+  addSticker?: (name: string, mediaId: string) => unknown;
+  removeSticker?: (id: string) => void;
   getPersona?: () => string;
   setPersona?: (markdown: string) => void;
 }
@@ -101,6 +103,21 @@ export class MediaHttpServer {
       response.end('{"ok":true}');
       return true;
     }
+    if (url.pathname === "/sticker-add" && request.method === "POST") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const payload = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as { mediaId?: string; name?: string };
+      const made = this.options.addSticker?.(payload.name ?? "", payload.mediaId ?? "");
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ ok: !!made }));
+      return true;
+    }
+    if (url.pathname === "/sticker" && request.method === "DELETE") {
+      this.options.removeSticker?.(url.searchParams.get("id") ?? "");
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end('{"ok":true}');
+      return true;
+    }
     if (url.pathname === "/persona" && request.method === "GET") {
       response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ markdown: this.options.getPersona?.() ?? "" }));
@@ -156,7 +173,7 @@ export class MediaHttpServer {
       this.serveDeco(url.pathname.slice("/deco/".length), response);
       return;
     }
-    if (url.pathname === "/stickers" || url.pathname === "/sticker" || url.pathname === "/persona") {
+    if (["/stickers", "/sticker", "/sticker-add", "/persona"].includes(url.pathname)) {
       if (!this.options.authorize(request)) {
         response.writeHead(401, { "content-type": "application/json; charset=utf-8" });
         response.end('{"error":"unauthorized"}');
