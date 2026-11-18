@@ -14,6 +14,7 @@ export interface MediaOptions {
   listStickers?: () => { id: string; name: string; mediaId: string }[];
   sendSticker?: (mediaId: string, name: string) => void | Promise<void>;
   /** 人格：手机也要能读能改（同样够不着 47802）。 */
+  removeCustom?: (id: string) => boolean;
   addSticker?: (name: string, mediaId: string) => unknown;
   removeSticker?: (id: string) => void;
   getPersona?: () => string;
@@ -118,6 +119,15 @@ export class MediaHttpServer {
       response.end('{"ok":true}');
       return true;
     }
+    if (url.pathname === "/deco-delete" && request.method === "POST") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const payload = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as { id?: string };
+      const ok = this.options.removeCustom?.(payload.id ?? "") ?? false;
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ ok }));
+      return true;
+    }
     if (url.pathname === "/persona" && request.method === "GET") {
       response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ markdown: this.options.getPersona?.() ?? "" }));
@@ -173,7 +183,7 @@ export class MediaHttpServer {
       this.serveDeco(url.pathname.slice("/deco/".length), response);
       return;
     }
-    if (["/stickers", "/sticker", "/sticker-add", "/persona"].includes(url.pathname)) {
+    if (["/stickers", "/sticker", "/sticker-add", "/persona", "/deco-delete"].includes(url.pathname)) {
       if (!this.options.authorize(request)) {
         response.writeHead(401, { "content-type": "application/json; charset=utf-8" });
         response.end('{"error":"unauthorized"}');

@@ -741,6 +741,7 @@ export class HostService extends EventEmitter {
         store: this.store,
         mediaDir: this.paths.mediaDir,
       listStickers: () => this.store.listStickers(),
+      removeCustom: (id) => this.removeCustom(id),
       addSticker: (name, mediaId) => this.addSticker(name, mediaId),
       removeSticker: (id) => this.removeSticker(id),
       getPersona: () => this.personaMarkdown(),

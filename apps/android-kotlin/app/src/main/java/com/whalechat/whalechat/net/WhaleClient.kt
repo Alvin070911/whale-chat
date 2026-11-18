@@ -167,6 +167,21 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     }.getOrDefault(emptyList())
   }
 
+  /** 删掉一个自己上传的装饰。 */
+  fun deleteCustomDeco(id: String) {
+    scope.launch {
+      runCatching {
+        val token = authHeader() ?: return@runCatching
+        val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/deco-delete"
+        val body = buildJsonObject { put("id", JsonPrimitive(id)) }.toString()
+        http.newCall(
+          Request.Builder().url(url).header("Authorization", token)
+            .post(body.toRequestBody("application/json".toMediaTypeOrNull())).build(),
+        ).execute()
+      }
+    }
+  }
+
   /** 上传并登记一张表情包。 */
   fun uploadSticker(bytes: ByteArray, name: String, mime: String) {
     scope.launch {
