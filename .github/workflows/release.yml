@@ -37,7 +37,7 @@ jobs:
             }
           }
           Invoke-Step "npm ci" "npm ci --no-audit --no-fund"
-          Invoke-Step "protocol build" "npm run build --workspace @whale/protocol-ts"
+          Invoke-Step "protocol build" "npm run build --workspace @whale/protocol"
           Invoke-Step "test" "npm run test"
           Invoke-Step "host build" "npm run build:host"
           Invoke-Step "ui build" "npm run build:ui"
