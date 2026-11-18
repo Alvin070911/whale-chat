@@ -117,4 +117,7 @@ jobs:
             artifacts/windows-setup/WhaleChatSetup-*.exe
             artifacts/windows-setup/latest.json
             artifacts/android-apk/*.apk
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
+          # 第一次发布，简介是手写的，不用自动生成的 changelog
+          draft: false
+          prerelease: false
