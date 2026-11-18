@@ -259,7 +259,12 @@ function start(ctx, config = {}) {
     }
     return '';
   }
-  const apiToken = readApiToken();
+  let apiToken = readApiToken();
+  /** 主机可能比插件晚起：第一次请求前再读一次文件。 */
+  function refreshToken() {
+    if (apiToken) return;
+    apiToken = readApiToken();
+  }
 
   const pollMs = Math.max(500, Number(config.pollMs ?? 2000));
   // 发言格式：一轮最多几条、单条最多几个字、条与条之间隔多久
@@ -305,6 +310,7 @@ function start(ctx, config = {}) {
 
   /** 所有打主机的请求都要带令牌。 */
   function apiFetch(input, init) {
+    refreshToken();
     const headers = { ...((init && init.headers) || {}) };
     if (apiToken) headers['x-whale-token'] = apiToken;
     return fetch(input, { ...(init || {}), headers });

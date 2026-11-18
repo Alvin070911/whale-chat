@@ -63,6 +63,20 @@ let apiToken = "";
 export function setApiToken(value: string) {
   apiToken = value;
 }
+let tokenPromise: Promise<void> | null = null;
+
+/** 令牌没到位就先等一次，避免启动瞬间的 POST 被 401。 */
+export function ensureToken(): Promise<void> {
+  if (apiToken || !window.whale?.apiToken) return Promise.resolve();
+  tokenPromise ??= window.whale
+    .apiToken()
+    .then((value) => {
+      if (value) apiToken = value;
+    })
+    .catch(() => undefined);
+  return tokenPromise;
+}
+
 export function tokenHeaders(): Record<string, string> {
   return apiToken ? { "x-whale-token": apiToken } : {};
 }
@@ -77,13 +91,14 @@ export function getApiBase(): string {
 
 /** 给绕过 request() 的裸 fetch 用：自动带上令牌。 */
 export function fetchWithToken(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, {
+  return ensureToken().then(() => fetch(url, {
     ...init,
     headers: { ...(init?.headers as Record<string, string> | undefined), ...tokenHeaders() },
-  });
+  }));
 }
 
 async function request<T>(route: string, init?: RequestInit): Promise<T> {
+  await ensureToken();
   const response = await fetchWithToken(apiBase + route, {
     ...init,
     headers: {
