@@ -229,6 +229,30 @@ export class LocalApiServer {
       return;
     }
 
+    // ---- 表情包 ----
+    if (route === "/stickers") {
+      if (request.method === "GET") {
+        this.json(response, 200, { stickers: this.host.stickers() });
+        return;
+      }
+      if (request.method === "POST") {
+        const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+        const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (!mediaId || !name) {
+          this.json(response, 400, { error: "需要 name 和 mediaId" });
+          return;
+        }
+        this.json(response, 200, { ok: true, sticker: this.host.addSticker(name, mediaId) });
+        return;
+      }
+      if (request.method === "DELETE") {
+        const id = url.searchParams.get("id") ?? "";
+        this.json(response, 200, { ok: this.host.removeSticker(id) });
+        return;
+      }
+    }
+
     // ---- 行为层旋钮（设置页滑块 → 插件轮询读到） ----
     if (route === "/behavior") {
       if (request.method === "GET") {

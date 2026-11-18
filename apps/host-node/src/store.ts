@@ -217,7 +217,13 @@ export class MessageStore {
     `);
     db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
     db.exec(`
-      CREATE TABLE IF NOT EXISTS deco_custom (
+      CREATE TABLE IF NOT EXISTS stickers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      media_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS deco_custom (
       id TEXT PRIMARY KEY,
       kind TEXT NOT NULL,
       name TEXT NOT NULL,
@@ -300,6 +306,24 @@ export class MessageStore {
   deleteMediaRows(ids: string[]): void {
     const statement = this.db.prepare("DELETE FROM media WHERE id = ?");
     for (const id of ids) statement.run(id);
+  }
+
+  /** 表情包：按名字调用。 */
+  listStickers(): { id: string; name: string; mediaId: string; createdAt: number }[] {
+    const rows = this.db
+      .prepare("SELECT id, name, media_id, created_at FROM stickers ORDER BY created_at ASC")
+      .all() as { id: string; name: string; media_id: string; created_at: number }[];
+    return rows.map((row) => ({ id: row.id, name: row.name, mediaId: row.media_id, createdAt: row.created_at }));
+  }
+
+  addSticker(row: { id: string; name: string; mediaId: string; createdAt: number }): void {
+    this.db
+      .prepare("INSERT INTO stickers (id, name, media_id, created_at) VALUES (?, ?, ?, ?)")
+      .run(row.id, row.name, row.mediaId, row.createdAt);
+  }
+
+  removeSticker(id: string): void {
+    this.db.prepare("DELETE FROM stickers WHERE id = ?").run(id);
   }
 
   /** 用户上传的自定义装饰（内置条目之外）。 */

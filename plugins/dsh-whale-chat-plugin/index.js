@@ -69,10 +69,11 @@ function textOfContent(content) {
   return out;
 }
 
-/** 从正文里摘出 [说:…] / [图:…]，返回清理后的文字。 */
+/** 从正文里摘出 [说:…] / [图:…] / [表情:…]，返回清理后的文字。 */
 function extractDirectives(raw) {
   const voice = [];
   const image = [];
+  const stickers = [];
   const text = String(raw ?? '')
     .replace(/\[(?:说|语音)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
       voice.push(inner.trim());
@@ -82,10 +83,14 @@ function extractDirectives(raw) {
       image.push(inner.trim());
       return '';
     })
+    .replace(/\[(?:表情|表情包|sticker)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
+      stickers.push(inner.trim());
+      return '';
+    })
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return { text, voice, image };
+  return { text, voice, image, stickers };
 }
 
 /**
@@ -695,6 +700,48 @@ function start(ctx, config = {}) {
     return null;
   }
 
+  /** 表情包：按名字发给 AI，让它知道有哪些、怎么发。 */
+  async function stickerPrompt() {
+    try {
+      const response = await fetch(api + '/stickers');
+      if (!response.ok) return '';
+      const data = await response.json();
+      const list = (data.stickers ?? []).map((item) => item.name).filter(Boolean);
+      if (list.length === 0) return '';
+      return (
+        '\n\n【表情包】\n' +
+        '你可以发表情包。想在说某句话之后配一张，就在那行后面加 [表情:名字]，系统会真的把图发出去。\n' +
+        '可用：' + list.join('、') + '\n' +
+        '一轮最多一张，不要每句都配。'
+      );
+    } catch {
+      return '';
+    }
+  }
+
+  /** 按名字发表情包。 */
+  async function sendStickerByName(chatId, name) {
+    try {
+      const response = await fetch(api + '/stickers');
+      const data = await response.json();
+      const hit = (data.stickers ?? []).find((item) => item.name === name) ??
+        (data.stickers ?? []).find((item) => item.name.includes(name) || name.includes(item.name));
+      if (!hit) {
+        logLine('没有这个表情包：' + name);
+        return false;
+      }
+      await json('/send-media', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mediaId: hit.mediaId, kind: 'sticker', chatId, name: hit.name, size: 0 }),
+      });
+      return true;
+    } catch (error) {
+      logLine('发表情包失败：' + String(error));
+      return false;
+    }
+  }
+
   // 主机上存的人格优先：设置页改完马上生效，不用动 yml
   async function fetchPersona() {
     try {
@@ -715,7 +762,8 @@ function start(ctx, config = {}) {
 
     const created = !sessions.has(chat.id);
     // 新建会话时才拼人格；已经在聊的会话保持原样
-    const persona = created ? (await fetchPersona()) || config.persona || DEFAULT_PERSONA : '';
+    const basePersona = created ? (await fetchPersona()) || config.persona || DEFAULT_PERSONA : '';
+    const persona = created ? basePersona + (await stickerPrompt()) : '';
     const sessionId = await ensureSession(chat);
     const bucket = { text: '', done: false };
     turns.set(sessionId, bucket);
@@ -743,6 +791,10 @@ function start(ctx, config = {}) {
         return;
       }
       const parsed = extractDirectives(bucket.text);
+      // 表情包：一轮最多一张
+      if (parsed.stickers.length > 0) {
+        await sendStickerByName(chat.id, parsed.stickers[0]);
+      }
       for (const line of parsed.voice) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');

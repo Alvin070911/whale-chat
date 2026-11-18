@@ -221,6 +221,28 @@ export class HostService extends EventEmitter {
     }
   }
 
+  /** 表情包：AI 按名字发。 */
+  stickers(): { id: string; name: string; mediaId: string }[] {
+    return this.store.listStickers();
+  }
+
+  addSticker(name: string, mediaId: string): { id: string; name: string; mediaId: string } {
+    const row = {
+      id: "stk_" + Math.random().toString(36).slice(2, 10),
+      name: name.slice(0, 16),
+      mediaId,
+      createdAt: Date.now(),
+    };
+    this.store.addSticker(row);
+    return { id: row.id, name: row.name, mediaId: row.mediaId };
+  }
+
+  removeSticker(id: string): boolean {
+    const exists = this.store.listStickers().some((item) => item.id === id);
+    if (exists) this.store.removeSticker(id);
+    return exists;
+  }
+
   /** 行为层旋钮：设置页里的滑块存这儿，插件通过 GET /behavior 读。 */
   behaviorPrefs(): Record<string, number> {
     const ai = (this.prefs.ai ?? {}) as Record<string, unknown>;

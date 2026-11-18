@@ -176,6 +176,7 @@ export default function SettingsDialog({
   const [aiSelection, setAiSelection] = useState<DecoSelection | null>(null);
   const [decoTarget, setDecoTarget] = useState<"pc" | "dsh">("pc");
   // 行为层滑块（存 prefs.ai.behavior，插件通过 GET /behavior 读）
+  const [stickers, setStickers] = useState<{ id: string; name: string; mediaId: string }[]>([]);
   const [behavior, setBehavior] = useState<Record<string, number>>({
     ignoreRate: 0.05,
     observeMinMs: 8000,
@@ -211,6 +212,13 @@ export default function SettingsDialog({
       .catch(() => undefined);
   }, []);
 
+  const loadStickers = useCallback(() => {
+    return fetch(getApiBase() + "/stickers")
+      .then((response) => response.json())
+      .then((data: { stickers?: { id: string; name: string; mediaId: string }[] }) => setStickers(data.stickers ?? []))
+      .catch(() => undefined);
+  }, []);
+
   const reloadBehavior = useCallback(() => {
     fetch(getApiBase() + "/behavior")
       .then((response) => response.json())
@@ -226,6 +234,7 @@ export default function SettingsDialog({
     reloadDeco();
     reloadStorage();
     reloadBehavior();
+    void loadStickers();
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
     window.whale?.dshPlugin("status")
       .then((result) => {
@@ -563,6 +572,66 @@ export default function SettingsDialog({
                     </button>
                   );
                 })}
+              </div>
+
+              <div className="dress-title">表情包（AI 按名字发）</div>
+              <div className="deco-actions">
+                <button
+                  className="deco-action"
+                  onClick={async () => {
+                    const input = document.createElement("input");
+                    input.type = "file";
+                    input.accept = "image/png,image/gif,image/webp";
+                    input.onchange = async () => {
+                      const file = input.files?.[0];
+                      if (!file) return;
+                      const name = window.prompt("给这张表情包起个名字（AI 会用它调用）", file.name.replace(/\.[^.]+$/, ""));
+                      if (!name) return;
+                      try {
+                        const api = getApiBase();
+                        const uploaded = await fetch(api + "/upload?name=" + encodeURIComponent(file.name) + "&mime=" + encodeURIComponent(file.type || "image/png"), {
+                          method: "POST",
+                          body: await file.arrayBuffer(),
+                        }).then((r) => r.json());
+                        const created = await fetch(api + "/stickers", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: JSON.stringify({ name, mediaId: uploaded.id }),
+                        });
+                        if (!created.ok) throw new Error(await created.text());
+                        onToast("表情包已添加：" + name);
+                        void loadStickers();
+                      } catch (error) {
+                        onToast("添加失败：" + (error instanceof Error ? error.message : String(error)));
+                      }
+                    };
+                    input.click();
+                  }}
+                >
+                  上传表情包
+                </button>
+              </div>
+              <div className="deco-grid">
+                {stickers.map((item) => (
+                  <button
+                    key={item.id}
+                    className="deco-card"
+                    title="右键删除"
+                    onContextMenu={async (event) => {
+                      event.preventDefault();
+                      if (!window.confirm("删除表情包「" + item.name + "」？")) return;
+                      await fetch(getApiBase() + "/stickers?id=" + encodeURIComponent(item.id), { method: "DELETE" });
+                      void loadStickers();
+                    }}
+                    onClick={() => undefined}
+                  >
+                    <span className="deco-thumb">
+                      <img src={mediaUrl(item.mediaId)} alt="" />
+                    </span>
+                    <span className="deco-name">{item.name}</span>
+                  </button>
+                ))}
+                {stickers.length === 0 && <div className="hint">还没有表情包</div>}
               </div>
 
               <div className="dress-title">聊天背景</div>
