@@ -94,3 +94,56 @@ npm run release                               # 生成 dist/latest.json
 ## 老的 Flutter 版本
 
 现在仍然能连上新栈的主机（协议没变），保留作回退和对照。
+
+## 现在能做什么
+
+**聊天**：文字 / 语音 / 图片 / 视频 / 文件，局域网直连，端到端加密（X25519 + AES-256-GCM）。
+多设备配对，消息带发送者归因。
+
+**装扮**：头像框 / 聊天气泡 / 挂件 / 聊天背景，内置若干套，也支持用户上传自己的
+（气泡按九宫格画、框整张图、背景整图 cover），上传后可删除。
+
+**表情包**：上传时起名字，桌面和手机都能手动点发；AI 也知道有哪些，
+在回复里写 `[表情:名字]` 就会真的把那张图发出去。
+
+**AI 人格**：桌面端九段编辑器（开头三句 / 硬格式 / 称呼 / 怎么说话 / 不许说 / 情绪 / 底线 /
+短语库 / 示例），支持导入导出 `.md`；手机端可整段编辑。
+
+**行为层**：走神不回、观望窗口、手滑打错字、发完撤回、主动开口，全部有开关和数字输入，
+默认值照着"像人不像机器"调。
+
+**其它**：视频压缩（压缩/原图二选一）、聊天记录导出导入、存储占用统计与清理、
+搜索命中高亮、消息列表窗口化。
+
+---
+
+## 怎么构建
+
+```bash
+npm ci
+npm run build:host          # 主机
+npm run build:ui            # 桌面界面
+npm run test                # 协议 + 主机 + 插件（共 35 个用例）
+npm run package             # 打 exe（需要本机装 Inno Setup）
+```
+
+安卓：
+
+```bash
+cd apps/android-kotlin
+./gradlew assembleRelease   # 没有 keystore 时自动用 debug 签名
+```
+
+## 怎么发版
+
+```bash
+# 1. 改版本号：package.json、apps/desktop-ui/package.json、installer/*.iss
+# 2. 提交后打标签
+git tag v0.4.2 && git push origin v0.4.2
+```
+
+打上 `v*` 标签后，GitHub Actions 会自动：跑测试 → 打 Windows 安装包 → 打 APK →
+生成 `latest.json` → 三样一起挂到 Release。客户端检查更新就是读这个 `latest.json`。
+
+---
+
