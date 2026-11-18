@@ -11,6 +11,7 @@ import { ChatBackground } from "./deco/ChatBackground";
 import { normalizeDecoDoc, type DecoCatalog, type DecorationDoc, type DecoSelection } from "./deco/model";
 import { avatarOwnerOf, avatarUrlOf, cropSquareJpeg } from "./deco/avatar";
 import { AvatarPhoto } from "./deco/AvatarPhoto";
+import { PersonaDialog } from "./components/PersonaDialog";
 import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
@@ -63,6 +64,7 @@ export default function App() {
   const [active, setActive] = useState("chat");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
+  const [personaOpen, setPersonaOpen] = useState(false);
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("chat");
   const [contactId, setContactId] = useState<string | null>(null);
@@ -574,7 +576,13 @@ export default function App() {
                   </>
                 )}
                 {isAI && conversation && (
-                  <button className="icon-btn" title="编辑人设" onClick={() => setPersonaFor(conversation.id)}><PencilIcon size={16} /></button>
+                  <button
+              className="icon-btn"
+              title={conversation.kind === "ai" ? "编辑 AI 人格" : "编辑人设"}
+              onClick={() => (conversation.kind === "ai" ? setPersonaOpen(true) : setPersonaFor(conversation.id))}
+            >
+              <PencilIcon size={16} />
+            </button>
                 )}
                 {isAI && conversation && (
                   <button
@@ -799,6 +807,7 @@ export default function App() {
             onClose={() => setTab("chat")}
             onPrefs={setPrefs}
             onToast={showToast}
+            onEditPersona={() => setPersonaOpen(true)}
           />
         )}
 
@@ -980,6 +989,7 @@ export default function App() {
           onClose={() => setDialog(null)}
           onPrefs={setPrefs}
           onToast={showToast}
+          onEditPersona={() => setPersonaOpen(true)}
         />
       )}
 
@@ -1078,6 +1088,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {personaOpen && <PersonaDialog onClose={() => setPersonaOpen(false)} onToast={showToast} />}
 
       {personaFor && (
         <ConversationDialog

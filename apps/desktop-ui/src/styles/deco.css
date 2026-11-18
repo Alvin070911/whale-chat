@@ -470,3 +470,73 @@
   border-color: #6a8cff;
   color: #ffffff;
 }
+
+/* ---- AI 人格编辑 ---- */
+.persona-dialog .dialog-body {
+  max-height: 68vh;
+  overflow: auto;
+}
+.persona-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.persona-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.persona-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.persona-field {
+  display: block;
+}
+.persona-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.persona-label > span:first-child {
+  font-size: 13px;
+  font-weight: 600;
+}
+.persona-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.persona-field textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 9px 11px;
+  border-radius: 9px;
+  /* 跟随主题：浅色对话框里就是白底黑字 */
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.persona-preview {
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.7;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 0;
+  color: var(--text);
+}
+/* 窄屏时对话框铺满 */
+@media (max-width: 860px) {
+  .persona-dialog {
+    width: 96vw !important;
+  }
+}

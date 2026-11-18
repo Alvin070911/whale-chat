@@ -39,3 +39,23 @@ curl -X POST http://127.0.0.1:47802/reply -H "Content-Type: application/json" ^
 
 - 电脑：`%APPDATA%\WhaleChat\whalechat.db`，`conversations` 表 + `messages.chat_id` / `messages.reasoning`
 - 手机：`messages.db` 同结构；会话列表由电脑通过 `conversations` 帧下发并缓存
+
+
+## 人格编辑（设置 → AI → 人格）
+
+分七段编辑，最后拼成一份 Markdown 存到主机 `prefs.ai.persona`：
+
+| 段 | 作用 |
+|---|---|
+| 开头三句 | 它是谁、你是谁、不是什么（不写这段模型会滑回助手腔） |
+| 称呼 | 什么时候叫你、叫几次 |
+| 怎么说话 | 长度、标点、口头禅——决定 80% 的体感 |
+| 不许说 | 反向清单，至少 10 条 |
+| 情绪 | 被夸/被怼/不懂/烦了各给一句具体反应 |
+| 底线 | 不装懂、不承诺、不编 |
+| 格式要求 | 不要旁白、不要署名 |
+
+- **下载参考模板**：`GET /persona/template`，一份带解释和最小可用版的 .md
+- **导入 .md**：按 `【段名】` 拆回各个输入框
+- 保存后写进主机偏好；DSH 插件在**新建会话**时拉 `GET /persona` 用它，
+  已经在聊的会话要重开才换

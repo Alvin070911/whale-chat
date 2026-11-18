@@ -221,6 +221,20 @@ export class HostService extends EventEmitter {
     }
   }
 
+  /** AI 的人格（系统提示）。空字符串表示用插件自带的那份。 */
+  personaMarkdown(): string {
+    const ai = (this.prefs.ai ?? {}) as Record<string, unknown>;
+    return typeof ai.persona === "string" ? ai.persona : "";
+  }
+
+  savePersona(markdown: string): void {
+    const ai = { ...((this.prefs.ai ?? {}) as Record<string, unknown>) };
+    // 限个长度，避免有人把整本书贴进来
+    ai.persona = markdown.slice(0, 20000);
+    this.savePrefs({ ai } as never);
+    log(this.paths, "人格已更新，长度 " + String(ai.persona).length);
+  }
+
   /** 导出聊天记录：json 给机器，html 给人看。 */
   exportChats(chatId: string | null, format: "json" | "html"): unknown {
     const conversations = this.store.conversations();

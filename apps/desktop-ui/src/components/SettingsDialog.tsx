@@ -67,6 +67,7 @@ export default function SettingsDialog({
   health,
   prefs,
   onClose,
+  onEditPersona,
   onPrefs,
   onToast,
   inline = false,
@@ -74,6 +75,7 @@ export default function SettingsDialog({
   health: Health | null;
   prefs: Prefs;
   onClose: () => void;
+  onEditPersona?: () => void;
   onPrefs: (prefs: Prefs) => void;
   onToast: (text: string) => void;
   /** 作为整页使用时不套弹窗外壳 */
@@ -540,6 +542,23 @@ export default function SettingsDialog({
 
           {tab === "ai" && (
             <>
+              <div className="dress-title">人格</div>
+              <div className="row between">
+                <div>
+                  <div style={{ fontSize: 13 }}>大肥鱼的性格和说话方式</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
+                    分七段编辑，也可以导入 .md；改完对新会话立刻生效
+                  </div>
+                </div>
+                <div className="row">
+                  <a className="deco-action" href={getApiBase() + "/persona/template"} download>
+                    下载参考模板
+                  </a>
+                  <button className="btn" onClick={() => onEditPersona?.()}>
+                    编辑人格
+                  </button>
+                </div>
+              </div>
               <div className="field">
                 <label>一次最多几条消息：{maxBubbles} 条</label>
                 <input

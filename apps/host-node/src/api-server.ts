@@ -229,6 +229,38 @@ export class LocalApiServer {
       return;
     }
 
+    // ---- 人格（AI 的系统提示） ----
+    if (route === "/persona") {
+      if (request.method === "GET") {
+        this.json(response, 200, { markdown: this.host.personaMarkdown() });
+        return;
+      }
+      if (request.method === "POST") {
+        const body = JSON.parse((await readBody(request)).toString("utf8")) as { markdown?: string };
+        const markdown = typeof body.markdown === "string" ? body.markdown : "";
+        this.host.savePersona(markdown);
+        this.json(response, 200, { ok: true, length: markdown.length });
+        return;
+      }
+    }
+
+    if (request.method === "GET" && route === "/persona/template") {
+      const file = path.join(this.host.decoDir, "..", "persona", "persona-template.md");
+      try {
+        const data = readFileSync(file);
+        response.writeHead(200, {
+          "content-type": "text/markdown; charset=utf-8",
+          "content-disposition": 'attachment; filename="persona-template.md"',
+          "content-length": String(data.byteLength),
+          "cache-control": "no-store",
+        });
+        response.end(data);
+      } catch {
+        this.json(response, 404, { error: "模板还没生成" });
+      }
+      return;
+    }
+
     // ---- 存储占用 / 清理 ----
     if (route === "/storage") {
       if (request.method === "GET") {

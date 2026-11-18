@@ -515,12 +515,27 @@ function start(ctx, config = {}) {
     logLine('回复 ' + chatId + '：' + bubbles.join(' / ').slice(0, 80));
   }
 
+  // 主机上存的人格优先：设置页改完马上生效，不用动 yml
+  async function fetchPersona() {
+    try {
+      const response = await fetch(api + '/persona');
+      if (!response.ok) return '';
+      const data = await response.json();
+      const text = typeof data?.markdown === 'string' ? data.markdown.trim() : '';
+      return text;
+    } catch {
+      return '';
+    }
+  }
+
   async function handle(chat, message) {
     const content = message?.payload?.text;
     if (!content) return;
     if (await handleCommand(chat.id, content)) return;
 
     const created = !sessions.has(chat.id);
+    // 新建会话时才拼人格；已经在聊的会话保持原样
+    const persona = created ? (await fetchPersona()) || config.persona || DEFAULT_PERSONA : '';
     const sessionId = await ensureSession(chat);
     const bucket = { text: '', done: false };
     turns.set(sessionId, bucket);
@@ -533,7 +548,7 @@ function start(ctx, config = {}) {
           content: [
             {
               type: 'text',
-              text: created ? (config.persona || DEFAULT_PERSONA) + '\n\n主人说：\n' + content : content,
+              text: created ? persona + '\n\n主人说：\n' + content : content,
             },
           ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
