@@ -229,6 +229,23 @@ export class LocalApiServer {
       return;
     }
 
+    // ---- 行为层旋钮（设置页滑块 → 插件轮询读到） ----
+    if (route === "/behavior") {
+      if (request.method === "GET") {
+        this.json(response, 200, this.host.behaviorPrefs());
+        return;
+      }
+      if (request.method === "POST") {
+        const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+        const patch: Record<string, number> = {};
+        for (const [key, value] of Object.entries(body)) {
+          if (typeof value === "number") patch[key] = value;
+        }
+        this.json(response, 200, this.host.saveBehaviorPrefs(patch));
+        return;
+      }
+    }
+
     // ---- 人格（AI 的系统提示） ----
     if (route === "/persona") {
       if (request.method === "GET") {

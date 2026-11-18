@@ -638,12 +638,20 @@ function start(ctx, config = {}) {
   }
 
   async function reply(chatId, text) {
-    const bubbles = formatOutgoing(text, { maxBubbles, maxChars });
+    const live = (await currentBehavior()) ?? {};
+    const bubbles = formatOutgoing(text, {
+      maxBubbles: Number(live.maxBubbles ?? maxBubbles),
+      maxChars: Number(live.maxChars ?? maxChars),
+    });
+    const typo = Number(live.typoRate ?? typoRate);
+    const recall = Number(live.recallRate ?? recallRate);
+    const gapMin = Number(live.gapMinMs ?? gapMinMs);
+    const gapMax = Number(live.gapMaxMs ?? gapMaxMs);
     for (let index = 0; index < bubbles.length; index += 1) {
       // 打字是需要时间的：条与条之间留 1.2~3 秒，别一次性糊出去
-      if (index > 0) await sleep(gapMinMs + Math.random() * Math.max(200, gapMaxMs - gapMinMs));
+      if (index > 0) await sleep(gapMin + Math.random() * Math.max(200, gapMax - gapMin));
       // 故意打错一个字：完美的文字本身就是破绽
-      const outgoing = applyTypo(bubbles[index], typoRate);
+      const outgoing = applyTypo(bubbles[index], typo);
       if (outgoing !== bubbles[index]) logLine('手滑：' + bubbles[index] + ' -> ' + outgoing);
       const sent = await json('/reply', {
         method: 'POST',
@@ -651,7 +659,7 @@ function start(ctx, config = {}) {
         body: JSON.stringify({ chatId, text: outgoing }),
       });
       // 发出去又撤回来
-      if (shouldRecall(recallRate) && sent?.message?.id) {
+      if (shouldRecall(recall) && sent?.message?.id) {
         const waitRecall = 700 + Math.random() * 1400;
         await sleep(waitRecall);
         try {
@@ -667,6 +675,24 @@ function start(ctx, config = {}) {
       }
     }
     logLine('回复 ' + chatId + '：' + bubbles.join(' / ').slice(0, 80));
+  }
+
+  // 行为层旋钮：设置页滑块的优先级高于 yml，读一次缓存 10 秒
+  let behaviorCache = { at: 0, value: null };
+  async function currentBehavior() {
+    const now = Date.now();
+    if (behaviorCache.value && now - behaviorCache.at < 10000) return behaviorCache.value;
+    try {
+      const response = await fetch(api + '/behavior');
+      if (response.ok) {
+        behaviorCache = { at: now, value: await response.json() };
+        return behaviorCache.value;
+      }
+    } catch {
+      // 读不到就用 yml 里的
+    }
+    behaviorCache = { at: now, value: null };
+    return null;
   }
 
   // 主机上存的人格优先：设置页改完马上生效，不用动 yml
@@ -885,13 +911,18 @@ function start(ctx, config = {}) {
 
       // 指令永远立即执行，不做拟人化处理
       if (!text.startsWith('/')) {
+        const live = await currentBehavior();
+        const ignore = Number(live?.ignoreRate ?? ignoreRate);
         // 选择性沉默：真人有 5% 的时候就是没看见
-        if (shouldIgnore(ignoreRate)) {
-          logLine('这次先不回（' + Math.round(ignoreRate * 100) + '% 概率）');
+        if (shouldIgnore(ignore)) {
+          logLine('这次先不回（' + Math.round(ignore * 100) + '% 概率）');
           return;
         }
         // 观望窗口：看到消息先缓一会儿，不是条件反射
-        const wait = observeDelay(observeMinMs, observeMaxMs);
+        const wait = observeDelay(
+          Number(live?.observeMinMs ?? observeMinMs),
+          Number(live?.observeMaxMs ?? observeMaxMs),
+        );
         if (wait > 0) {
           logLine('等 ' + Math.round(wait / 1000) + ' 秒再回');
           await sleep(wait);
@@ -960,11 +991,17 @@ function start(ctx, config = {}) {
           proactiveState.dayKey = dayKey;
           proactiveState.count = 0;
         }
-        if (!canSpeakProactively(proactiveState, now, proactive)) continue;
+        const live = (await currentBehavior()) ?? {};
+        const settings = {
+          maxPerDay: Number(live.proactiveMaxPerDay ?? proactive.maxPerDay),
+          minGapMs: Number(live.proactiveMinGapMs ?? proactive.minGapMs),
+          idleMs: Number(live.proactiveIdleMs ?? proactive.idleMs),
+        };
+        if (!canSpeakProactively(proactiveState, now, settings)) continue;
         for (const chat of chatMeta.values()) {
           if (chat.kind !== 'ai') continue;
           const last = lastUserAt.get(chat.id) ?? 0;
-          if (now - last < proactive.idleMs) continue;
+          if (now - last < settings.idleMs) continue;
           // 有由头才开口：给时间节点当证据卡，没有就少说
           const clock = new Date(now);
           const hour = clock.getHours();

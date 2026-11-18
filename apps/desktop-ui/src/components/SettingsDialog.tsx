@@ -110,6 +110,18 @@ export default function SettingsDialog({
   const [selection, setSelection] = useState<DecoSelection | null>(null);
   const [aiSelection, setAiSelection] = useState<DecoSelection | null>(null);
   const [decoTarget, setDecoTarget] = useState<"pc" | "dsh">("pc");
+  // 行为层滑块（存 prefs.ai.behavior，插件通过 GET /behavior 读）
+  const [behavior, setBehavior] = useState<Record<string, number>>({
+    ignoreRate: 0.05,
+    observeMinMs: 8000,
+    observeMaxMs: 25000,
+    typoRate: 0.03,
+    recallRate: 0.02,
+    proactiveMaxPerDay: 2,
+    proactiveMinGapMs: 3600000,
+    proactiveIdleMs: 2700000,
+    maxChars: 30,
+  });
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [motion, setMotionState] = useState<"auto" | "full" | "reduced">(
     ((prefs as { motion?: string }).motion as "auto" | "full" | "reduced") ?? "auto",
@@ -134,6 +146,13 @@ export default function SettingsDialog({
       .catch(() => undefined);
   }, []);
 
+  const reloadBehavior = useCallback(() => {
+    fetch(getApiBase() + "/behavior")
+      .then((response) => response.json())
+      .then((data: Record<string, number>) => setBehavior((current) => ({ ...current, ...data })))
+      .catch(() => undefined);
+  }, []);
+
   const reloadStorage = useCallback(() => {
     api.storageStats().then(setStorage).catch(() => setStorage(null));
   }, []);
@@ -141,6 +160,7 @@ export default function SettingsDialog({
   useEffect(() => {
     reloadDeco();
     reloadStorage();
+    reloadBehavior();
     window.whale?.loginItemState().then(setAutoStart).catch(() => undefined);
     window.whale?.dshPlugin("status")
       .then((result) => {
@@ -219,13 +239,19 @@ export default function SettingsDialog({
         accent,
         bubbleRadius: radius,
         fontSize,
-        ai: { maxBubbles, bubbleDelayMs: delay, showReasoning: reasoning },
+        ai: { maxBubbles, bubbleDelayMs: delay, showReasoning: reasoning, behavior },
         quiet: { from: quietFrom, to: quietTo },
         updateFeed: feed.trim(),
         motion,
         decoEnabled: decoOn,
       } as Prefs);
       if (window.whale) await window.whale.setLoginItem(autoStart);
+      // 行为层单独写一份，插件直接读这个，不用重启
+      await fetch(getApiBase() + "/behavior", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(behavior),
+      }).catch(() => undefined);
       onPrefs(result.prefs);
       onToast("设置已保存");
       onClose();
@@ -542,6 +568,38 @@ export default function SettingsDialog({
 
           {tab === "ai" && (
             <>
+              <div className="dress-title">拟人（行为层）</div>
+              <div className="hint" style={{ textAlign: "left", marginBottom: 8 }}>
+                制造"不完美"：会走神、会犹豫、会手滑、会撤回。改完点保存，插件 10 秒内生效。
+              </div>
+              {(
+                [
+                  ["ignoreRate", "走神不回", 0, 0.2, 0.01, (v) => Math.round(v * 100) + "%"],
+                  ["observeMinMs", "观望最短", 0, 20000, 500, (v) => v / 1000 + " 秒"],
+                  ["observeMaxMs", "观望最长", 0, 40000, 500, (v) => v / 1000 + " 秒"],
+                  ["typoRate", "手滑打错字", 0, 0.1, 0.01, (v) => Math.round(v * 100) + "%"],
+                  ["recallRate", "发完撤回", 0, 0.1, 0.01, (v) => Math.round(v * 100) + "%"],
+                  ["proactiveMaxPerDay", "主动开口 / 天", 0, 6, 1, (v) => (v === 0 ? "关闭" : v + " 次")],
+                  ["proactiveMinGapMs", "两次主动间隔", 600000, 7200000, 300000, (v) => Math.round(v / 60000) + " 分钟"],
+                  ["proactiveIdleMs", "安静多久才主动", 600000, 7200000, 300000, (v) => Math.round(v / 60000) + " 分钟"],
+                  ["maxChars", "单条字数上限", 10, 80, 5, (v) => v + " 字"],
+                ] as [string, string, number, number, number, (value: number) => string][]
+              ).map(([key, label, min, max, step, format]) => (
+                <div className="field" key={key}>
+                  <label>
+                    {label}：{format(behavior[key] ?? min)}
+                  </label>
+                  <input
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={behavior[key] ?? min}
+                    onChange={(event) => setBehavior((current) => ({ ...current, [key]: Number(event.target.value) }))}
+                  />
+                </div>
+              ))}
+
               <div className="dress-title">人格</div>
               <div className="row between">
                 <div>

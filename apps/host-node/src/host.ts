@@ -221,6 +221,43 @@ export class HostService extends EventEmitter {
     }
   }
 
+  /** 行为层旋钮：设置页里的滑块存这儿，插件通过 GET /behavior 读。 */
+  behaviorPrefs(): Record<string, number> {
+    const ai = (this.prefs.ai ?? {}) as Record<string, unknown>;
+    const raw = (ai.behavior ?? {}) as Record<string, number>;
+    const defaults: Record<string, number> = {
+      ignoreRate: 0.05,
+      observeMinMs: 8000,
+      observeMaxMs: 25000,
+      typoRate: 0.03,
+      recallRate: 0.02,
+      proactiveMaxPerDay: 2,
+      proactiveMinGapMs: 3600000,
+      proactiveIdleMs: 2700000,
+      maxBubbles: 3,
+      maxChars: 30,
+      gapMinMs: 1200,
+      gapMaxMs: 3000,
+    };
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === "number" && Number.isFinite(value)) defaults[key] = value;
+    }
+    return defaults;
+  }
+
+  saveBehaviorPrefs(patch: Record<string, number>): Record<string, number> {
+    const ai = { ...((this.prefs.ai ?? {}) as Record<string, unknown>) };
+    const current = { ...this.behaviorPrefs() };
+    for (const [key, value] of Object.entries(patch)) {
+      if (typeof value === "number" && Number.isFinite(value)) {
+        current[key] = Math.max(0, Math.min(86400000, value));
+      }
+    }
+    ai.behavior = current;
+    this.savePrefs({ ai } as never);
+    return current;
+  }
+
   /** AI 的人格（系统提示）。空字符串表示用插件自带的那份。 */
   personaMarkdown(): string {
     const ai = (this.prefs.ai ?? {}) as Record<string, unknown>;
