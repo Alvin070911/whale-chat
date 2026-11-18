@@ -17,5 +17,6 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build:host
       - run: npm run test
+      - run: npx vitest run --root plugins/dsh-whale-chat-plugin
       - run: npm run build:ui
       - run: node scripts/check-css.mjs

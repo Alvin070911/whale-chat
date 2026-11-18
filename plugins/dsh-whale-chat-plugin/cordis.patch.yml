@@ -4,8 +4,11 @@
       config:
         api: 'http://127.0.0.1:47802'
         pollMs: 2000
-        maxBubbles: 12
-        bubbleDelayMs: 900
+        # ---- 发言格式（对齐《NapCat 拟人化》的数值化约束）----
+        maxBubbles: 3        # 一轮最多几条；1~2 条最像真人
+        maxChars: 30         # 单条最多几个字，超了在句读处切开
+        gapMinMs: 1200       # 条与条之间的最小间隔
+        gapMaxMs: 3000       # 最大间隔（打字是要时间的）
         showReasoning: true
         # 语音引擎：edge（快，8 个中文音色）| gptsovits（流萤克隆音色，CPU 上一句约 2 分钟）
         ttsEngine: 'edge'

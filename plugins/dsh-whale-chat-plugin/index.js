@@ -88,20 +88,82 @@ function extractDirectives(raw) {
   return { text, voice, image };
 }
 
-/** 抹掉 markdown，按行拆气泡。 */
-function toBubbles(raw, maxBubbles) {
-  let text = String(raw ?? '').trim();
+/**
+ * 发送格式：对齐《NapCat 拟人化》里那套「用具体杀死抽象」的做法。
+ *
+ * 硬规则（客户端渲染不了、或者一眼 AI 味的东西，一律在这里抹掉）：
+ *  1. Markdown 全部清掉——** * # ` [文字](url) > - 这些在聊天窗口里是乱码
+ *  2. 动作描写、括号旁白、星号动作清掉
+ *  3. 按行拆条；一行太长就在句读处再切一刀
+ *  4. 去掉句尾的「。」（聊天里不写句号）
+ *  5. 单条不超过 maxChars，整轮不超过 maxBubbles
+ */
+export function formatOutgoing(raw, options = {}) {
+  const maxBubbles = Math.max(1, Math.min(6, Number(options.maxBubbles ?? 3)));
+  const maxChars = Math.max(8, Math.min(120, Number(options.maxChars ?? 30)));
+
+  let text = String(raw ?? '');
+  // 代码块整段丢掉：聊天里不会有人贴代码块
   text = text.replace(/```[\s\S]*?```/g, ' ');
-  text = text.replace(/^\s*#{1,6}\s*/gm, '');
-  text = text.replace(/\*\*|__|\*/g, '');
+  // 先清 Markdown 标记（**加粗** 要在这里降级成普通文字）
+  text = text.replace(/^\s{0,3}#{1,6}\s*/gm, '');
+  text = text.replace(/^\s{0,3}>\s?/gm, '');
+  text = text.replace(/^\s{0,3}[-*+]\s+/gm, '');
+  text = text.replace(/^\s{0,3}\d{1,2}[.、)]\s+/gm, '');
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
+  text = text.replace(/\*\*|__|~~/g, '');
   text = text.replace(/`/g, '');
-  const parts = text
+  // 再清动作 / 旁白：*摇头* （小声） [叹气]
+  text = text.replace(/\*[^*\n]{1,24}\*/g, ' ');
+  text = text.replace(/[（(][^）)\n]{1,30}[）)]/g, ' ');
+  text = text.replace(/\[[^\]\n]{1,12}\]/g, ' ');
+  text = text.replace(/\s+$/gm, '');
+
+  const rows = text
     .split(/\r?\n/)
-    .map((s) => s.trim())
+    .map((line) => line.trim())
     .filter(Boolean);
-  const cap = Math.max(1, Math.min(12, Number(maxBubbles) || 12));
-  if (parts.length <= cap) return parts;
-  return [...parts.slice(0, cap - 1), parts.slice(cap - 1).join('\n')];
+
+  // 一行太长就在句读处切；一行里本来只有一句就不动
+  const pieces = [];
+  for (const row of rows) {
+    if (row.length <= maxChars) {
+      pieces.push(row);
+      continue;
+    }
+    const chunks = row
+      .split(/(?<=[。！？!?～~…])/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (chunks.length === 0) {
+      pieces.push(row.slice(0, maxChars));
+      continue;
+    }
+    let buffer = '';
+    for (const chunk of chunks) {
+      if ((buffer + chunk).length > maxChars && buffer) {
+        pieces.push(buffer);
+        buffer = chunk;
+      } else {
+        buffer += chunk;
+      }
+    }
+    if (buffer) pieces.push(buffer);
+  }
+
+  const cleaned = pieces
+    .map((line) => line.replace(/[。]+$/, '').replace(/\s{2,}/g, ' ').trim())
+    .filter(Boolean);
+
+  if (cleaned.length === 0) return [];
+  if (cleaned.length <= maxBubbles) return cleaned.slice(0, maxBubbles);
+  // 超了就把尾部并成一条，别把话截断
+  return [...cleaned.slice(0, maxBubbles - 1), cleaned.slice(maxBubbles - 1).join(' ')];
+}
+
+/** 兼容老调用：抹掉 markdown 后按行拆。 */
+function toBubbles(raw, maxBubbles) {
+  return formatOutgoing(raw, { maxBubbles: maxBubbles ?? 3, maxChars: 30 });
 }
 
 export function apply(ctx, config = {}) {
@@ -115,8 +177,11 @@ export function apply(ctx, config = {}) {
 function start(ctx, config = {}) {
   const api = String(config.api ?? 'http://127.0.0.1:47802').replace(/\/$/, '');
   const pollMs = Math.max(500, Number(config.pollMs ?? 2000));
-  const maxBubbles = Number(config.maxBubbles ?? 12);
-  const bubbleDelayMs = Number(config.bubbleDelayMs ?? 900);
+  // 发言格式：一轮最多几条、单条最多几个字、条与条之间隔多久
+  const maxBubbles = Number(config.maxBubbles ?? 3);
+  const maxChars = Number(config.maxChars ?? 30);
+  const gapMinMs = Number(config.gapMinMs ?? config.bubbleDelayMs ?? 1200);
+  const gapMaxMs = Number(config.gapMaxMs ?? Math.max(gapMinMs, 3000));
   const showReasoning = config.showReasoning !== false;
   const turnTimeoutMs = Number(config.turnTimeoutMs ?? 120000);
   // 语音：edge-tts（默认晓晓），失败退回系统 SAPI
@@ -503,9 +568,10 @@ function start(ctx, config = {}) {
   }
 
   async function reply(chatId, text) {
-    const bubbles = toBubbles(text, maxBubbles);
+    const bubbles = formatOutgoing(text, { maxBubbles, maxChars });
     for (let index = 0; index < bubbles.length; index += 1) {
-      if (index > 0) await sleep(bubbleDelayMs + Math.random() * Math.max(400, bubbleDelayMs));
+      // 打字是需要时间的：条与条之间留 1.2~3 秒，别一次性糊出去
+      if (index > 0) await sleep(gapMinMs + Math.random() * Math.max(200, gapMaxMs - gapMinMs));
       await json('/reply', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
