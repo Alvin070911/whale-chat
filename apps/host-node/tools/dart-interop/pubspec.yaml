@@ -1,9 +1,0 @@
-name: whale_interop
-description: Node 主机的 Dart 端互通验证
-publish_to: none
-version: 0.1.0
-environment:
-  sdk: ">=3.5.0 <4.0.0"
-dependencies:
-  whale_protocol:
-    path: ../../../../packages/protocol
