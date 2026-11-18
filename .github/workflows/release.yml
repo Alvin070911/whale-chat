@@ -22,15 +22,25 @@ jobs:
           node -v
           npm -v
           git log -1 --oneline
-      - run: npm ci --no-audit --no-fund
-      - name: 构建协议包（CI 新克隆没有 dist，测试会 import 不到）
-        run: npm run build --workspace @whale/protocol-ts
-      - name: 单元测试
-        run: npm run test
-      - name: 构建 host
-        run: npm run build:host
-      - name: 构建界面
-        run: npm run build:ui
+      - name: 构建（失败时把日志尾巴打进注解）
+        shell: pwsh
+        run: |
+          function Invoke-Step([string]$name, [string]$command) {
+            Write-Host "::group::$name"
+            $output = & cmd /c "$command 2>&1" | Tee-Object -Variable lines
+            $code = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            if ($code -ne 0) {
+              $tail = ($lines | Select-Object -Last 10) -join " ⏎ "
+              Write-Host "::error::$name 失败 (code=$code) :: $tail"
+              throw "$name failed"
+            }
+          }
+          Invoke-Step "npm ci" "npm ci --no-audit --no-fund"
+          Invoke-Step "protocol build" "npm run build --workspace @whale/protocol-ts"
+          Invoke-Step "test" "npm run test"
+          Invoke-Step "host build" "npm run build:host"
+          Invoke-Step "ui build" "npm run build:ui"
       - name: 安装 Inno Setup
         run: choco install innosetup --no-progress -y
       - name: 定位并打包
@@ -41,7 +51,12 @@ jobs:
           if (-not $iscc) { throw "没找到 ISCC.exe" }
           "ISCC: " + $iscc.FullName
           $env:WHALE_ISCC = $iscc.FullName
-          npm run package
+          $out = & cmd /c "npm run package 2>&1" | Tee-Object -Variable lines
+          if ($LASTEXITCODE -ne 0) {
+            $tail = ($lines | Select-Object -Last 10) -join " ⏎ "
+            Write-Host "::error::npm run package 失败 :: $tail"
+            throw "package failed"
+          }
       - name: 生成 latest.json
         run: node scripts/release.mjs
       - uses: actions/upload-artifact@v4
