@@ -214,6 +214,18 @@ export class LocalApiServer {
       }
     }
 
+    // ---- 导入聊天记录（吃 /export 出来的 JSON） ----
+    if (request.method === "POST" && route === "/import") {
+      try {
+        const raw = (await readBody(request, 100 * 1024 * 1024)).toString("utf8");
+        const payload = JSON.parse(raw) as Record<string, unknown>;
+        this.json(response, 200, { ok: true, ...this.host.importChats(payload) });
+      } catch (error) {
+        this.json(response, 400, { error: "JSON 读不动：" + String(error) });
+      }
+      return;
+    }
+
     // ---- 导出聊天记录 ----
     if (request.method === "GET" && route === "/export") {
       const format = url.searchParams.get("format") === "html" ? "html" : "json";

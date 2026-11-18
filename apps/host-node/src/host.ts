@@ -294,6 +294,54 @@ export class HostService extends EventEmitter {
     log(this.paths, "人格已更新，长度 " + String(ai.persona).length);
   }
 
+  /** 导入导出的 JSON：按会话合并，跳过已存在的消息 id。 */
+  importChats(payload: { conversations?: { id?: string; title?: string; kind?: string; messages?: unknown[] }[] }): {
+    conversations: number;
+    messages: number;
+    skipped: number;
+  } {
+    let conversations = 0;
+    let messages = 0;
+    let skipped = 0;
+    for (const chat of payload.conversations ?? []) {
+      const id = typeof chat.id === "string" ? chat.id : "";
+      if (!id) continue;
+      const existing = this.store.conversations().find((item) => item.id === id);
+      if (!existing) {
+        this.store.saveConversation({
+          id,
+          title: chat.title || "导入的会话",
+          kind: (chat.kind as "chat" | "ai" | "group") || "chat",
+          role: "",
+          updatedAt: Date.now(),
+        });
+        conversations += 1;
+      }
+      for (const raw of chat.messages ?? []) {
+        const message = raw as { id?: string; sender?: string; ts?: number; payload?: unknown; type?: string };
+        if (!message?.id || !message.ts) {
+          skipped += 1;
+          continue;
+        }
+        if (this.store.messageExists(message.id)) {
+          skipped += 1;
+          continue;
+        }
+        this.store.insertImported({
+          id: message.id,
+          chatId: id,
+          sender: message.sender || "pc",
+          ts: Number(message.ts),
+          type: message.type || "text",
+          payload: (message.payload ?? {}) as Record<string, unknown>,
+        });
+        messages += 1;
+      }
+    }
+    log(this.paths, "导入完成：会话 +" + conversations + " 消息 +" + messages + " 跳过 " + skipped);
+    return { conversations, messages, skipped };
+  }
+
   /** 导出聊天记录：json 给机器，html 给人看。 */
   exportChats(chatId: string | null, format: "json" | "html"): unknown {
     const conversations = this.store.conversations();

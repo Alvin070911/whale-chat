@@ -308,6 +308,29 @@ export class MessageStore {
     for (const id of ids) statement.run(id);
   }
 
+  /** 导入用：这条消息是不是已经有了。 */
+  messageExists(id: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE id = ?").get(id);
+  }
+
+  /** 导入用：按原 id / 时间戳插一条。 */
+  insertImported(row: {
+    id: string;
+    chatId: string;
+    sender: string;
+    ts: number;
+    type: string;
+    payload: Record<string, unknown>;
+  }): void {
+    const seqRow = this.db.prepare("SELECT MAX(seq) AS m FROM messages").get() as { m: number | null } | undefined;
+    const seq = Number(seqRow?.m ?? 0) + 1;
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'sent')",
+      )
+      .run(row.id, row.chatId, row.sender, row.ts, seq, row.type, JSON.stringify(row.payload));
+  }
+
   /** 表情包：按名字调用。 */
   listStickers(): { id: string; name: string; mediaId: string; createdAt: number }[] {
     const rows = this.db

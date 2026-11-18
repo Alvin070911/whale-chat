@@ -1106,6 +1106,42 @@ export default function SettingsDialog({
                 >
                   导出 HTML
                 </button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    const input = document.createElement("input");
+                    input.type = "file";
+                    input.accept = ".json,application/json";
+                    input.onchange = async () => {
+                      const file = input.files?.[0];
+                      if (!file) return;
+                      if (!window.confirm("导入 " + file.name + "？已存在的消息会自动跳过。")) return;
+                      try {
+                        const response = await fetch(getApiBase() + "/import", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: await file.text(),
+                        });
+                        const result = (await response.json()) as {
+                          conversations?: number;
+                          messages?: number;
+                          skipped?: number;
+                          error?: string;
+                        };
+                        if (result.error) throw new Error(result.error);
+                        onToast(
+                          "导入完成：会话 +" + (result.conversations ?? 0) + "，消息 +" + (result.messages ?? 0) +
+                            "，跳过 " + (result.skipped ?? 0),
+                        );
+                      } catch (error) {
+                        onToast("导入失败：" + (error instanceof Error ? error.message : String(error)));
+                      }
+                    };
+                    input.click();
+                  }}
+                >
+                  导入 JSON
+                </button>
               </div>
             </div>
 
