@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { IncomingFile } from "../types";
-import { api } from "../api";
+import { api, mediaUrl } from "../api";
 import { compressVideo } from "../media/compress";
 import { bytes } from "../format";
 import { CloseIcon, MicIcon, PaperclipIcon, SendIcon } from "../Icons";
@@ -73,8 +73,25 @@ export default function Composer({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("");
+  const [stickers, setStickers] = useState<{ id: string; name: string; mediaId: string }[]>([]);
+
+
   const [focused, setFocused] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  // 表情包：面板打开时拉一次
+  useEffect(() => {
+    if (!panelOpen) return;
+    let cancelled = false;
+    api
+      .stickers()
+      .then((list) => {
+        if (!cancelled) setStickers(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [panelOpen]);
   const sendRef = useRef<HTMLButtonElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -423,6 +440,33 @@ export default function Composer({
                 </button>
               ))}
             </div>
+            {stickers.length > 0 && (
+              <div className="sticker-row">
+                {stickers.map((item) => (
+                  <button
+                    key={item.id}
+                    title={item.name}
+                    onClick={async () => {
+                      try {
+                        await api.sendMedia({
+                          mediaId: item.mediaId,
+                          kind: "sticker",
+                          name: item.name,
+                          size: 0,
+                          chatId,
+                        });
+                        setPanelOpen(false);
+                        onSent();
+                      } catch (error) {
+                        onToast("发失败：" + (error instanceof Error ? error.message : String(error)));
+                      }
+                    }}
+                  >
+                    <img src={mediaUrl(item.mediaId)} alt={item.name} />
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="composer-hint" style={{ marginTop: 6 }}>
               <span>点一下插进输入框</span>
               <span>文件也可以直接拖进来</span>
