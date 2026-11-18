@@ -166,6 +166,62 @@ function toBubbles(raw, maxBubbles) {
   return formatOutgoing(raw, { maxBubbles: maxBubbles ?? 3, maxChars: 30 });
 }
 
+
+/* ---------------- 行为层：制造"不完美" ----------------
+ * 拟人感的第一性原理不是"更像人"，而是"不像机器"。
+ * 机器有四个特征：有求必应、即时响应、长度均匀、零失误。
+ * 下面这几条专门对着这四个特征来。
+ */
+
+/** 值不值得回：真人有 5% 的时候就是没看见。 */
+export function shouldIgnore(rate, random = Math.random) {
+  return random() < Math.max(0, Math.min(0.5, Number(rate) || 0));
+}
+
+/** 观望窗口：看到消息先缓一会儿，不是条件反射。 */
+export function observeDelay(minMs, maxMs, random = Math.random) {
+  const min = Math.max(0, Number(minMs) || 0);
+  const max = Math.max(min, Number(maxMs) || 0);
+  return Math.round(min + random() * (max - min));
+}
+
+/**
+ * 故意打错一个字：把相邻两个字换个位置。
+ * 只在中段动，不碰开头和结尾；标点、空格、emoji 不碰。
+ */
+export function applyTypo(text, rate, random = Math.random) {
+  const source = String(text ?? '');
+  if (source.length < 4) return source;
+  if (random() >= Math.max(0, Math.min(0.2, Number(rate) || 0))) return source;
+  const chars = [...source];
+  const isPlain = (ch) => /[\u4e00-\u9fa5a-zA-Z0-9]/.test(ch);
+  const spots = [];
+  for (let i = 1; i < chars.length - 2; i += 1) {
+    if (isPlain(chars[i]) && isPlain(chars[i + 1]) && chars[i] !== chars[i + 1]) spots.push(i);
+  }
+  if (spots.length === 0) return source;
+  const at = spots[Math.floor(random() * spots.length) % spots.length];
+  [chars[at], chars[at + 1]] = [chars[at + 1], chars[at]];
+  return chars.join('');
+}
+
+/** 发出去又撤回来。 */
+export function shouldRecall(rate, random = Math.random) {
+  return random() < Math.max(0, Math.min(0.2, Number(rate) || 0));
+}
+
+/** 主动开口的当日额度。 */
+export function canSpeakProactively(state, now, options) {
+  const maxPerDay = Math.max(0, Number(options.maxPerDay) || 0);
+  if (maxPerDay === 0) return false;
+  const sameDay = state.dayKey === new Date(now).toDateString();
+  const used = sameDay ? state.count || 0 : 0;
+  if (used >= maxPerDay) return false;
+  const gap = Math.max(60000, Number(options.minGapMs) || 3600000);
+  if (now - (state.lastAt || 0) < gap) return false;
+  return true;
+}
+
 export function apply(ctx, config = {}) {
   try {
     start(ctx, config);
@@ -182,6 +238,20 @@ function start(ctx, config = {}) {
   const maxChars = Number(config.maxChars ?? 30);
   const gapMinMs = Number(config.gapMinMs ?? config.bubbleDelayMs ?? 1200);
   const gapMaxMs = Number(config.gapMaxMs ?? Math.max(gapMinMs, 3000));
+
+  // ---- 行为层旋钮 ----
+  const ignoreRate = Number(config.ignoreRate ?? 0.05);
+  const observeMinMs = Number(config.observeMinMs ?? 8000);
+  const observeMaxMs = Number(config.observeMaxMs ?? 25000);
+  const typoRate = Number(config.typoRate ?? 0.03);
+  const recallRate = Number(config.recallRate ?? 0.02);
+  const proactive = {
+    maxPerDay: Number(config.proactiveMaxPerDay ?? 2),
+    minGapMs: Number(config.proactiveMinGapMs ?? 3600000),
+    idleMs: Number(config.proactiveIdleMs ?? 45 * 60000),
+  };
+  const proactiveState = { dayKey: '', count: 0, lastAt: 0 };
+  const lastUserAt = new Map();
   const showReasoning = config.showReasoning !== false;
   const turnTimeoutMs = Number(config.turnTimeoutMs ?? 120000);
   // 语音：edge-tts（默认晓晓），失败退回系统 SAPI
@@ -572,11 +642,29 @@ function start(ctx, config = {}) {
     for (let index = 0; index < bubbles.length; index += 1) {
       // 打字是需要时间的：条与条之间留 1.2~3 秒，别一次性糊出去
       if (index > 0) await sleep(gapMinMs + Math.random() * Math.max(200, gapMaxMs - gapMinMs));
-      await json('/reply', {
+      // 故意打错一个字：完美的文字本身就是破绽
+      const outgoing = applyTypo(bubbles[index], typoRate);
+      if (outgoing !== bubbles[index]) logLine('手滑：' + bubbles[index] + ' -> ' + outgoing);
+      const sent = await json('/reply', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chatId, text: bubbles[index] }),
+        body: JSON.stringify({ chatId, text: outgoing }),
       });
+      // 发出去又撤回来
+      if (shouldRecall(recallRate) && sent?.message?.id) {
+        const waitRecall = 700 + Math.random() * 1400;
+        await sleep(waitRecall);
+        try {
+          await json('/message/delete', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id: sent.message.id }),
+          });
+          logLine('撤回了一条：' + outgoing.slice(0, 20));
+        } catch (error) {
+          logLine('撤回失败：' + String(error));
+        }
+      }
     }
     logLine('回复 ' + chatId + '：' + bubbles.join(' / ').slice(0, 80));
   }
@@ -791,7 +879,24 @@ function start(ctx, config = {}) {
       }
       if (seen.has(message.id)) return;
       seen.set(message.id, Date.now());
-      logLine('收到 ' + chat.id + ' seq=' + message.seq + ' ' + (message.payload?.text ?? '').slice(0, 40));
+      const text = String(message.payload?.text ?? '');
+      logLine('收到 ' + chat.id + ' seq=' + message.seq + ' ' + text.slice(0, 40));
+      lastUserAt.set(chat.id, Date.now());
+
+      // 指令永远立即执行，不做拟人化处理
+      if (!text.startsWith('/')) {
+        // 选择性沉默：真人有 5% 的时候就是没看见
+        if (shouldIgnore(ignoreRate)) {
+          logLine('这次先不回（' + Math.round(ignoreRate * 100) + '% 概率）');
+          return;
+        }
+        // 观望窗口：看到消息先缓一会儿，不是条件反射
+        const wait = observeDelay(observeMinMs, observeMaxMs);
+        if (wait > 0) {
+          logLine('等 ' + Math.round(wait / 1000) + ' 秒再回');
+          await sleep(wait);
+        }
+      }
       await handle(chat, message);
     } catch (error) {
       logLine('处理消息失败：' + String(error));
@@ -843,6 +948,44 @@ function start(ctx, config = {}) {
     }
   }
 
+  /** 主动开口：安静够久了，才可能自己说一句（有额度、有冷却）。 */
+  async function proactiveLoop() {
+    if (proactive.maxPerDay <= 0) return;
+    for (;;) {
+      await sleep(5 * 60000);
+      try {
+        const now = Date.now();
+        const dayKey = new Date(now).toDateString();
+        if (proactiveState.dayKey !== dayKey) {
+          proactiveState.dayKey = dayKey;
+          proactiveState.count = 0;
+        }
+        if (!canSpeakProactively(proactiveState, now, proactive)) continue;
+        for (const chat of chatMeta.values()) {
+          if (chat.kind !== 'ai') continue;
+          const last = lastUserAt.get(chat.id) ?? 0;
+          if (now - last < proactive.idleMs) continue;
+          // 有由头才开口：给时间节点当证据卡，没有就少说
+          const clock = new Date(now);
+          const hour = clock.getHours();
+          const slot =
+            hour >= 7 && hour < 11 ? '早上' : hour >= 12 && hour < 14 ? '中午' : hour >= 21 || hour < 1 ? '晚上' : '下午';
+          const nudge =
+            '(没人说话。你可以主动开一句，' + slot + '这个由头，15 字以内，' +
+            '不要提这条提醒本身，不要编造没发生的事。不想说就只回一个「……」。)';
+          logLine('主动开口：' + chat.id);
+          await handle(chat, { payload: { text: nudge } });
+          proactiveState.count += 1;
+          proactiveState.lastAt = Date.now();
+          break;
+        }
+      } catch (error) {
+        logLine('主动发言失败：' + String(error));
+      }
+    }
+  }
+
   void streamLoop();
+  void proactiveLoop();
   logLine('鲸聊插件已启动，插件端口=' + api + '（SSE /plugin/events）');
 }

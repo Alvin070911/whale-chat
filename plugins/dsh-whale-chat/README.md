@@ -54,3 +54,20 @@ node plugins/dsh-whale-chat/bridge.mjs
 | 6 | 条与条之间等 `gapMinMs ~ gapMaxMs` 再发 |
 
 默认 `maxBubbles: 3`、`maxChars: 30`、`gapMinMs: 1200`、`gapMaxMs: 3000`。
+
+
+## 行为层（制造"不完美"）
+
+拟人感不是"更像人"，而是"不像机器"。机器有四个特征：有求必应、即时响应、长度均匀、零失误。
+
+| 机制 | 配置 | 默认 | 做什么 |
+|---|---|---|---|
+| 选择性沉默 | `ignoreRate` | 0.05 | 5% 的消息直接不回，制造"走神" |
+| 观望窗口 | `observeMinMs` / `observeMaxMs` | 8000 / 25000 | 看到消息先缓一会儿再判断，不是条件反射 |
+| 手滑 | `typoRate` | 0.03 | 3% 的条在中段换位一个字，首尾和标点不碰 |
+| 撤回 | `recallRate` | 0.02 | 2% 的条发出去 0.7~2.1 秒后撤回 |
+| 主动发言 | `proactiveMaxPerDay` / `proactiveMinGapMs` / `proactiveIdleMs` | 2 / 1h / 45min | 安静够久、当日还有额度、冷却已过，才可能自己开口；由头只用"现在几点"这种真实信息 |
+
+**斜杠指令永远立即执行**，不走忽略和观望——不然 `/唱` 会被"走神"吞掉。
+
+`proactiveMaxPerDay: 0` 可以关掉主动发言。

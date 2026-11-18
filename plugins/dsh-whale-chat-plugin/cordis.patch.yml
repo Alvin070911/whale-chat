@@ -9,6 +9,15 @@
         maxChars: 30         # 单条最多几个字，超了在句读处切开
         gapMinMs: 1200       # 条与条之间的最小间隔
         gapMaxMs: 3000       # 最大间隔（打字是要时间的）
+        # ---- 行为层：制造"不完美" ----
+        ignoreRate: 0.05     # 5% 的消息不回（走神/没看到）
+        observeMinMs: 8000   # 看到消息先缓 8~25 秒再判断
+        observeMaxMs: 25000
+        typoRate: 0.03       # 3% 的条会手滑打错一个字（中段换位）
+        recallRate: 0.02     # 2% 的条发出去又撤回
+        proactiveMaxPerDay: 2    # 一天最多主动开口 2 次；0 = 关闭
+        proactiveMinGapMs: 3600000   # 两次主动之间至少 1 小时
+        proactiveIdleMs: 2700000     # 安静 45 分钟以上才考虑主动
         showReasoning: true
         # 语音引擎：edge（快，8 个中文音色）| gptsovits（流萤克隆音色，CPU 上一句约 2 分钟）
         ttsEngine: 'edge'
