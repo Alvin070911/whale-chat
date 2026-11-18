@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1254,7 +1256,9 @@ private fun DecoPicker(client: WhaleClient) {
                 DecoChip("不戴", frame.isEmpty(), reduced) { frame = ""; push() }
                 rows("frames").take(3).forEach { entry ->
                     val id = text(entry, "id") ?: return@forEach
-                    DecoChip(text(entry, "name") ?: id, frame == id, reduced, previewUrl(entry)) { frame = id; push() }
+                    DecoChip(text(entry, "name") ?: id, frame == id, reduced, previewUrl(entry),
+                    onClick = { frame = id; push() },
+                    onLongClick = if (id.startsWith("custom_")) ({ client.deleteCustomDeco(id) }) else null)
                 }
             }
         }
@@ -1265,7 +1269,9 @@ private fun DecoPicker(client: WhaleClient) {
                 DecoChip("默认", bubble.isEmpty(), reduced) { bubble = ""; push() }
                 rows("bubbles").take(4).forEach { entry ->
                     val id = text(entry, "id") ?: return@forEach
-                    DecoChip(text(entry, "name") ?: id, bubble == id, reduced) { bubble = id; push() }
+                    DecoChip(text(entry, "name") ?: id, bubble == id, reduced,
+                    onClick = { bubble = id; push() },
+                    onLongClick = if (id.startsWith("custom_")) ({ client.deleteCustomDeco(id) }) else null)
                 }
             }
         }
@@ -1373,12 +1379,14 @@ private fun AvatarPickerChip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DecoChip(
     label: String,
     selected: Boolean,
     reduced: Boolean,
     imageUrl: String? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -1386,7 +1394,10 @@ private fun DecoChip(
         color = if (selected) WhaleColors.current.accent else WhaleColors.current.surface2,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() },
+            .combinedClickable(
+                onClick = { onClick() },
+                onLongClick = onLongClick,
+            ),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
