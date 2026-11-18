@@ -1284,14 +1284,66 @@ private fun sendPicked(context: Context, client: WhaleClient, uri: Uri, kind: St
     val name = queryName(context, uri) ?: "file"
     val mime = resolver.getType(uri) ?: "application/octet-stream"
     try {
+        if (kind == "video") {
+            // 大视频先问一句：压缩还是原图
+            val size = resolver.openInputStream(uri)?.use { it.available().toLong() } ?: 0L
+            val megabytes = size / 1048576
+            if (size > 12L * 1024 * 1024) {
+                android.app.AlertDialog.Builder(context)
+                    .setTitle("这个视频 " + megabytes + " MB")
+                    .setMessage("发送前压缩吗？压缩后画面缩到 720p，体积小很多。")
+                    .setPositiveButton("压缩发送") { _, _ ->
+                        compressAndSend(context, client, uri, name, mime)
+                    }
+                    .setNegativeButton("原图发送") { _, _ ->
+                        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@setNegativeButton
+                        client.sendVideo(bytes, name, mime, 0L)
+                    }
+                    .show()
+                return
+            }
+            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+            client.sendVideo(bytes, name, mime, 0L)
+            return
+        }
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return
         when (kind) {
             "image" -> client.sendImage(bytes, name, mime)
-            "video" -> client.sendVideo(bytes, name, mime, 0L)
             else -> client.sendFile(bytes, name, mime)
         }
     } catch (error: Exception) {
         Toast.makeText(context, "读取失败：" + (error.message ?: ""), Toast.LENGTH_LONG).show()
+    }
+}
+
+/** 压缩后再发；压不动就退回原图。 */
+private fun compressAndSend(context: Context, client: WhaleClient, uri: Uri, name: String, mime: String) {
+    val toast = Toast.makeText(context, "正在压缩…", Toast.LENGTH_LONG).apply { show() }
+    kotlinx.coroutines.MainScope().launch {
+        val output = try {
+            com.whalechat.whalechat.media.compressVideo(context, uri)
+        } catch (error: Exception) {
+            null
+        }
+        toast.cancel()
+        if (output != null && output.exists()) {
+            val bytes = output.readBytes()
+            val newName = name.substringBeforeLast('.') + ".mp4"
+            client.sendVideo(bytes, newName, "video/mp4", 0L)
+            Toast.makeText(
+                context,
+                "已压缩：" + (bytes.size / 1048576) + " MB",
+                Toast.LENGTH_SHORT,
+            ).show()
+            output.delete()
+        } else {
+            Toast.makeText(context, "压缩没成功，改发原图", Toast.LENGTH_SHORT).show()
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null) client.sendVideo(bytes, name, mime, 0L)
+            } catch (_: Exception) {
+            }
+        }
     }
 }
 
