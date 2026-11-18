@@ -666,6 +666,43 @@ internal fun ChatScreen(
                 Text("🙂", fontSize = 17.sp)
             }
             var attachOpen by remember { mutableStateOf(false) }
+            var stickerOpen by remember { mutableStateOf(false) }
+            val stickerList by produceState(emptyList<Pair<String, String>>()) {
+                value = client.stickers()
+            }
+            if (stickerOpen) {
+                androidx.compose.ui.window.Dialog(onDismissRequest = { stickerOpen = false }) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("表情包", fontSize = 14.sp)
+                            Spacer(Modifier.height(8.dp))
+                            if (stickerList.isEmpty()) {
+                                Text("还没有表情包，去电脑上的设置里加", fontSize = 12.sp, color = WhaleColors.current.muted)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((name, id) in stickerList.take(5)) {
+                                    androidx.compose.foundation.Image(
+                                        painter = coil.compose.rememberAsyncImagePainter(
+                                            model = coil.request.ImageRequest.Builder(context)
+                                                .data(client.mediaUrl(id))
+                                                .addHeader("Authorization", client.authHeader() ?: "")
+                                                .build(),
+                                        ),
+                                        contentDescription = name,
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                stickerOpen = false
+                                                client.sendSticker(id, name)
+                                            },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Box {
                 TextButton(onClick = { attachOpen = true }) {
                     Icon(
@@ -683,6 +720,10 @@ internal fun ChatScreen(
                     DropdownMenuItem(text = { Text("视频") }, onClick = {
                         attachOpen = false
                         videoPicker.launch("video/*")
+                    })
+                    DropdownMenuItem(text = { Text("表情包") }, onClick = {
+                        attachOpen = false
+                        stickerOpen = true
                     })
                     DropdownMenuItem(text = { Text("文件") }, onClick = {
                         attachOpen = false

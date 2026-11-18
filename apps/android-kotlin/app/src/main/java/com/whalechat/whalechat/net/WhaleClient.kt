@@ -149,6 +149,45 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     }
   }
 
+  /** 表情包列表：走 47801（手机够不着 127.0.0.1 的 API）。 */
+  suspend fun stickers(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+    runCatching {
+      val token = authHeader() ?: return@runCatching emptyList()
+      val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/stickers"
+      val response = http.newCall(Request.Builder().url(url).header("Authorization", token).build()).execute()
+      val body = response.body?.string() ?: return@runCatching emptyList()
+      val root = kotlinx.serialization.json.Json.parseToJsonElement(body) as JsonObject
+      val arr = root["stickers"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching emptyList()
+      arr.mapNotNull { item ->
+        val obj = item as? JsonObject ?: return@mapNotNull null
+        val name = (obj["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
+        val id = (obj["mediaId"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
+        name to id
+      }
+    }.getOrDefault(emptyList())
+  }
+
+  /** 发一张表情包。 */
+  fun sendSticker(mediaId: String, name: String) {
+    scope.launch {
+      runCatching {
+        val token = authHeader() ?: return@runCatching
+        val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/sticker"
+        val body = buildJsonObject {
+          put("mediaId", JsonPrimitive(mediaId))
+          put("name", JsonPrimitive(name))
+        }.toString()
+        http.newCall(
+          Request.Builder()
+            .url(url)
+            .header("Authorization", token)
+            .post(body.toRequestBody("application/json".toMediaTypeOrNull()))
+            .build(),
+        ).execute()
+      }
+    }
+  }
+
   fun resetAvatar(target: String) {
         sendDecoAvatar(target, "")
     }

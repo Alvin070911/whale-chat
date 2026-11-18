@@ -10,6 +10,9 @@ export interface MediaOptions {
   authorize: (request: IncomingMessage) => boolean;
   /** 装扮资源目录：/deco/* 不需要鉴权（都是随安装包发的公开美术资源）。 */
   decoDir?: string;
+  /** 表情包：给手机用的两个口子（手机够不着 127.0.0.1 的 API，只能走这里）。 */
+  listStickers?: () => { id: string; name: string; mediaId: string }[];
+  sendSticker?: (mediaId: string, name: string) => void | Promise<void>;
 }
 
 /** 47801：手机上传/下载媒体。会话密钥的 base64 当 Bearer token。 */
@@ -69,6 +72,35 @@ export class MediaHttpServer {
     return existsSync(path.join(this.options.mediaDir, safe));
   }
 
+  /** 手机侧的两个表情包接口：都走同一套 Bearer 鉴权。 */
+  private async handleStickerApi(
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: URL,
+  ): Promise<boolean> {
+    if (url.pathname === "/stickers" && request.method === "GET") {
+      const list = this.options.listStickers?.() ?? [];
+      const body = JSON.stringify({ stickers: list });
+      response.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-origin": "*",
+      });
+      response.end(body);
+      return true;
+    }
+    if (url.pathname === "/sticker" && request.method === "POST") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const text = Buffer.concat(chunks).toString("utf8");
+      const payload = (JSON.parse(text || "{}") ?? {}) as { mediaId?: string; name?: string };
+      if (payload.mediaId) await this.options.sendSticker?.(payload.mediaId, payload.name ?? "");
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end('{"ok":true}');
+      return true;
+    }
+    return false;
+  }
+
   private serveDeco(name: string, response: ServerResponse): void {
     const dir = this.options.decoDir;
     if (!dir || !/^[A-Za-z0-9_.-]+$/.test(name) || name.includes("..")) {
@@ -106,6 +138,14 @@ export class MediaHttpServer {
     if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/deco/")) {
       this.serveDeco(url.pathname.slice("/deco/".length), response);
       return;
+    }
+    if (url.pathname === "/stickers" || url.pathname === "/sticker") {
+      if (!this.options.authorize(request)) {
+        response.writeHead(401, { "content-type": "application/json; charset=utf-8" });
+        response.end('{"error":"unauthorized"}');
+        return;
+      }
+      if (await this.handleStickerApi(request, response, url)) return;
     }
     if (!this.options.authorize(request)) {
       response.writeHead(401);
