@@ -37,6 +37,9 @@ jobs:
             }
           }
           Invoke-Step "npm ci" "npm ci --no-audit --no-fund"
+          # CI 上 electron 的 postinstall 有时没把运行时下下来，这里强制补一次
+          Invoke-Step "electron runtime" "node node_modules/electron/install.js"
+          Invoke-Step "electron check" "node -e console.log(require('electron'))"
           Invoke-Step "protocol build" "npm run build --workspace @whale/protocol"
           Invoke-Step "test" "npm run test"
           Invoke-Step "host build" "npm run build:host"
