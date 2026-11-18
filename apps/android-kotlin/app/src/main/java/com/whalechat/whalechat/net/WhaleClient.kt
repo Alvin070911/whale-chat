@@ -188,6 +188,36 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     }
   }
 
+  /** 读人格（走 47801）。 */
+  suspend fun persona(): String = withContext(Dispatchers.IO) {
+    runCatching {
+      val token = authHeader() ?: return@runCatching ""
+      val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/persona"
+      val response = http.newCall(Request.Builder().url(url).header("Authorization", token).build()).execute()
+      val body = response.body?.string() ?: return@runCatching ""
+      val root = kotlinx.serialization.json.Json.parseToJsonElement(body) as JsonObject
+      (root["markdown"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+    }.getOrDefault("")
+  }
+
+  /** 存人格。 */
+  fun savePersona(markdown: String) {
+    scope.launch {
+      runCatching {
+        val token = authHeader() ?: return@runCatching
+        val url = "http://" + prefs.host + ":" + prefs.mediaPort + "/persona"
+        val body = buildJsonObject { put("markdown", JsonPrimitive(markdown)) }.toString()
+        http.newCall(
+          Request.Builder()
+            .url(url)
+            .header("Authorization", token)
+            .post(body.toRequestBody("application/json".toMediaTypeOrNull()))
+            .build(),
+        ).execute()
+      }
+    }
+  }
+
   fun resetAvatar(target: String) {
         sendDecoAvatar(target, "")
     }

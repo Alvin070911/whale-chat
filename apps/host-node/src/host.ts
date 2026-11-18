@@ -711,6 +711,8 @@ export class HostService extends EventEmitter {
         store: this.store,
         mediaDir: this.paths.mediaDir,
       listStickers: () => this.store.listStickers(),
+      getPersona: () => this.personaMarkdown(),
+      setPersona: (markdown) => this.savePersona(markdown),
       sendSticker: (mediaId, name) => {
         // 手机发的表情包：直接进聊天流
         void this.addOutgoing({ type: "sticker", mediaId, name, size: 0 } as never, {

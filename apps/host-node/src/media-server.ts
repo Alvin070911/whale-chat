@@ -13,6 +13,9 @@ export interface MediaOptions {
   /** 表情包：给手机用的两个口子（手机够不着 127.0.0.1 的 API，只能走这里）。 */
   listStickers?: () => { id: string; name: string; mediaId: string }[];
   sendSticker?: (mediaId: string, name: string) => void | Promise<void>;
+  /** 人格：手机也要能读能改（同样够不着 47802）。 */
+  getPersona?: () => string;
+  setPersona?: (markdown: string) => void;
 }
 
 /** 47801：手机上传/下载媒体。会话密钥的 base64 当 Bearer token。 */
@@ -98,6 +101,20 @@ export class MediaHttpServer {
       response.end('{"ok":true}');
       return true;
     }
+    if (url.pathname === "/persona" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ markdown: this.options.getPersona?.() ?? "" }));
+      return true;
+    }
+    if (url.pathname === "/persona" && request.method === "POST") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const payload = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as { markdown?: string };
+      this.options.setPersona?.(typeof payload.markdown === "string" ? payload.markdown : "");
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end('{"ok":true}');
+      return true;
+    }
     return false;
   }
 
@@ -139,7 +156,7 @@ export class MediaHttpServer {
       this.serveDeco(url.pathname.slice("/deco/".length), response);
       return;
     }
-    if (url.pathname === "/stickers" || url.pathname === "/sticker") {
+    if (url.pathname === "/stickers" || url.pathname === "/sticker" || url.pathname === "/persona") {
       if (!this.options.authorize(request)) {
         response.writeHead(401, { "content-type": "application/json; charset=utf-8" });
         response.end('{"error":"unauthorized"}');

@@ -667,6 +667,38 @@ internal fun ChatScreen(
             }
             var attachOpen by remember { mutableStateOf(false) }
             var stickerOpen by remember { mutableStateOf(false) }
+            var personaOpen by remember { mutableStateOf(false) }
+            var personaText by remember { mutableStateOf("") }
+            LaunchedEffect(personaOpen) { if (personaOpen) personaText = client.persona() }
+            if (personaOpen) {
+                androidx.compose.ui.window.Dialog(onDismissRequest = { personaOpen = false }) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
+                        Column(Modifier.padding(14.dp).fillMaxWidth()) {
+                            Text("大肥鱼的人设", fontSize = 14.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text("改完保存，新会话生效", fontSize = 11.sp, color = WhaleColors.current.muted)
+                            Spacer(Modifier.height(8.dp))
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = personaText,
+                                onValueChange = { personaText = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 320.dp)
+                                    .background(WhaleColors.current.surface2, RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { personaOpen = false }) { Text("取消") }
+                                TextButton(onClick = {
+                                    client.savePersona(personaText)
+                                    personaOpen = false
+                                }) { Text("保存") }
+                            }
+                        }
+                    }
+                }
+            }
             val stickerList by produceState(emptyList<Pair<String, String>>()) {
                 value = client.stickers()
             }
@@ -720,6 +752,10 @@ internal fun ChatScreen(
                     DropdownMenuItem(text = { Text("视频") }, onClick = {
                         attachOpen = false
                         videoPicker.launch("video/*")
+                    })
+                    DropdownMenuItem(text = { Text("人设") }, onClick = {
+                        attachOpen = false
+                        personaOpen = true
                     })
                     DropdownMenuItem(text = { Text("表情包") }, onClick = {
                         attachOpen = false
