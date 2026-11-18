@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, copyFileSync, existsSync, statSync } from 'node:fs';
-const file = 'C:/Users/Alvin/.dsh/profiles/desktop/node_modules/dsh-liuying-voice/lib/sing.js';
+const file = '（按需填 liuying 的路径）.js';
 const bak = file + '.whale-bak';
 if (existsSync(bak)) copyFileSync(bak, file);
 let text = readFileSync(file, 'utf8');

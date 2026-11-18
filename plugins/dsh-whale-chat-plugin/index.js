@@ -23,16 +23,16 @@ const DEFAULT_PERSONA = [
 ].join('\n');
 
 /** 流萤唱歌流水线（dsh-liuying-voice 插件）。 */
-const LIUYING_SING = 'file:///C:/Users/Alvin/.dsh/profiles/desktop/node_modules/dsh-liuying-voice/lib/sing.js';
-const LIUYING_SETTINGS = 'C:\\Users\\Alvin\\.dsh\\liuying-voice\\settings.json';
+const LIUYING_SING = 'file:///（按需填 liuying 的路径）.js';
+const LIUYING_SETTINGS = '（已移除的个人路径）';
 
 /** 流萤参考音频（liuying 插件自带）。 */
 const DEFAULT_GPT_REF =
-  'C:\\Users\\Alvin\\.dsh\\profiles\\desktop\\node_modules\\dsh-liuying-voice\\assets\\firefly-ref-hf.wav';
+  '（已移除的个人路径）';
 
 /** DSH 自带的 Python，edge-tts 装在这里。 */
 const DEFAULT_PYTHON =
-  'C:\\Users\\Alvin\\.dsh\\dsh-runtimes\\dsh-plugin-desktop-primary-runtime\\dependencies\\python\\python.exe';
+  '（已移除的个人路径）';
 
 const MIME_BY_EXT = {
   '.png': 'image/png',

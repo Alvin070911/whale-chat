@@ -22,7 +22,7 @@
         # 语音引擎：edge（快，8 个中文音色）| gptsovits（流萤克隆音色，CPU 上一句约 2 分钟）
         ttsEngine: 'edge'
         voiceName: 'zh-CN-XiaoxiaoNeural'
-        edgeTtsPython: 'C:\Users\Alvin\.dsh\dsh-runtimes\dsh-plugin-desktop-primary-runtime\dependencies\python\python.exe'
+        edgeTtsPython: ''  # 需要 edge-tts 时填自己的 python 路径
         gptApi: 'http://127.0.0.1:9880'
         # 画图：pollinations 免 key；off 只用本地卡片
         imageSource: 'pollinations'
