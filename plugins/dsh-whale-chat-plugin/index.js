@@ -303,8 +303,15 @@ function start(ctx, config = {}) {
   const turns = new Map(); // sessionId -> { text, done }
   let running = false;
 
+  /** 所有打主机的请求都要带令牌。 */
+  function apiFetch(input, init) {
+    const headers = { ...((init && init.headers) || {}) };
+    if (apiToken) headers['x-whale-token'] = apiToken;
+    return fetch(input, { ...(init || {}), headers });
+  }
+
   async function json(path, init) {
-    const response = await fetch(api + path, init);
+    const response = await apiFetch(api + path, init);
     if (!response.ok) throw new Error(path + ' -> ' + response.status);
     return response.json();
   }
@@ -347,7 +354,7 @@ function start(ctx, config = {}) {
     const bytes = readFileSync(filePath);
     const ext = '.' + String(filePath).split('.').pop().toLowerCase();
     const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream';
-    const response = await fetch(
+    const response = await apiFetch(
       api + '/upload?name=' + encodeURIComponent(basename(filePath)) + '&mime=' + encodeURIComponent(mime),
       { method: 'POST', body: bytes },
     );
@@ -480,7 +487,7 @@ function start(ctx, config = {}) {
   async function gptTtsFile(text, file) {
     const { writeFileSync } = process.getBuiltinModule('node:fs');
     try {
-      const response = await fetch(gptApi + '/tts', {
+      const response = await apiFetch(gptApi + '/tts', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -534,7 +541,7 @@ function start(ctx, config = {}) {
       '&nologo=true&seed=' +
       Math.floor(Math.random() * 1e9);
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
+      const response = await apiFetch(url, { signal: AbortSignal.timeout(90000) });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.length < 2048) throw new Error('图片太小');
@@ -712,7 +719,7 @@ function start(ctx, config = {}) {
     const now = Date.now();
     if (behaviorCache.value && now - behaviorCache.at < 10000) return behaviorCache.value;
     try {
-      const response = await fetch(api + '/behavior');
+      const response = await apiFetch(api + '/behavior');
       if (response.ok) {
         behaviorCache = { at: now, value: await response.json() };
         return behaviorCache.value;
@@ -727,7 +734,7 @@ function start(ctx, config = {}) {
   /** 表情包：按名字发给 AI，让它知道有哪些、怎么发。 */
   async function stickerPrompt() {
     try {
-      const response = await fetch(api + '/stickers');
+      const response = await apiFetch(api + '/stickers');
       if (!response.ok) return '';
       const data = await response.json();
       const list = (data.stickers ?? []).map((item) => item.name).filter(Boolean);
@@ -746,7 +753,7 @@ function start(ctx, config = {}) {
   /** 按名字发表情包。 */
   async function sendStickerByName(chatId, name) {
     try {
-      const response = await fetch(api + '/stickers');
+      const response = await apiFetch(api + '/stickers');
       const data = await response.json();
       const hit = (data.stickers ?? []).find((item) => item.name === name) ??
         (data.stickers ?? []).find((item) => item.name.includes(name) || name.includes(item.name));
@@ -769,7 +776,7 @@ function start(ctx, config = {}) {
   // 主机上存的人格优先：设置页改完马上生效，不用动 yml
   async function fetchPersona() {
     try {
-      const response = await fetch(api + '/persona');
+      const response = await apiFetch(api + '/persona');
       if (!response.ok) return '';
       const data = await response.json();
       const text = typeof data?.markdown === 'string' ? data.markdown.trim() : '';
@@ -871,7 +878,7 @@ function start(ctx, config = {}) {
 
   /** 跟主机打招呼，拿到它的配置；顺便让界面知道插件在线。 */
   async function hello() {
-    const response = await fetch(api + '/plugin/hello', {
+    const response = await apiFetch(api + '/plugin/hello', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'dsh-whale-chat', version: '0.1.0' }),
@@ -936,7 +943,7 @@ function start(ctx, config = {}) {
     const { writeFileSync } = process.getBuiltinModule('node:fs');
     const { tmpdir } = process.getBuiltinModule('node:os');
     const { join } = process.getBuiltinModule('node:path');
-    const response = await fetch(api + '/media?id=' + encodeURIComponent(mediaId));
+    const response = await apiFetch(api + '/media?id=' + encodeURIComponent(mediaId));
     if (!response.ok) throw new Error('取媒体失败 ' + response.status);
     const bytes = new Uint8Array(await response.arrayBuffer());
     const safe = String(name || mediaId).replace(/[\\/:*?"<>|]/g, '_');
@@ -1016,7 +1023,7 @@ function start(ctx, config = {}) {
     chatMeta.clear();
     for (const chat of meta.conversations ?? []) chatMeta.set(chat.id, chat);
     await hello();
-    const response = await fetch(api + '/plugin/events', { headers: { accept: 'text/event-stream' } });
+    const response = await apiFetch(api + '/plugin/events', { headers: { accept: 'text/event-stream' } });
     if (!response.ok || !response.body) throw new Error('events ' + response.status);
     logLine('已连上主机事件流 ' + api + '/plugin/events');
     const reader = response.body.getReader();
