@@ -232,7 +232,7 @@ describe("host-node 与手机端协议互通", () => {
 
     const reply = await fetch(base + "/send", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json" , "x-whale-token": host.apiToken },
       body: JSON.stringify({ text: "api 发的" }),
     });
     expect(reply.status).toBe(200);
