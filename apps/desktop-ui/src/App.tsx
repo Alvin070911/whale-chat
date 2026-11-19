@@ -1040,19 +1040,25 @@ export default function App() {
             <div className="dialog-body">
               <div className="field">
                 <label>类型</label>
-                <div className="row">
-                  <button
-                    className={"btn" + (newKind === "ai" ? " primary" : "")}
-                    onClick={() => setNewKind("ai")}
-                  >
-                    AI 会话
-                  </button>
-                  <button
-                    className={"btn" + (newKind === "group" ? " primary" : "")}
-                    onClick={() => setNewKind("group")}
-                  >
-                    群聊
-                  </button>
+                <div className="kind-options">
+                  {(
+                    [
+                      ["ai", "AI 会话", "和一个人格聊天"],
+                      ["group", "群聊", "电脑 + 手机 + 大肥鱼一起聊"],
+                    ] as [("ai" | "group"), string, string][]
+                  ).map(([value, label, hint]) => (
+                    <button
+                      key={value}
+                      className={"kind-option" + (newKind === value ? " on" : "")}
+                      onClick={() => setNewKind(value)}
+                    >
+                      <span className="kind-option-radio" />
+                      <span>
+                        <span className="kind-option-label">{label}</span>
+                        <span className="kind-option-hint">{hint}</span>
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
               <div className="field">
@@ -1095,7 +1101,7 @@ export default function App() {
                   }
                 }}
               >
-                创建
+                确定
               </button>
               <button
                 className="btn primary"

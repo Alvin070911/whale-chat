@@ -89,6 +89,7 @@ export default function Composer({
     setText((current) => current.replace(/(^|[\s])@([^\s@]{0,12})$/, (_all, prefix: string) => prefix + "@" + label + " "));
     areaRef.current?.focus();
   };
+  const [panelTab, setPanelTab] = useState<"emoji" | "sticker">("emoji");
   const [stickers, setStickers] = useState<{ id: string; name: string; mediaId: string }[]>([]);
 
 
@@ -452,6 +453,21 @@ export default function Composer({
         )}
         {panelOpen && (
           <div className="composer-panel" ref={panelRef}>
+            <div className="panel-tabs">
+              <button
+                className={"panel-tab" + (panelTab === "emoji" ? " on" : "")}
+                onClick={() => setPanelTab("emoji")}
+              >
+                表情
+              </button>
+              <button
+                className={"panel-tab" + (panelTab === "sticker" ? " on" : "")}
+                onClick={() => setPanelTab("sticker")}
+              >
+                表情包
+              </button>
+            </div>
+            {panelTab === "emoji" && (
             <div className="emoji-row">
               {["🐳", "😊", "🥲", "😴", "👍", "🎉", "🌙", "☕", "🍜", "❤️"].map((emoji) => (
                 <button
@@ -465,7 +481,13 @@ export default function Composer({
                 </button>
               ))}
             </div>
-            {stickers.length > 0 && (
+            )}
+            {panelTab === "sticker" && stickers.length === 0 && (
+              <div className="hint" style={{ padding: "8px 2px" }}>
+                还没有表情包 —— 去 设置 → 装扮 → 表情包 上传
+              </div>
+            )}
+            {panelTab === "sticker" && stickers.length > 0 && (
               <div className="sticker-row">
                 {stickers.map((item) => (
                   <button
