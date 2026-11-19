@@ -481,7 +481,14 @@ export default function MessageList({
                   />
                   <PendantLayer pendants={doc?.pendants ?? []} scope="avatar" base={base} />
                 </FramedAvatar>
-                <div className="msg-col">
+                <div
+                  className="msg-col"
+                  style={
+                    kind === "image" || kind === "video" || kind === "sticker"
+                      ? { width: "fit-content", maxWidth: "100%" }
+                      : undefined
+                  }
+                >
                   {group && !grouped && !mine && (
                     <div className="msg-sender">
                       {message.sender === "dsh" ? "大肥鱼" : message.sender === "mobile" ? "手机" : "电脑"}
