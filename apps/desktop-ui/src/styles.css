@@ -2347,3 +2347,16 @@ button:not(:disabled):active {
 .msg-row:has(.bubble.sticker) .msg-col {
   margin: 0 3px;
 }
+
+/* .bubble-wrap 是个普通 div，宽度撑满整列，里面的气泡就会贴着左边。
+   自己发的消息（row-reverse）必须靠右，才能贴着头像。 */
+.bubble-wrap {
+  display: flex;
+  max-width: 100%;
+}
+.msg-row.mine .bubble-wrap {
+  justify-content: flex-end;
+}
+.msg-row:not(.mine) .bubble-wrap {
+  justify-content: flex-start;
+}
