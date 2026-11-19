@@ -781,10 +781,16 @@ internal fun ChatScreen(
                                         modifier = Modifier
                                             .size(52.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                stickerOpen = false
-                                                client.sendSticker(id, name)
-                                            },
+                                            .combinedClickable(
+                                                onClick = {
+                                                    stickerOpen = false
+                                                    client.sendSticker(id, name)
+                                                },
+                                                onLongClick = {
+                                                    client.removeSticker(id)
+                                                    stickerReload += 1
+                                                },
+                                            ),
                                     )
                                 }
                             }
