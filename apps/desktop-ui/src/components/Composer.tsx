@@ -62,8 +62,11 @@ export default function Composer({
   onSent,
   onToast,
   onSendFailed,
+  members = [],
 }: {
   chatId: string;
+  /** 群聊成员：输入 @ 时给联想 */
+  members?: { id: string; label: string }[];
   /** 发出去了；带上发送按钮的视口坐标，供「飞入」动画当起点（7.2） */
   onSent: (from?: { x: number; y: number } | null) => void;
   onToast: (text: string) => void;
@@ -73,6 +76,19 @@ export default function Composer({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("");
+  // @ 联想：光标前是 @ 或 @片段 时弹成员列表
+  const mentionQuery = (() => {
+    const match = /(^|[\s])@([^\s@]{0,12})$/.exec(text);
+    return match ? match[2] : null;
+  })();
+  const mentionHits =
+    mentionQuery === null || members.length === 0
+      ? []
+      : members.filter((item) => item.label.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 6);
+  const insertMention = (label: string) => {
+    setText((current) => current.replace(/(^|[\s])@([^\s@]{0,12})$/, (_all, prefix: string) => prefix + "@" + label + " "));
+    areaRef.current?.focus();
+  };
   const [stickers, setStickers] = useState<{ id: string; name: string; mediaId: string }[]>([]);
 
 
@@ -422,6 +438,15 @@ export default function Composer({
                   <CloseIcon size={11} />
                 </button>
               </div>
+            ))}
+          </div>
+        )}
+        {mentionHits.length > 0 && (
+          <div className="mention-list">
+            {mentionHits.map((item) => (
+              <button key={item.id} onMouseDown={(event) => { event.preventDefault(); insertMention(item.label); }}>
+                @{item.label}
+              </button>
             ))}
           </div>
         )}

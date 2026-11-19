@@ -113,6 +113,13 @@ export default function App() {
   const reducedMotion = useReducedMotion();
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const composerMembers = useMemo(() => {
+    const base = [
+      { id: "pc", label: "电脑" },
+      { id: "dsh", label: "大肥鱼" },
+    ];
+    return base;
+  }, []);
   const [searchResults, setSearchResults] = useState<WhaleMessage[] | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newRole, setNewRole] = useState("");
