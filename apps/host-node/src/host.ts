@@ -1342,6 +1342,7 @@ export class HostService extends EventEmitter {
       role: kind === "group" ? "" : role.trim(),
       updatedAt: Date.now(),
       members: kind === "group" ? (members.length ? members : defaultMembers) : [],
+    announce: "",
     };
     this.store.saveConversation(info);
     this.conversations.push(info);
@@ -1362,7 +1363,7 @@ export class HostService extends EventEmitter {
 
   updateConversation(
     id: string,
-    patch: { title?: string; role?: string; members?: string[] },
+    patch: { title?: string; role?: string; members?: string[]; announce?: string },
   ): ConversationInfo | null {
     const index = this.conversations.findIndex((c) => c.id === id);
     if (index < 0) return null;
@@ -1371,6 +1372,7 @@ export class HostService extends EventEmitter {
       ...current,
       title: patch.title !== undefined ? patch.title : current.title,
       role: patch.role !== undefined ? patch.role : current.role,
+      announce: patch.announce !== undefined ? patch.announce : (current as { announce?: string }).announce ?? "",
       members: patch.members !== undefined ? patch.members : current.members ?? [],
     };
     this.store.saveConversation(next);

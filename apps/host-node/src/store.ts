@@ -143,7 +143,8 @@ export class MessageStore {
       // 已经有了
     }
     try {
-      db.exec("ALTER TABLE conversations ADD COLUMN members TEXT NOT NULL DEFAULT '[]'");
+      try { db.exec("ALTER TABLE conversations ADD COLUMN announce TEXT NOT NULL DEFAULT ''"); } catch { /* 已有 */ }
+    db.exec("ALTER TABLE conversations ADD COLUMN members TEXT NOT NULL DEFAULT '[]'");
     } catch {
       // 老库已经有这一列
     }
@@ -523,13 +524,22 @@ export class MessageStore {
     role: string;
     updatedAt: number;
     members?: string[];
+    announce?: string;
   }): void {
     this.db
       .prepare(
-        "INSERT INTO conversations(id, title, kind, role, updated_at, members) VALUES(?, ?, ?, ?, ?, ?) " +
-          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at, members = excluded.members",
+        "INSERT INTO conversations(id, title, kind, role, updated_at, members, announce) VALUES(?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at, members = excluded.members, announce = excluded.announce",
       )
-      .run(info.id, info.title, info.kind, info.role, info.updatedAt, JSON.stringify(info.members ?? []));
+      .run(
+        info.id,
+        info.title,
+        info.kind,
+        info.role,
+        info.updatedAt,
+        JSON.stringify(info.members ?? []),
+        info.announce ?? "",
+      );
   }
 
   touchConversation(id: string, updatedAt: number): void {

@@ -7,6 +7,8 @@ export const PROTOCOL_VERSION = 1;
 export type ConversationKind = "chat" | "ai" | "group";
 
 export interface ConversationInfo {
+  /** 群公告，只有群聊用得上 */
+  announce?: string;
   id: string;
   title: string;
   kind: ConversationKind;
