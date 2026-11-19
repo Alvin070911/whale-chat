@@ -1083,7 +1083,7 @@ export default function App() {
             <div className="dialog-foot">
               <button className="btn" onClick={() => setDialog(null)}>取消</button>
               <button
-                className="btn"
+                className="btn primary"
                 onClick={async () => {
                   try {
                     const result = await api.createConversation(
@@ -1101,7 +1101,7 @@ export default function App() {
                   }
                 }}
               >
-                确定
+                创建
               </button>
 
             </div>
