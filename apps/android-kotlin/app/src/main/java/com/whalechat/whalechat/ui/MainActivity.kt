@@ -838,6 +838,29 @@ internal fun ChatScreen(
                 animationSpec = tween(Motion.FAST, easing = Motion.EASE_STANDARD),
                 label = "focus",
             )
+            val mentionAt = Regex("(^|\\s)@([^\\s@]{0,12})$").find(input)?.groupValues?.get(2)
+            val mentionHits = if (mentionAt == null) {
+                emptyList()
+            } else {
+                listOf("电脑", "大肥鱼").filter { it.contains(mentionAt) }.take(4)
+            }
+            if (mentionHits.isNotEmpty()) {
+                Surface(shape = RoundedCornerShape(10.dp), color = WhaleColors.current.surface2) {
+                    Column {
+                        for (name in mentionHits) {
+                            Text(
+                                "@" + name,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clickable {
+                                        input = input.replace(Regex("(^|\\s)@([^\\s@]{0,12})$"), "$1@" + name + " ")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
