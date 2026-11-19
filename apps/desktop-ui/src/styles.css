@@ -590,9 +590,12 @@ html[data-theme="light"] .reasoning-head {
 .bubble img,
 .bubble video {
   display: block;
-  max-width: 380px;
-  max-height: 380px;
-  border-radius: 13px;
+  /* 图片按原始尺寸显示，只在装不下时才缩 */
+  max-width: min(100%, 720px);
+  max-height: 72vh;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
   background: transparent;
 }
 
@@ -2309,10 +2312,8 @@ button:not(:disabled):active {
 /* 表情包：容器是 .wstk，解码后当图片显示 */
 .sticker-img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: 180px;
-  max-height: 180px;
+  width: 96px;
+  height: 96px;
   object-fit: contain;
   background: transparent;
   border-radius: 0;
