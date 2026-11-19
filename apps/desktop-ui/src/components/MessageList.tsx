@@ -488,7 +488,7 @@ export default function MessageList({
                     </div>
                   )}
                   {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
-                  <div className="bubble-wrap">
+                  <div className="bubble-wrap" style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "100%" }}>
                     <DecoBubble
                       doc={doc}
                       mine={mine}
