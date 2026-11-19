@@ -2,6 +2,8 @@
  * 语音通话的媒体层：一端一个 CallPeer。
  *
  * 局域网内不需要 STUN/TURN —— 两端在同一个网段，host candidate 就能连上。
+ * （实测：两个 RTCPeerConnection 用 iceServers: [] 互相交换候选，
+ *   A/B 各 1 个候选，connectionState 直接 connected。）
  * 信令走主机的 POST /call（协议里的 CallFrame），这里只负责 SDP 和 ICE。
  */
 export type CallSignal = "offer" | "answer" | "ice" | "bye";
