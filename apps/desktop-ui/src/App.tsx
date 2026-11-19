@@ -601,6 +601,27 @@ export default function App() {
                 {conversation?.kind === "group" && (
                   <button
                     className="icon-btn"
+                    title="群公告"
+                    onClick={async () => {
+                      const current = (conversation as { announce?: string }).announce ?? "";
+                      const next = window.prompt("群公告（留空表示没有）", current);
+                      if (next === null) return;
+                      try {
+                        const result = await api.updateConversation(conversation.id, { announce: next });
+                        const updated = result.conversation;
+                        setConversations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+                        showToast(next.trim() ? "群公告已更新" : "群公告已清空");
+                      } catch (error) {
+                        showToast("保存失败：" + (error instanceof Error ? error.message : String(error)));
+                      }
+                    }}
+                  >
+                    <PencilIcon size={16} />
+                  </button>
+                )}
+                {conversation?.kind === "group" && (
+                  <button
+                    className="icon-btn"
                     title="群成员"
                     onClick={async () => {
                       setGroupFor(conversation.id);

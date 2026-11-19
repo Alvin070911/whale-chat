@@ -2122,3 +2122,28 @@ button:not(:disabled):active {
 .messages-more:hover {
   color: var(--accent);
 }
+
+/* 群公告：贴在消息流最上面 */
+.group-announce {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 4px 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.group-announce-tag {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent, #3d7dff);
+  color: #fff;
+}

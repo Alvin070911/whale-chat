@@ -188,6 +188,7 @@ export default function MessageList({
   onDelete,
   onRetry,
   group = false,
+  announce = "",
   chatId,
   deco,
   avatars = {},
@@ -202,6 +203,8 @@ export default function MessageList({
   onRetry?: (item: { id: string; chatId: string; text: string }) => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
+  /** 群公告：显示在消息流最上面 */
+  announce?: string;
   /** 当前会话 id：变了就瞬间落底，不做动画 */
   chatId?: string;
   /** 装扮：自己一份、对端一份（规范第 4 章） */
@@ -351,6 +354,12 @@ export default function MessageList({
   return (
     <div className="messages" ref={scroller.containerRef}>
       <div className="messages-inner" ref={scroller.contentRef}>
+        {announce ? (
+          <div className="group-announce">
+            <span className="group-announce-tag">公告</span>
+            <span>{announce}</span>
+          </div>
+        ) : null}
         {hidden > 0 && (
           <div className="messages-more" onClick={() => setWindowSize((current) => current + 80)}>
             上面还有 {hidden} 条，点这里或往上滚加载

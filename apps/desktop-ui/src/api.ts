@@ -138,7 +138,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ title, role, kind }),
     }),
-  updateConversation: (id: string, patch: { title?: string; role?: string }) =>
+  updateConversation: (id: string, patch: { title?: string; role?: string; announce?: string; members?: string[] }) =>
     request<{ conversation: ConversationInfo }>("/conversations", {
       method: "PATCH",
       body: JSON.stringify({ id, ...patch }),
