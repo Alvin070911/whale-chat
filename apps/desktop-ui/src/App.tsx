@@ -646,6 +646,24 @@ export default function App() {
               </div>
             </header>
 
+            {(() => {
+              const current = conversations.find((item) => item.id === active) as { kind?: string; announce?: string } | undefined;
+              const text = current?.announce ?? "";
+              if (current?.kind !== "group" || !text) return null;
+              return (
+                <div
+                  className="group-announce-bar"
+                  onClick={() => {
+                    setAnnounceDraft(text);
+                    setAnnounceFor(active);
+                  }}
+                  title="点击编辑群公告"
+                >
+                  <span className="group-announce-tag">公告</span>
+                  <span className="group-announce-text">{text}</span>
+                </div>
+              );
+            })()}
             <MessageList
               chatId={active}
               deco={deco}
@@ -656,7 +674,6 @@ export default function App() {
               messages={messages}
               typing={typing}
               failed={failedSends.filter((item) => item.chatId === active)}
-              announce={((conversations.find((item) => item.id === active) as { announce?: string } | undefined)?.announce) ?? ""}
               group={conversation?.kind === "group"}
               onDelete={(id) => void deleteMessage(id)}
               onRetry={async (item) => {
