@@ -129,7 +129,7 @@ function kindOf(message: WhaleMessage): string {
 }
 
 /** 气泡里的内容。外层容器（九宫格/挂件）由 renderBubble 统一包。 */
-function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
+function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void, stickerIds: Set<string> = new Set()) {
   const payload = message.payload;
   const kind = kindOf(message);
   if (kind === "sticker") {
@@ -165,7 +165,8 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
     const file = payload as { mediaId?: string; name?: string; mimeType?: string };
     const looksSticker =
       !!file.mediaId &&
-      (/.(png|gif|webp|apng|wstk)$/i.test(file.name ?? "") ||
+      (stickerIds.has(file.mediaId) ||
+        /\.(png|gif|webp|apng|wstk)$/i.test(file.name ?? "") ||
         /^image\//.test(file.mimeType ?? "") ||
         file.mimeType === "application/x-wstk");
     if (looksSticker) return <StickerView mediaId={file.mediaId!} size={96} />;
@@ -219,6 +220,7 @@ export default function MessageList({
   onDelete,
   onRetry,
   group = false,
+  stickerIds = new Set<string>(),
   announce = "",
   chatId,
   deco,
@@ -236,6 +238,8 @@ export default function MessageList({
   group?: boolean;
   /** 群公告：显示在消息流最上面 */
   announce?: string;
+  /** 所有表情包的 mediaId：命中就按表情包渲染，不管消息类型是什么 */
+  stickerIds?: Set<string>;
   /** 当前会话 id：变了就瞬间落底，不做动画 */
   chatId?: string;
   /** 装扮：自己一份、对端一份（规范第 4 章） */
@@ -488,7 +492,7 @@ export default function MessageList({
                       style={kind === "image" || kind === "video" || kind === "sticker" ? undefined : { minWidth: frameDiameter }}
                       className={kind === "image" || kind === "video" ? "media" : kind === "sticker" ? "sticker" : ""}
                     >
-                      {bubbleInner(message, setPreview)}
+                      {bubbleInner(message, setPreview, stickerIds)}
                     </DecoBubble>
                     <PendantLayer pendants={doc?.pendants ?? []} scope="bubble" base={base} />
                   </div>

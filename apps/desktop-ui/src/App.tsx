@@ -135,6 +135,13 @@ export default function App() {
   const [newRole, setNewRole] = useState("");
   const [newKind, setNewKind] = useState<"ai" | "group">("ai");
   const [announceFor, setAnnounceFor] = useState<string | null>(null);
+  const [stickerIds, setStickerIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    api
+      .stickers()
+      .then((list) => setStickerIds(new Set(list.map((item) => item.mediaId))))
+      .catch(() => undefined);
+  }, []);
   const [announceDraft, setAnnounceDraft] = useState("");
 
   const activeRef = useRef("chat");
