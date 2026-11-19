@@ -134,7 +134,8 @@ export class MessageStore {
         kind TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT '',
         updated_at INTEGER NOT NULL DEFAULT 0,
-        members TEXT NOT NULL DEFAULT '[]'
+        members TEXT NOT NULL DEFAULT '[]',
+      announce TEXT NOT NULL DEFAULT ''
       );
     `);
     try {
@@ -514,6 +515,7 @@ export class MessageStore {
       role: text(row, "role"),
       updatedAt: int(row, "updated_at"),
       members: parseMembers(text(row, "members")),
+      announce: (row as { announce?: string }).announce ?? "",
     }));
   }
 
