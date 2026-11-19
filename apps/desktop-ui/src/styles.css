@@ -2360,3 +2360,19 @@ button:not(:disabled):active {
 .msg-row:not(.mine) .bubble-wrap {
   justify-content: flex-start;
 }
+
+/* 兜底：不管中间包了几层，自己发的媒体一律推到右侧 */
+.msg-row.mine .bubble-wrap,
+.msg-row.mine .bubble.media,
+.msg-row.mine .bubble.sticker {
+  margin-left: auto !important;
+}
+.msg-row.mine .bubble-wrap {
+  display: flex !important;
+  justify-content: flex-end !important;
+  width: auto !important;
+  max-width: 100%;
+}
+.msg-row.mine .bubble-wrap > * {
+  margin-left: auto;
+}
