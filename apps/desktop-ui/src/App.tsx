@@ -1103,23 +1103,7 @@ export default function App() {
               >
                 确定
               </button>
-              <button
-                className="btn primary"
-                onClick={async () => {
-                  try {
-                    const result = await api.createConversation(newTitle || "AI 会话", newRole);
-                    setNewTitle("");
-                    setNewRole("");
-                    setDialog(null);
-                    setConversations((current) => [...current, result.conversation]);
-                    await selectChat(result.conversation.id);
-                  } catch (cause) {
-                    showToast(cause instanceof Error ? cause.message : "创建失败");
-                  }
-                }}
-              >
-                创建
-              </button>
+
             </div>
           </div>
         </div>
