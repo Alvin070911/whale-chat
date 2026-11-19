@@ -17,6 +17,7 @@ import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
 import CallOverlay, { type CallSession } from "./components/CallOverlay";
+import { CallPeer } from "./call/webrtc";
 import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, PencilIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon, VideoIcon } from "./Icons";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
@@ -112,6 +113,7 @@ export default function App() {
   const shrunkRef = useRef<Set<string>>(new Set());
   const reducedMotion = useReducedMotion();
   const [call, setCall] = useState<CallSession | null>(null);
+  const callPeerRef = useRef<CallPeer | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const composerMembers = useMemo(() => {
     const list = [
@@ -454,17 +456,32 @@ export default function App() {
     }
   };
 
-  const startCall = (media: "audio" | "video") => {
+  const startCall = async (media: "audio" | "video") => {
     if (!health?.phoneOnline) {
       showToast("手机还没连上");
       return;
     }
-    setCall({
-      callId: "call_" + Math.random().toString(36).slice(2, 10),
-      media,
-      role: "caller",
-      candidates: [],
-    });
+    if (media !== "audio") {
+      showToast("视频通话还没做，先用语音");
+      return;
+    }
+    const callId = "call_" + Math.random().toString(36).slice(2, 10);
+    try {
+      const peer = new CallPeer({
+        onIce: (candidate) => void api.call({ callId, signal: "ice", media, candidate }).catch(() => undefined),
+        onRemoteStream: (stream) => {
+          setCall((current) => (current ? { ...current, remoteStream: stream } : current));
+        },
+        onState: () => undefined,
+      });
+      callPeerRef.current = peer;
+      await peer.attachMicrophone();
+      const sdp = await peer.createOffer();
+      await api.call({ callId, signal: "offer", media, sdp });
+      setCall({ callId, media, role: "caller", candidates: [] });
+    } catch (error) {
+      showToast("打不出去：" + (error instanceof Error ? error.message : String(error)));
+    }
   };
 
   if (error) {

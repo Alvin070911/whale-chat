@@ -9,6 +9,8 @@ export interface CallSession {
   offerSdp?: string;
   answerSdp?: string;
   candidates: string[];
+  /** 对端音频流（连上之后由 App 塞进来） */
+  remoteStream?: MediaStream;
 }
 
 export default function CallOverlay({
