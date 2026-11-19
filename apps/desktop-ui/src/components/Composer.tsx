@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { IncomingFile } from "../types";
+import { encodeSticker, looksAnimated, STICKER_MIME } from "../sticker/format";
 import { api, mediaUrl } from "../api";
 import { compressVideo } from "../media/compress";
 import { bytes } from "../format";
@@ -106,10 +107,21 @@ export default function Composer({
       const w = bitmap.width * scale;
       const h = bitmap.height * scale;
       ctx.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-      if (!blob) throw new Error("转码失败");
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const animated = looksAnimated(file.type, raw);
+      let payload: Uint8Array;
+      let innerMime = "image/png";
+      if (animated) {
+        // 动图保持原样（GIF / 动画 WebP），裁切会把动画弄没
+        payload = raw;
+        innerMime = file.type || "image/gif";
+      } else {
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("转码失败");
+        payload = new Uint8Array(await blob.arrayBuffer());
+      }
       setNamingSticker({
-        bytes: new Uint8Array(await blob.arrayBuffer()),
+        bytes: encodeSticker({ kind: animated ? "animated" : "static", mime: innerMime, bytes: payload }),
         name: file.name.replace(/\.[^.]+$/, ""),
       });
     } catch (error) {
@@ -500,7 +512,7 @@ export default function Composer({
                     const draft = namingSticker;
                     setNamingSticker(null);
                     try {
-                      const media = await api.upload(draft.bytes, "sticker.png", "image/png");
+                      const media = await api.upload(draft.bytes, "sticker.wstk", STICKER_MIME);
                       await api.addSticker(draft.name.trim() || "表情", media.id);
                       setStickers(await api.stickers());
                       onToast("已添加：" + draft.name);

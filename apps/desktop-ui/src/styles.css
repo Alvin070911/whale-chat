@@ -2291,3 +2291,18 @@ button:not(:disabled):active {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* 表情包：容器是 .wstk，解码后当图片显示 */
+.sticker-img {
+  display: block;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.sticker-placeholder {
+  display: inline-block;
+  border-radius: 8px;
+  background: var(--surface-2, rgba(120, 140, 180, 0.14));
+}
+.sticker-fallback {
+  font-size: 34px;
+}

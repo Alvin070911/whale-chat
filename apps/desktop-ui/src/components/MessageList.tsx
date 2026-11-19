@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WhaleMessage } from "../types";
 import { getApiBase, mediaUrl } from "../api";
+import { StickerView } from "../sticker/StickerView";
 import { bytes, dayLabel, duration, hourMinute } from "../format";
 import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
 import { useSpringScroller } from "../spring";
@@ -132,7 +133,9 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
   const payload = message.payload;
   const kind = kindOf(message);
   if (kind === "sticker") {
-    return <span style={{ fontSize: 34 }}>🐳</span>;
+    const mediaId = (payload as { mediaId?: string }).mediaId;
+    if (!mediaId) return <span style={{ fontSize: 34 }}>🐳</span>;
+    return <StickerView mediaId={mediaId} size={96} />;
   }
   if (kind === "image") {
     const url = mediaUrl(payload.mediaId ?? "");
