@@ -2336,3 +2336,14 @@ button:not(:disabled):active {
   top: 0;
   background: var(--surface);
 }
+
+/* 图片/表情包不套气泡，也就不要头像和它之间那 10px 的距离 */
+.msg-row:has(.bubble.media),
+.msg-row:has(.bubble.sticker) {
+  gap: 0;
+}
+/* 只留一点点，完全不贴会显得挤 */
+.msg-row:has(.bubble.media) .msg-col,
+.msg-row:has(.bubble.sticker) .msg-col {
+  margin: 0 3px;
+}
