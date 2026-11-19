@@ -482,6 +482,7 @@ export default function Composer({
         )}
         {mentionHits.length > 0 && (
           <div className="mention-list">
+            <div className="mention-list-head">当前群成员</div>
             {mentionHits.map((item) => (
               <button key={item.id} onMouseDown={(event) => { event.preventDefault(); insertMention(item.label); }}>
                 @{item.label}
