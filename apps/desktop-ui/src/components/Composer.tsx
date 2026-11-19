@@ -482,13 +482,15 @@ export default function Composer({
               ))}
             </div>
             )}
-            {panelTab === "sticker" && stickers.length === 0 && (
-              <div className="hint" style={{ padding: "8px 2px" }}>
-                还没有表情包 —— 去 设置 → 装扮 → 表情包 上传
-              </div>
-            )}
-            {panelTab === "sticker" && stickers.length > 0 && (
+            {panelTab === "sticker" && (
               <div className="sticker-row">
+                <button
+                  className="sticker-add"
+                  title="添加表情包"
+                  onClick={() => document.getElementById("sticker-file-input")?.click()}
+                >
+                  +
+                </button>
                 {stickers.map((item) => (
                   <button
                     key={item.id}

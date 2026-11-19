@@ -157,6 +157,11 @@ export const api = {
       if (!response.ok) throw new Error("上传失败 " + response.status);
       return response.json() as Promise<{ id: string; name: string; size: number; mime: string }>;
     }),
+  addSticker: (name: string, mediaId: string) =>
+    request<{ sticker: { id: string; name: string; mediaId: string } }>("/stickers", {
+      method: "POST",
+      body: JSON.stringify({ name, mediaId }),
+    }),
   stickers: () =>
     request<{ stickers: { id: string; name: string; mediaId: string }[] }>("/stickers").then((data) => data.stickers ?? []),
   storageStats: () => request<{
