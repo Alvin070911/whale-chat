@@ -121,8 +121,15 @@ export default function App() {
     for (const device of deviceList) {
       list.push({ id: device.deviceId, label: device.name || "手机" });
     }
+    // 群聊只提示本群成员
+    const current = conversations.find((item) => item.id === active) as
+      | { kind?: string; members?: string[] }
+      | undefined;
+    if (current?.kind === "group" && current.members?.length) {
+      return list.filter((item) => current.members!.includes(item.id));
+    }
     return list;
-  }, [deviceList]);
+  }, [deviceList, conversations, active]);
   const [searchResults, setSearchResults] = useState<WhaleMessage[] | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newRole, setNewRole] = useState("");

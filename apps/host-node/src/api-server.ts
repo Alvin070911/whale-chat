@@ -1118,6 +1118,27 @@ if (request.method === "GET" && route.startsWith("/media/")) {
         ...(thumbMediaId ? { thumbMediaId } : {}),
       };
     }
+    if (kind === "sticker") {
+      // 表情包：媒体本身是 .wstk，名字只做展示
+      return {
+        type: "sticker",
+        mediaId,
+        name: typeof body.name === "string" ? body.name : "",
+        stickerId: mediaId,
+        size,
+        mimeType,
+      } as MessagePayload;
+    }
+    if (kind === "sticker") {
+      return {
+        type: "sticker",
+        mediaId,
+        name: typeof body.name === "string" ? body.name : "",
+        stickerId: mediaId,
+        size,
+        mimeType,
+      } as MessagePayload;
+    }
     if (kind === "video") {
       return { type: "video", mediaId, durationMs, size, mimeType };
     }
