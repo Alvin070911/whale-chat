@@ -560,9 +560,20 @@ html[data-theme="light"] .reasoning-head {
   background: linear-gradient(180deg, rgba(0, 161, 214, 0.12), rgba(0, 161, 214, 0.04));
 }
 
-.bubble.media {
-  padding: 4px;
-  overflow: hidden;
+.bubble.media,
+.bubble.sticker {
+  /* 图片和表情包不套气泡：没有背景、边框、内边距、投影 */
+  padding: 0;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+.bubble.media::before,
+.bubble.media::after,
+.bubble.sticker::before,
+.bubble.sticker::after {
+  display: none;
 }
 
 /* 粉色气泡里的次要文字不能用灰色 */
@@ -582,7 +593,7 @@ html[data-theme="light"] .reasoning-head {
   max-width: 380px;
   max-height: 380px;
   border-radius: 13px;
-  background: #000;
+  background: transparent;
 }
 
 .bubble.system {
@@ -2298,8 +2309,13 @@ button:not(:disabled):active {
 /* 表情包：容器是 .wstk，解码后当图片显示 */
 .sticker-img {
   display: block;
+  width: auto;
+  height: auto;
+  max-width: 180px;
+  max-height: 180px;
   object-fit: contain;
-  border-radius: 8px;
+  background: transparent;
+  border-radius: 0;
 }
 .sticker-placeholder {
   display: inline-block;

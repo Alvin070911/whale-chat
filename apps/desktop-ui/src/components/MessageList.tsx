@@ -135,7 +135,7 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void, st
   if (kind === "sticker") {
     const mediaId = (payload as { mediaId?: string }).mediaId;
     if (!mediaId) return <span style={{ fontSize: 34 }}>🐳</span>;
-    return <StickerView mediaId={mediaId} size={96} />;
+    return <StickerView mediaId={mediaId} />;
   }
   if (kind === "image") {
     const url = mediaUrl(payload.mediaId ?? "");
@@ -174,7 +174,7 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void, st
         lower.endsWith(".wstk") ||
         (file.mimeType ?? "").startsWith("image/") ||
         file.mimeType === "application/x-wstk");
-    if (looksSticker) return <StickerView mediaId={file.mediaId!} size={96} />;
+    if (looksSticker) return <StickerView mediaId={file.mediaId!} />;
     return <FileCard message={message} />;
   }
   return <>{renderMentions(payload.text ?? "")}</>;

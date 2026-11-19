@@ -16,7 +16,7 @@ function mediaNameHint(contentType: string): string {
   return "image/png";
 }
 
-export function StickerView({ mediaId, size = 96 }: { mediaId: string; size?: number }) {
+export function StickerView({ mediaId, size }: { mediaId: string; size?: number }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -56,8 +56,9 @@ export function StickerView({ mediaId, size = 96 }: { mediaId: string; size?: nu
   }, [mediaId]);
 
   if (failed) return <span className="sticker-fallback">🐳</span>;
-  if (!src) return <span className="sticker-placeholder" style={{ width: size, height: size }} />;
-  return <img className="sticker-img" src={src} alt="表情包" style={{ width: size, height: size }} />;
+  if (!src) return <span className="sticker-placeholder" />;
+  // 不传 size 就按原始比例显示（只加最大尺寸约束）
+  return <img className="sticker-img" src={src} alt="表情包" style={size ? { width: size, height: size } : undefined} />;
 }
 
 export { STICKER_MIME };
