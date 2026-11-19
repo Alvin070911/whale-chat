@@ -2147,3 +2147,9 @@ button:not(:disabled):active {
   background: var(--accent, #3d7dff);
   color: #fff;
 }
+
+/* @ 某人 */
+.mention {
+  color: var(--accent, #3d7dff);
+  font-weight: 600;
+}

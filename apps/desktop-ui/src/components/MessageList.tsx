@@ -161,7 +161,28 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
   if (kind === "file") {
     return <FileCard message={message} />;
   }
-  return <>{payload.text}</>;
+  return <>{renderMentions(payload.text ?? "")}</>;
+}
+
+/** 把 @某人 标成高亮；没点名就原样返回。 */
+function renderMentions(text: string): React.ReactNode {
+  if (!text.includes("@")) return text;
+  const parts: React.ReactNode[] = [];
+  const re = /@([\u4e00-\u9fa5A-Za-z0-9_]{1,16})/g;
+  let index = 0;
+  let hit: RegExpExecArray | null;
+  let key = 0;
+  while ((hit = re.exec(text)) !== null) {
+    if (hit.index > index) parts.push(text.slice(index, hit.index));
+    parts.push(
+      <span className="mention" key={key++}>
+        {hit[0]}
+      </span>,
+    );
+    index = hit.index + hit[0].length;
+  }
+  if (index < text.length) parts.push(text.slice(index));
+  return parts;
 }
 
 function statusMark(message: WhaleMessage): string {
