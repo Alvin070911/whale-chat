@@ -67,6 +67,14 @@ export default function App() {
     if (prefs.imageMaxWidth) root.style.setProperty("--image-max-width", prefs.imageMaxWidth + "px");
     if (prefs.stickerSize) root.style.setProperty("--sticker-size", prefs.stickerSize + "px");
   }, [prefs.imageMaxWidth, prefs.stickerSize]);
+  useEffect(() => {
+    const onChange = (event: Event) => {
+      const detail = (event as CustomEvent).detail as Prefs | undefined;
+      if (detail) setPrefs(detail);
+    };
+    window.addEventListener("whale:prefs", onChange);
+    return () => window.removeEventListener("whale:prefs", onChange);
+  }, []);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
   const [personaOpen, setPersonaOpen] = useState(false);

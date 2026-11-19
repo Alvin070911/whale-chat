@@ -323,6 +323,10 @@ export default function SettingsDialog({
         motion,
         decoEnabled: decoOn,
       } as Prefs);
+      const root = document.documentElement;
+      root.style.setProperty("--image-max-width", (result?.imageMaxWidth ?? imageMaxWidth) + "px");
+      root.style.setProperty("--sticker-size", (result?.stickerSize ?? stickerSize) + "px");
+      window.dispatchEvent(new CustomEvent("whale:prefs", { detail: result }));
       if (window.whale) await window.whale.setLoginItem(autoStart);
       // 行为层单独写一份，插件直接读这个，不用重启
       await fetchWithToken(getApiBase() + "/behavior", {
