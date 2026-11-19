@@ -90,6 +90,32 @@ export default function Composer({
     areaRef.current?.focus();
   };
   const [panelTab, setPanelTab] = useState<"emoji" | "sticker">("emoji");
+  const [namingSticker, setNamingSticker] = useState<{ bytes: Uint8Array; name: string } | null>(null);
+
+  /** 选中的图片一律转成表情包：正方形、最多 512、透明保留。 */
+  const addStickerFromFile = async (file: File) => {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const side = Math.min(Math.max(bitmap.width, bitmap.height), 512);
+      const canvas = document.createElement("canvas");
+      canvas.width = side;
+      canvas.height = side;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("画不出来");
+      const scale = side / Math.min(bitmap.width, bitmap.height);
+      const w = bitmap.width * scale;
+      const h = bitmap.height * scale;
+      ctx.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("转码失败");
+      setNamingSticker({
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        name: file.name.replace(/\.[^.]+$/, ""),
+      });
+    } catch (error) {
+      onToast("添加失败：" + (error instanceof Error ? error.message : String(error)));
+    }
+  };
   const [stickers, setStickers] = useState<{ id: string; name: string; mediaId: string }[]>([]);
 
 
@@ -451,8 +477,57 @@ export default function Composer({
             ))}
           </div>
         )}
+        {namingSticker && (
+          <div className="backdrop" onClick={() => setNamingSticker(null)}>
+            <div className="dialog" onClick={(event) => event.stopPropagation()}>
+              <div className="dialog-head">
+                <div className="dialog-title">给这个表情起个名字</div>
+              </div>
+              <div className="dialog-body">
+                <div className="field">
+                  <input
+                    autoFocus
+                    defaultValue={namingSticker.name}
+                    onChange={(event) => setNamingSticker({ ...namingSticker, name: event.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="dialog-foot">
+                <button className="btn" onClick={() => setNamingSticker(null)}>取消</button>
+                <button
+                  className="btn primary"
+                  onClick={async () => {
+                    const draft = namingSticker;
+                    setNamingSticker(null);
+                    try {
+                      const media = await api.upload(draft.bytes, "sticker.png", "image/png");
+                      await api.addSticker(draft.name.trim() || "表情", media.id);
+                      setStickers(await api.stickers());
+                      onToast("已添加：" + draft.name);
+                    } catch (error) {
+                      onToast("保存失败：" + (error instanceof Error ? error.message : String(error)));
+                    }
+                  }}
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {panelOpen && (
           <div className="composer-panel" ref={panelRef}>
+            <input
+              id="sticker-file-input"
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void addStickerFromFile(file);
+              }}
+            />
             <div className="panel-tabs">
               <button
                 className={"panel-tab" + (panelTab === "emoji" ? " on" : "")}

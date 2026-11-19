@@ -127,6 +127,8 @@ export default function App() {
   const [newTitle, setNewTitle] = useState("");
   const [newRole, setNewRole] = useState("");
   const [newKind, setNewKind] = useState<"ai" | "group">("ai");
+  const [announceFor, setAnnounceFor] = useState<string | null>(null);
+  const [announceDraft, setAnnounceDraft] = useState("");
 
   const activeRef = useRef("chat");
   const toastTimer = useRef<number | null>(null);
@@ -613,18 +615,9 @@ export default function App() {
                   <button
                     className="icon-btn"
                     title="群公告"
-                    onClick={async () => {
-                      const current = (conversation as { announce?: string }).announce ?? "";
-                      const next = window.prompt("群公告（留空表示没有）", current);
-                      if (next === null) return;
-                      try {
-                        const result = await api.updateConversation(conversation.id, { announce: next });
-                        const updated = result.conversation;
-                        setConversations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-                        showToast(next.trim() ? "群公告已更新" : "群公告已清空");
-                      } catch (error) {
-                        showToast("保存失败：" + (error instanceof Error ? error.message : String(error)));
-                      }
+                    onClick={() => {
+                      setAnnounceDraft((conversation as { announce?: string }).announce ?? "");
+                      setAnnounceFor(conversation.id);
                     }}
                   >
                     <PencilIcon size={16} />
@@ -1028,6 +1021,49 @@ export default function App() {
         />
       )}
 
+      {announceFor && (
+        <div className="backdrop" onClick={() => setAnnounceFor(null)}>
+          <div className="dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <PencilIcon size={16} />
+              <div className="dialog-title">群公告</div>
+              <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={() => setAnnounceFor(null)}>
+                <CloseIcon size={16} />
+              </button>
+            </div>
+            <div className="dialog-body">
+              <div className="field">
+                <label>写点大家都知道的事（留空就是没有公告）</label>
+                <textarea
+                  value={announceDraft}
+                  onChange={(event) => setAnnounceDraft(event.target.value)}
+                  placeholder="比如：今晚八点一起看电影"
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="dialog-foot">
+              <button className="btn" onClick={() => setAnnounceFor(null)}>取消</button>
+              <button
+                className="btn primary"
+                onClick={async () => {
+                  try {
+                    const result = await api.updateConversation(announceFor, { announce: announceDraft });
+                    const updated = result.conversation;
+                    setConversations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+                    showToast(announceDraft.trim() ? "群公告已更新" : "群公告已清空");
+                    setAnnounceFor(null);
+                  } catch (error) {
+                    showToast("保存失败：" + (error instanceof Error ? error.message : String(error)));
+                  }
+                }}
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {dialog === "new" && (
         <div className="backdrop" onClick={() => setDialog(null)}>
           <div className="dialog" onClick={(event) => event.stopPropagation()}>

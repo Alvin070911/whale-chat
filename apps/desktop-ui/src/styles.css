@@ -2157,8 +2157,8 @@ button:not(:disabled):active {
 /* @ 联想下拉 */
 .mention-list {
   position: absolute;
-  bottom: 62px;
-  left: 190px;
+  bottom: 64px;
+  left: 196px;
   z-index: 60;
   background: var(--surface);
   border: 1px solid var(--line);
