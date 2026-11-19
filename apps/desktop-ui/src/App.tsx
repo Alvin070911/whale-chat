@@ -656,6 +656,7 @@ export default function App() {
               messages={messages}
               typing={typing}
               failed={failedSends.filter((item) => item.chatId === active)}
+              announce={((conversations.find((item) => item.id === active) as { announce?: string } | undefined)?.announce) ?? ""}
               group={conversation?.kind === "group"}
               onDelete={(id) => void deleteMessage(id)}
               onRetry={async (item) => {
