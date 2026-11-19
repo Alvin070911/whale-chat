@@ -79,6 +79,10 @@ export interface Prefs {
   theme?: "dark" | "light";
   accent?: string;
   bubbleRadius?: number;
+  /** 图片显示最大宽度（px） */
+  imageMaxWidth?: number;
+  /** 表情包显示大小（px） */
+  stickerSize?: number;
   fontSize?: number;
   ai?: { maxBubbles?: number; bubbleDelayMs?: number; showReasoning?: boolean };
   decor?: { theme?: string; bubble?: string; ring?: boolean; wallpaper?: string };

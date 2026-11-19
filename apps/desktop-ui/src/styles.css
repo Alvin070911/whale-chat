@@ -591,7 +591,7 @@ html[data-theme="light"] .reasoning-head {
 .bubble video {
   display: block;
   /* 图片按原始尺寸显示，只在装不下时才缩 */
-  max-width: min(100%, 720px);
+  max-width: min(100%, var(--image-max-width, 720px));
   max-height: 72vh;
   width: auto;
   height: auto;
@@ -2312,8 +2312,8 @@ button:not(:disabled):active {
 /* 表情包：容器是 .wstk，解码后当图片显示 */
 .sticker-img {
   display: block;
-  width: 64px;
-  height: 64px;
+  width: var(--sticker-size, 64px);
+  height: var(--sticker-size, 64px);
   object-fit: contain;
   background: transparent;
   border-radius: 0;

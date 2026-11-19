@@ -62,6 +62,11 @@ export default function App() {
   const [failedSends, setFailedSends] = useState<{ id: string; chatId: string; text: string }[]>([]);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
   const [active, setActive] = useState("chat");
+  useEffect(() => {
+    const root = document.documentElement;
+    if (prefs.imageMaxWidth) root.style.setProperty("--image-max-width", prefs.imageMaxWidth + "px");
+    if (prefs.stickerSize) root.style.setProperty("--sticker-size", prefs.stickerSize + "px");
+  }, [prefs.imageMaxWidth, prefs.stickerSize]);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
   const [personaOpen, setPersonaOpen] = useState(false);
