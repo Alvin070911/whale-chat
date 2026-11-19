@@ -587,7 +587,7 @@ html[data-theme="light"] .reasoning-head {
   color: #fff;
 }
 
-.bubble img,
+.bubble img:not(.sticker-img),
 .bubble video {
   display: block;
   /* 图片按原始尺寸显示，只在装不下时才缩 */
@@ -2310,6 +2310,7 @@ button:not(:disabled):active {
 }
 
 /* 表情包：容器是 .wstk，解码后当图片显示 */
+.bubble .sticker-img,
 .sticker-img {
   display: block;
   width: var(--sticker-size, 64px);
