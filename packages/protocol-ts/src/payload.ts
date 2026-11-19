@@ -51,7 +51,14 @@ export interface VoicePayload {
 export interface FilePayload {
   type: "file"; mediaId: string; name: string; size: number; mimeType: string;
 }
-export interface StickerPayload { type: "sticker"; stickerId: string; packId?: string }
+/** 表情包：用 mediaId 指向媒体，名字只做展示；stickerId 是早期字段，保留兼容。 */
+export interface StickerPayload {
+  type: "sticker";
+  mediaId?: string;
+  name?: string;
+  stickerId?: string;
+  packId?: string;
+}
 export interface SystemPayload { type: "system"; text: string; code?: string }
 export interface CallPayload {
   type: "call-offer" | "call-answer" | "call-ice";
@@ -88,7 +95,12 @@ export function payloadToJson(payload: MessagePayload): Json {
     case "file":
       return { mediaId: payload.mediaId, name: payload.name, size: payload.size, mimeType: payload.mimeType };
     case "sticker":
-      return compact({ stickerId: payload.stickerId, packId: payload.packId });
+      return compact({
+    mediaId: payload.mediaId,
+    name: payload.name,
+    stickerId: payload.stickerId,
+    packId: payload.packId,
+  });
     case "system":
       return compact({ text: payload.text, code: payload.code });
     case "call-offer":
@@ -138,7 +150,14 @@ function decode(type: MessageType, json: Json): MessagePayload {
         size: reqInt(json, "size"), mimeType: optString(json, "mimeType") ?? "application/octet-stream",
       };
     case "sticker":
-      return { type, stickerId: reqNonEmptyString(json, "stickerId"), packId: optString(json, "packId") };
+      // 容错：老数据可能只有 stickerId，新的只有 mediaId，两种都收
+    return {
+      type,
+      mediaId: optString(json, "mediaId"),
+      name: optString(json, "name"),
+      stickerId: optString(json, "stickerId") ?? optString(json, "mediaId") ?? "",
+      packId: optString(json, "packId"),
+    };
     case "system":
       return { type, text: reqString(json, "text"), code: optString(json, "code") };
     case "call-offer":

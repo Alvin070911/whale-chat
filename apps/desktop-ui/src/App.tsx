@@ -126,6 +126,7 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<WhaleMessage[] | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newRole, setNewRole] = useState("");
+  const [newKind, setNewKind] = useState<"ai" | "group">("ai");
 
   const activeRef = useRef("chat");
   const toastTimer = useRef<number | null>(null);
@@ -675,6 +676,7 @@ export default function App() {
             />
 
             <Composer
+              members={composerMembers}
               chatId={active}
               onSent={(from) => {
                 if (reducedMotion || !from) return;
@@ -1030,15 +1032,36 @@ export default function App() {
         <div className="backdrop" onClick={() => setDialog(null)}>
           <div className="dialog" onClick={(event) => event.stopPropagation()}>
             <div className="dialog-head">
-              <div className="dialog-title">新建 AI 会话</div>
+              <div className="dialog-title">{newKind === "group" ? "新建群聊" : "新建 AI 会话"}</div>
               <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={() => setDialog(null)}>
                 <CloseIcon size={16} />
               </button>
             </div>
             <div className="dialog-body">
               <div className="field">
+                <label>类型</label>
+                <div className="row">
+                  <button
+                    className={"btn" + (newKind === "ai" ? " primary" : "")}
+                    onClick={() => setNewKind("ai")}
+                  >
+                    AI 会话
+                  </button>
+                  <button
+                    className={"btn" + (newKind === "group" ? " primary" : "")}
+                    onClick={() => setNewKind("group")}
+                  >
+                    群聊
+                  </button>
+                </div>
+              </div>
+              <div className="field">
                 <label>名字</label>
-                <input value={newTitle} onChange={(event) => setNewTitle(event.target.value)} placeholder="比如：女朋友" />
+                <input
+                  value={newTitle}
+                  onChange={(event) => setNewTitle(event.target.value)}
+                  placeholder={newKind === "group" ? "比如：家里人" : "比如：女朋友"}
+                />
               </div>
               <div className="field">
                 <label>她是谁 / 怎么说话（任务分配靠这个）</label>
@@ -1055,7 +1078,11 @@ export default function App() {
                 className="btn"
                 onClick={async () => {
                   try {
-                    const result = await api.createConversation(newTitle || "群聊", "", "group");
+                    const result = await api.createConversation(
+                      newTitle || (newKind === "group" ? "群聊" : "AI 会话"),
+                      newKind === "group" ? "" : newRole,
+                      newKind,
+                    );
                     setNewTitle("");
                     setNewRole("");
                     setDialog(null);
