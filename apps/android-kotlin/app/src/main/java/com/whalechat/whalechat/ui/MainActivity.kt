@@ -427,8 +427,23 @@ internal fun ChatScreen(
     }
     LaunchedEffect(chatId, messages.size) { client.markRead() }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) sendPicked(context, client, uri, "image")
+    var pickForSticker by remember { mutableStateOf(false) }
+  var stickerPending by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
+  var stickerName by remember { mutableStateOf("") }
+  val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && pickForSticker) {
+            pickForSticker = false
+            scope.launch {
+                val data = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        val mime = context.contentResolver.getType(uri) ?: "image/png"
+                        if (bytes == null) null else bytes to mime
+                    }.getOrNull()
+                }
+                if (data != null) { stickerPending = data; stickerName = "" }
+            }
+        } else if (uri != null) sendPicked(context, client, uri, "image")
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) sendPicked(context, client, uri, "video")
@@ -670,25 +685,7 @@ internal fun ChatScreen(
             var attachOpen by remember { mutableStateOf(false) }
             var stickerOpen by remember { mutableStateOf(false) }
             var stickerReload by remember { mutableStateOf(0) }
-            var stickerPending by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
-            var stickerName by remember { mutableStateOf("") }
-            val stickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri != null) {
-                    scope.launch {
-                        val data = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                val mime = context.contentResolver.getType(uri) ?: "image/png"
-                                if (bytes == null) null else bytes to mime
-                            }.getOrNull()
-                        }
-                        if (data != null) {
-                            stickerPending = data
-                            stickerName = ""
-                        }
-                    }
-                }
-            }
+            
             if (stickerPending != null) {
                 androidx.compose.ui.window.Dialog(onDismissRequest = { stickerPending = null }) {
                     Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
@@ -762,7 +759,7 @@ internal fun ChatScreen(
                         Column(Modifier.padding(14.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("表情包", fontSize = 14.sp)
-                                TextButton(onClick = { stickerPicker.launch("image/*") }) { Text("+ 上传", fontSize = 12.sp) }
+                                TextButton(onClick = { pickForSticker = true; imagePicker.launch("image/*") }) { Text("+ 上传", fontSize = 12.sp) }
                             }
                             Spacer(Modifier.height(8.dp))
                             if (stickerList.isEmpty()) {
