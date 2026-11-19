@@ -590,11 +590,11 @@ html[data-theme="light"] .reasoning-head {
 .bubble img,
 .bubble video {
   display: block;
-  /* 统一尺寸：不管原图多大，都画进同一个框里，等比不裁切 */
-  width: min(100%, 320px);
+  /* 图片按原始尺寸显示，只在装不下时才缩 */
+  max-width: min(100%, 720px);
+  max-height: 72vh;
+  width: auto;
   height: auto;
-  max-height: 60vh;
-  object-fit: contain;
   border-radius: 10px;
   background: transparent;
 }
@@ -2312,7 +2312,6 @@ button:not(:disabled):active {
 /* 表情包：容器是 .wstk，解码后当图片显示 */
 .sticker-img {
   display: block;
-  /* 不管原图多大，都画进 64×64 的方框，等比不裁切 */
   width: 64px;
   height: 64px;
   object-fit: contain;
