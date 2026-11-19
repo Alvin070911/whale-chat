@@ -9,6 +9,13 @@ import { decodeSticker, STICKER_MIME } from "./format";
  * 拆出内层图片，再生成一个 blob URL 交给 <img>。
  * 顺便：内层是动图时 <img> 自己就会动，不用额外处理。
  */
+/** 有的服务器会对未知类型回 octet-stream，猜一下。 */
+function mediaNameHint(contentType: string): string {
+  if (contentType.includes("gif")) return "image/gif";
+  if (contentType.includes("webp")) return "image/webp";
+  return "image/png";
+}
+
 export function StickerView({ mediaId, size = 96 }: { mediaId: string; size?: number }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -22,7 +29,12 @@ export function StickerView({ mediaId, size = 96 }: { mediaId: string; size?: nu
         if (!response.ok) throw new Error(String(response.status));
         const raw = new Uint8Array(await response.arrayBuffer());
         const sticker = decodeSticker(raw);
-        const mime = sticker?.mime ?? response.headers.get("content-type") ?? "image/png";
+        // 不是 .wstk 就按原图显示：静态 PNG、动图 GIF/WebP 都能直接被 <img> 认
+        let mime = sticker?.mime ?? response.headers.get("content-type") ?? "image/png";
+        if (!sticker && !mime.startsWith("image/")) {
+          const name = mediaNameHint(mime);
+          mime = name;
+        }
         const bytes = sticker?.bytes ?? raw;
         const copy = new Uint8Array(bytes.byteLength);
         copy.set(bytes);

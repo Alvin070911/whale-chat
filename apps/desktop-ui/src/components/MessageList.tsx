@@ -162,6 +162,13 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void) {
     return <VoicePlayer message={message} />;
   }
   if (kind === "file") {
+    const file = payload as { mediaId?: string; name?: string; mimeType?: string };
+    const looksSticker =
+      !!file.mediaId &&
+      (/.(png|gif|webp|apng|wstk)$/i.test(file.name ?? "") ||
+        /^image\//.test(file.mimeType ?? "") ||
+        file.mimeType === "application/x-wstk");
+    if (looksSticker) return <StickerView mediaId={file.mediaId!} size={96} />;
     return <FileCard message={message} />;
   }
   return <>{renderMentions(payload.text ?? "")}</>;
