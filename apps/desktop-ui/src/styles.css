@@ -2376,3 +2376,30 @@ button:not(:disabled):active {
 .msg-row.mine .bubble-wrap > * {
   margin-left: auto;
 }
+
+/* 图片/表情包完全不走气泡组件：直接放在消息列里，自己那侧贴齐 */
+.media-plain {
+  display: flex;
+  line-height: 0;
+}
+.msg-row.mine .media-plain {
+  justify-content: flex-end;
+}
+.msg-row:not(.mine) .media-plain {
+  justify-content: flex-start;
+}
+.media-plain img,
+.media-plain video {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(72vw, var(--image-max-width, 720px));
+  max-height: 72vh;
+  border-radius: 10px;
+  background: transparent;
+}
+.media-plain .sticker-img {
+  width: var(--sticker-size, 64px);
+  height: var(--sticker-size, 64px);
+  object-fit: contain;
+}

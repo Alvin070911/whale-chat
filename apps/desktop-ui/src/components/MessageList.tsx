@@ -496,16 +496,19 @@ export default function MessageList({
                   )}
                   {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
                   <div className="bubble-wrap" style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "100%" }}>
-                    <DecoBubble
-                      doc={doc}
-                      mine={mine}
-                      dark={dark}
-                      base={base}
-                      style={kind === "image" || kind === "video" || kind === "sticker" ? undefined : { minWidth: frameDiameter }}
-                      className={kind === "image" || kind === "video" ? "media" : kind === "sticker" ? "sticker" : ""}
-                    >
-                      {bubbleInner(message, setPreview, stickerIds)}
-                    </DecoBubble>
+                    {kind === "image" || kind === "video" || kind === "sticker" ? (
+                      <div className="media-plain">{bubbleInner(message, setPreview, stickerIds)}</div>
+                    ) : (
+                      <DecoBubble
+                        doc={doc}
+                        mine={mine}
+                        dark={dark}
+                        base={base}
+                        style={{ minWidth: frameDiameter }}
+                      >
+                        {bubbleInner(message, setPreview, stickerIds)}
+                      </DecoBubble>
+                    )}
                     <PendantLayer pendants={doc?.pendants ?? []} scope="bubble" base={base} />
                   </div>
                   <div className="msg-meta">
