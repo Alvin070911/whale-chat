@@ -114,12 +114,15 @@ export default function App() {
   const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const composerMembers = useMemo(() => {
-    const base = [
+    const list = [
       { id: "pc", label: "电脑" },
       { id: "dsh", label: "大肥鱼" },
     ];
-    return base;
-  }, []);
+    for (const device of deviceList) {
+      list.push({ id: device.deviceId, label: device.name || "手机" });
+    }
+    return list;
+  }, [deviceList]);
   const [searchResults, setSearchResults] = useState<WhaleMessage[] | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newRole, setNewRole] = useState("");
