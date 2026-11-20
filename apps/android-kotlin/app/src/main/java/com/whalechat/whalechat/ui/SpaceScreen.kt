@@ -159,6 +159,7 @@ fun SpaceFeed(
     var shareMoment by remember { mutableStateOf("") }
     var commentFor by remember { mutableStateOf("") }
     var commentText by remember { mutableStateOf("") }
+        var commentReplyTo by remember { mutableStateOf("") }
     val parsed = remember(space) { parseItems(space?.obj("payload")) }
     val feedItems = remember(parsed) { parsed.first + parsed.third }
 
@@ -341,6 +342,11 @@ fun SpaceFeed(
                         item.comments.forEach { (commentId, author, text) ->
                             Row(
                                 Modifier
+                                    .clickable {
+                                        commentFor = item.id
+                                        commentReplyTo = if (author == "dsh") "@大肥鱼 " else "@我 "
+                                        commentText = commentReplyTo
+                                    }
                                     .padding(top = 5.dp)
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
