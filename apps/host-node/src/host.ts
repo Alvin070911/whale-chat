@@ -1013,6 +1013,12 @@ export class HostService extends EventEmitter {
 
   /** 手机上的空间：一条 space 帧处理所有读写。 */
   private async onSpace(op: string, payload: Record<string, unknown>): Promise<void> {
+    if (op === "conversation.create") {
+      const kind = payload.kind === "group" ? "group" : "ai";
+      await this.createConversation(String(payload.title ?? ""), String(payload.role ?? ""), kind);
+      await this.pushConversations();
+      return;
+    }
     await handleSpace(
       {
         store: this.store,

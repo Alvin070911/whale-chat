@@ -317,14 +317,16 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     /** 删除会话（走 space 通道，主机删除后回推会话列表）。 */
     /** 新建会话：群聊或 AI。 */
   fun createConversation(title: String, kind: String) {
-    val body = buildJsonObject {
-      put("type", JsonPrimitive("conversation.create"))
-      put("kind", JsonPrimitive(kind))
-      put("title", JsonPrimitive(title))
-      put("role", JsonPrimitive(""))
-    }
-    send(Wire.frame("conversation.create", body).toString())
+    sendSpace(
+      "conversation.create",
+      buildJsonObject {
+        put("kind", JsonPrimitive(kind))
+        put("title", JsonPrimitive(title))
+        put("role", JsonPrimitive(""))
+      },
+    )
   }
+
 
   fun deleteConversation(id: String) {
         sendSpace(
