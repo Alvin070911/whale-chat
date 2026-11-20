@@ -387,6 +387,9 @@ internal fun ChatScreen(
 
     var chatId by remember { mutableStateOf(initialChatId ?: client.activeChatId) }
     var menuOpen by remember { mutableStateOf(false) }
+            var newChatOpen by remember { mutableStateOf(false) }
+            var newChatName by remember { mutableStateOf("") }
+            var newChatGroup by remember { mutableStateOf(true) }
     var input by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -530,8 +533,48 @@ internal fun ChatScreen(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("重新连接") }, onClick = {
+                if (newChatOpen) {
+                androidx.compose.ui.window.Dialog(onDismissRequest = { newChatOpen = false }) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
+                        Column(Modifier.padding(16.dp).fillMaxWidth()) {
+                            Text("新建会话", fontSize = 15.sp)
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = newChatName,
+                                onValueChange = { newChatName = it },
+                                singleLine = true,
+                                label = { Text("名字") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { newChatGroup = true }) {
+                                    Text((if (newChatGroup) "● " else "○ ") + "群聊")
+                                }
+                                TextButton(onClick = { newChatGroup = false }) {
+                                    Text((if (!newChatGroup) "● " else "○ ") + "AI 会话")
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { newChatOpen = false }) { Text("取消") }
+                                TextButton(onClick = {
+                                    val name = newChatName.trim().ifEmpty { if (newChatGroup) "群聊" else "AI 会话" }
+                                    client.createConversation(name, if (newChatGroup) "group" else "ai")
+                                    newChatOpen = false
+                                }) { Text("创建") }
+                            }
+                        }
+                    }
+                }
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("新建会话") }, onClick = {
+                menuOpen = false
+                newChatName = ""
+                newChatGroup = true
+                newChatOpen = true
+            })
+            DropdownMenuItem(text = { Text("重新连接") }, onClick = {
                         menuOpen = false
                         client.connect()
                     })
