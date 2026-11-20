@@ -598,11 +598,22 @@ internal fun ChatScreen(
         if (infoOpen) {
             val current = conversations.firstOrNull { it.id == chatId }
             val isGroup = current?.kind == "group"
-            androidx.compose.ui.window.Dialog(onDismissRequest = { infoOpen = false }) {
-                Surface(shape = RoundedCornerShape(16.dp), color = WhaleColors.current.bg) {
-                    Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                        Text(if (isGroup) "群聊信息" else "聊天信息", fontSize = 15.sp, color = WhaleColors.current.text)
-                        Spacer(Modifier.height(10.dp))
+            Surface(Modifier.fillMaxSize(), color = WhaleColors.current.bg) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "←",
+                            fontSize = 20.sp,
+                            color = WhaleColors.current.text,
+                            modifier = Modifier.clickable { infoOpen = false }.padding(end = 12.dp),
+                        )
+                        Text(if (isGroup) "群聊信息" else "聊天信息", fontSize = 16.sp, color = WhaleColors.current.text)
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Spacer(Modifier.height(4.dp))
                         Text(current?.title ?: "会话", fontSize = 14.sp, color = WhaleColors.current.text)
                         if (isGroup) {
                             Spacer(Modifier.height(6.dp))
@@ -613,15 +624,6 @@ internal fun ChatScreen(
                                 Text("群公告", fontSize = 11.sp, color = WhaleColors.current.muted)
                                 Text(announce, fontSize = 12.sp, color = WhaleColors.current.text)
                             }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Text(
-                                "关闭",
-                                fontSize = 13.sp,
-                                color = WhaleColors.current.accent,
-                                modifier = Modifier.clickable { infoOpen = false }.padding(8.dp),
-                            )
                         }
                     }
                 }
