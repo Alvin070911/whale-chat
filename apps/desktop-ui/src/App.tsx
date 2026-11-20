@@ -148,6 +148,13 @@ export default function App() {
   const [newRole, setNewRole] = useState("");
   const [newKind, setNewKind] = useState<"ai" | "group">("ai");
   const [announceFor, setAnnounceFor] = useState<string | null>(null);
+  const [announceDismissed, setAnnounceDismissed] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("whale.announce.dismissed") ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
   const [stickerIds, setStickerIds] = useState<Set<string>>(new Set());
   useEffect(() => {
     api
@@ -677,6 +684,8 @@ export default function App() {
               const current = conversations.find((item) => item.id === active) as { kind?: string; announce?: string } | undefined;
               const text = current?.announce ?? "";
               if (current?.kind !== "group" || !text) return null;
+              // 点过「知道了」就不再显示，除非公告内容变了
+              if (announceDismissed[active] === text) return null;
               return (
                 <div
                   className="group-announce-bar"
@@ -688,6 +697,21 @@ export default function App() {
                 >
                   <span className="group-announce-tag">公告</span>
                   <span className="group-announce-text">{text}</span>
+                  <button
+                    className="group-announce-ok"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const next = { ...announceDismissed, [active]: text };
+                      setAnnounceDismissed(next);
+                      try {
+                        localStorage.setItem("whale.announce.dismissed", JSON.stringify(next));
+                      } catch {
+                        // 存不了就本次有效
+                      }
+                    }}
+                  >
+                    知道了
+                  </button>
                 </div>
               );
             })()}
