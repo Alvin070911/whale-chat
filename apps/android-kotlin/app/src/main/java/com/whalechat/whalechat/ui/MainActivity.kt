@@ -824,9 +824,6 @@ internal fun ChatScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            TextButton(onClick = { Whale.calls.startOutgoing(false) }) {
-                Text("((•))", fontSize = 13.sp, color = WhaleColors.current.muted)
-            }
             TextButton(onClick = { emojiOpen = !emojiOpen }) {
                 Text("🙂", fontSize = 17.sp)
             }
