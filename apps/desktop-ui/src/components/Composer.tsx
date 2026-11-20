@@ -97,17 +97,15 @@ export default function Composer({
   const addStickerFromFile = async (file: File) => {
     try {
       const bitmap = await createImageBitmap(file);
-      const side = Math.min(Math.max(bitmap.width, bitmap.height), 512);
+      // 保持原始比例，只把过大的图缩小（不裁切、不补白）
+      const longest = Math.max(bitmap.width, bitmap.height);
+      const side = Math.min(longest, 512);
       const canvas = document.createElement("canvas");
-      canvas.width = side;
-      canvas.height = side;
+      canvas.width = Math.round((bitmap.width * side) / longest);
+      canvas.height = Math.round((bitmap.height * side) / longest);
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("画不出来");
-      // 不裁切：按最长边缩放到画布里，四周留透明边
-      const scale = side / Math.max(bitmap.width, bitmap.height);
-      const w = bitmap.width * scale;
-      const h = bitmap.height * scale;
-      ctx.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       const raw = new Uint8Array(await file.arrayBuffer());
       const animated = looksAnimated(file.type, raw);
       let payload: Uint8Array;
