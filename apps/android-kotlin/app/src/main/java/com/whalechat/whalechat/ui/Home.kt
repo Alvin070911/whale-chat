@@ -226,6 +226,7 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
             Text("鲸聊", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
             var newGroupOpen by remember { mutableStateOf(false) }
             var newGroupName by remember { mutableStateOf("") }
+            var newGroupIsAi by remember { mutableStateOf(false) }
             Text(
                 "+",
                 fontSize = 24.sp,
@@ -242,13 +243,28 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                         color = colors.bg,
                     ) {
                         Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                            Text("新建群聊", fontSize = 15.sp, color = colors.text)
+                            Text(if (newGroupIsAi) "新建 AI 会话" else "新建群聊", fontSize = 15.sp, color = colors.text)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    if (!newGroupIsAi) "● 群聊" else "○ 群聊",
+                                    fontSize = 12.sp,
+                                    color = if (!newGroupIsAi) colors.accent else colors.muted,
+                                    modifier = Modifier.clickable { newGroupIsAi = false },
+                                )
+                                Text(
+                                    if (newGroupIsAi) "● AI 会话" else "○ AI 会话",
+                                    fontSize = 12.sp,
+                                    color = if (newGroupIsAi) colors.accent else colors.muted,
+                                    modifier = Modifier.clickable { newGroupIsAi = true },
+                                )
+                            }
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = newGroupName,
                                 onValueChange = { newGroupName = it },
                                 singleLine = true,
-                                label = { Text("群名") },
+                                label = { Text(if (newGroupIsAi) "名字" else "群名") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(12.dp))
@@ -268,8 +284,8 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                                     modifier = Modifier
                                         .clickable {
                                             client.createConversation(
-                                                newGroupName.trim().ifEmpty { "群聊" },
-                                                "group",
+                                                newGroupName.trim().ifEmpty { if (newGroupIsAi) "AI 会话" else "群聊" },
+                                                if (newGroupIsAi) "ai" else "group",
                                             )
                                             newGroupOpen = false
                                         }
