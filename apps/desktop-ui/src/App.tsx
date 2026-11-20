@@ -5,6 +5,7 @@ import { Shell, type Tab } from "./components/Shell";
 import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } from "./components/Panes";
 import QRCode from "qrcode";
 import SpaceView, { NotifyPanel } from "./components/SpaceView";
+import SpaceHome from "./components/SpaceHome";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import { ChatBackground } from "./deco/ChatBackground";
@@ -819,14 +820,12 @@ export default function App() {
                 )}
               </div>
             </div>
-          ) : (
+          ) : momentId ? (
             <div className="profile-pane">
-              {momentId ? (
-                <MomentDetail momentId={momentId} onChanged={() => setRefreshKey((value) => value + 1)} />
-              ) : (
-                <div className="empty-hint">从左边选一条动态看详情</div>
-              )}
+              <MomentDetail momentId={momentId} onChanged={() => setRefreshKey((value) => value + 1)} />
             </div>
+          ) : (
+            <SpaceHome onToast={showToast} />
           )
         )}
 

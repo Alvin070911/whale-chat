@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, mediaUrl } from "../api";
+import type { SpaceMoment } from "../types";
+import { PaperclipIcon, SearchIcon, ImageIcon, ContactsIcon, SettingsIcon, TrashIcon } from "../Icons";
+
+/**
+ * 空间主页（模仿 QQ 空间那套）：
+ * 顶部搜索栏 + 封面 + 头像昵称签名，下面是三栏——左侧导航、中间动态流、右侧小组件。
+ */
+export default function SpaceHome({ onToast }: { onToast: (text: string) => void }) {
+  const [moments, setMoments] = useState<SpaceMoment[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [nav, setNav] = useState("home");
+  const [commentFor, setCommentFor] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  const load = useCallback(async () => {
+    try {
+      const result = await api.moments();
+      setMoments(result.moments);
+    } catch {
+      // 拉不到先空着
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const stats = useMemo(() => {
+    const today = new Date().setHours(0, 0, 0, 0);
+    return {
+      total: moments.length,
+      today: moments.filter((item) => item.createdAt >= today).length,
+      likes: moments.reduce((sum, item) => sum + item.likes.length, 0),
+      comments: moments.reduce((sum, item) => sum + item.comments.length, 0),
+    };
+  }, [moments]);
+
+  const attach = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true;
+    input.onchange = async () => {
+      const files = Array.from(input.files ?? []);
+      for (const file of files.slice(0, 9 - pending.length)) {
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const media = await api.upload(bytes, file.name, file.type || "image/jpeg");
+          setPending((current) => [...current, media.id]);
+        } catch (error) {
+          onToast("上传失败：" + (error instanceof Error ? error.message : String(error)));
+        }
+      }
+    };
+    input.click();
+  };
+
+  const publish = async () => {
+    if (!draft.trim() && pending.length === 0) return;
+    setBusy(true);
+    try {
+      await api.postMoment(draft.trim(), pending);
+      setDraft("");
+      setPending([]);
+      await load();
+      onToast("已发表");
+    } catch (error) {
+      onToast("发表失败：" + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const navItems = [
+    { id: "home", label: "个人主页", icon: "🏠" },
+    { id: "moments", label: "我的说说", icon: "📝" },
+    { id: "album", label: "我的相册", icon: "📷" },
+    { id: "guestbook", label: "留言板", icon: "💬" },
+    { id: "profile", label: "个人档", icon: "⭐" },
+    { id: "settings", label: "空间设置", icon: "⚙️" },
+  ];
+
+  return (
+    <div className="space-home">
+      <div className="space-topbar">
+        <div className="space-logo">鲸聊空间</div>
+        <div className="space-search">
+          <SearchIcon size={14} />
+          <input placeholder="搜索好友 / 动态…" />
+        </div>
+        <div className="space-top-actions">
+          <button className="icon-btn" title="消息"><ContactsIcon size={16} /></button>
+          <button className="icon-btn" title="装扮"><ImageIcon size={16} /></button>
+          <button className="icon-btn" title="空间设置"><SettingsIcon size={16} /></button>
+        </div>
+      </div>
+
+      <div className="space-cover">
+        <div className="space-cover-img" />
+        <div className="space-profile">
+          <div className="space-avatar">🐋</div>
+          <div>
+            <div className="space-nickname">大肥鱼</div>
+            <div className="space-sign">住在鲸聊里的鲸鱼，说话短、口语，像熟人不助理手</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-columns">
+        <aside className="space-nav">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              className={"space-nav-item" + (nav === item.id ? " on" : "")}
+              onClick={() => setNav(item.id)}
+            >
+              <span>{item.icon}</span>
+              {item.label}
+            </button>
+          ))}
+          <div className="space-visitors">
+            <div className="space-visitors-title">📊 今日访客</div>
+            <div className="space-visitors-count">{stats.today} 条新动态</div>
+          </div>
+        </aside>
+
+        <main className="space-feed">
+          <div className="space-composer">
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="说点什么…" rows={3} />
+            {pending.length > 0 && (
+              <div className="space-thumbs">
+                {pending.map((id) => (
+                  <img key={id} src={mediaUrl(id)} alt="" onClick={() => setPending((c) => c.filter((x) => x !== id))} />
+                ))}
+              </div>
+            )}
+            <div className="space-composer-foot">
+              <button className="btn" onClick={() => void attach()}>
+                <PaperclipIcon size={14} /> 图片
+              </button>
+              <button className="btn primary" disabled={busy} onClick={() => void publish()}>
+                发表
+              </button>
+            </div>
+          </div>
+
+          {moments.map((moment) => (
+            <article className="space-card" key={moment.id}>
+              <header className="space-card-head">
+                <div className="space-card-avatar">{moment.author === "dsh" ? "🐋" : "我"}</div>
+                <div>
+                  <div className="space-card-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
+                  <div className="space-card-time">{new Date(moment.createdAt).toLocaleString()}</div>
+                </div>
+                {moment.author === "pc" && (
+                  <button
+                    className="icon-btn"
+                    title="删除"
+                    style={{ marginLeft: "auto" }}
+                    onClick={async () => {
+                      await api.deleteMoment(moment.id);
+                      await load();
+                    }}
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                )}
+              </header>
+
+              {moment.text && <div className="space-card-text">{moment.text}</div>}
+
+              {moment.images.length > 0 && (
+                <div className="space-grid">
+                  {moment.images.map((id) => (
+                    <img key={id} src={mediaUrl(id)} alt="" />
+                  ))}
+                </div>
+              )}
+
+              <div className="space-card-actions">
+                <button
+                  className={"space-action" + (moment.likes.includes("pc") ? " on" : "")}
+                  onClick={async () => {
+                    const result = await api.likeMoment(moment.id);
+                    setMoments(result.moments);
+                  }}
+                >
+                  👍 {moment.likes.length || ""}
+                </button>
+                <button className="space-action" onClick={() => setCommentFor(commentFor === moment.id ? "" : moment.id)}>
+                  💬 {moment.comments.length || ""}
+                </button>
+                <button className="space-action" onClick={() => onToast("转发功能还没做")}>🔄</button>
+              </div>
+
+              {moment.comments.map((comment) => (
+                <div className="space-comment" key={comment.id}>
+                  <strong>{comment.author === "dsh" ? "大肥鱼" : "我"}</strong>：{comment.text}
+                </div>
+              ))}
+
+              {commentFor === moment.id && (
+                <div className="space-comment-row">
+                  <input
+                    value={drafts[moment.id] ?? ""}
+                    onChange={(event) => setDrafts((c) => ({ ...c, [moment.id]: event.target.value }))}
+                    placeholder="写评论…"
+                  />
+                  <button
+                    className="btn primary"
+                    onClick={async () => {
+                      const text = (drafts[moment.id] ?? "").trim();
+                      if (!text) return;
+                      const result = await api.commentMoment(moment.id, text);
+                      setMoments(result.moments);
+                      setDrafts((c) => ({ ...c, [moment.id]: "" }));
+                      setCommentFor("");
+                    }}
+                  >
+                    发送
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+
+          {moments.length === 0 && <div className="empty-hint">还没有动态，发一条试试</div>}
+        </main>
+
+        <aside className="space-aside">
+          <div className="space-widget">
+            <div className="space-widget-title">今日概况</div>
+            <div className="space-widget-row"><span>动态</span><b>{stats.total}</b></div>
+            <div className="space-widget-row"><span>获赞</span><b>{stats.likes}</b></div>
+            <div className="space-widget-row"><span>评论</span><b>{stats.comments}</b></div>
+          </div>
+          <div className="space-widget">
+            <div className="space-widget-title">大肥鱼</div>
+            <div className="space-widget-text">在线 · 可以喊它发说说</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
