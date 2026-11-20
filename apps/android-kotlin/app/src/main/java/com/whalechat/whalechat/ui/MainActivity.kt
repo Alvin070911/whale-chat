@@ -908,17 +908,22 @@ internal fun ChatScreen(
                 listOf("电脑", "大肥鱼").filter { it.contains(mentionAt) }.take(4)
             }
             if (mentionHits.isNotEmpty()) {
-                Surface(shape = RoundedCornerShape(10.dp), color = WhaleColors.current.surface2) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = WhaleColors.current.surface2,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                ) {
                     Column {
                         for (name in mentionHits) {
                             Text(
                                 "@" + name,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .clickable {
                                         input = input.replace(Regex("(^|\\s)@([^\\s@]{0,12})$"), "$1@" + name + " ")
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }
