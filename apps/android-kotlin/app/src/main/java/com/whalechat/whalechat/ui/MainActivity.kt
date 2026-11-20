@@ -948,7 +948,10 @@ internal fun ChatScreen(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = WhaleColors.current.surface2,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                        .heightIn(max = 132.dp),
                 ) {
                     Column {
                         for (name in mentionHits) {
