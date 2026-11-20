@@ -321,7 +321,8 @@ fun SpaceFeed(
                     if (item.kind == "moment") {
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                (if (item.likes.contains("pc")) "♥ " else "♡ ") + (if (item.likes.isEmpty()) "" else item.likes.size.toString()),
+                                (if (item.likes.contains("pc")) "♥ " else "♡ ") +
+                                    (if (item.likes.isEmpty()) "赞" else item.likes.size.toString()),
                                 fontSize = 13.sp,
                                 color = if (item.likes.contains("pc")) colors.accent else colors.muted,
                                 modifier = Modifier.clickable {
@@ -330,7 +331,7 @@ fun SpaceFeed(
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                if (item.comments.isEmpty()) "评论" else item.comments.size.toString() + " 条评论",
+                                "💬 " + (if (item.comments.isEmpty()) "评论" else item.comments.size.toString()),
                                 fontSize = 11.5.sp,
                                 color = colors.muted,
                                 modifier = Modifier
@@ -449,6 +450,8 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = { Text("说点什么…", fontSize = 13.sp) },
+                    minLines = 3,
+                    maxLines = 8,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 )
                 Row(
