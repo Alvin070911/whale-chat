@@ -2754,3 +2754,44 @@ button:not(:disabled):active {
   border-top: 1px solid var(--line);
 }
 .space-nav { min-height: 320px; }
+
+/* 空间图片大图预览 */
+.space-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.78);
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+.space-lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+/* 发布栏里的表情包选择条 */
+.space-sticker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(120, 140, 180, 0.12));
+}
+.space-sticker-row img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.space-sticker-row img:hover {
+  background: var(--surface);
+}
+.space-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
