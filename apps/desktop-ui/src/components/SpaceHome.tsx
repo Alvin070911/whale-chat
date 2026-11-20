@@ -22,6 +22,9 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
   const [stickerOpen, setStickerOpen] = useState(false);
   const [composerTab, setComposerTab] = useState<"emoji" | "sticker">("emoji");
   const [stickerList, setStickerList] = useState<{ id: string; name: string; mediaId: string }[]>([]);
+  const [photoList, setPhotoList] = useState<{ id: string; mediaId: string; caption: string }[]>([]);
+  const [noteList, setNoteList] = useState<{ id: string; author: string; text: string; createdAt: number }[]>([]);
+  const [noteDraft, setNoteDraft] = useState("");
 
   // 发表框跟着内容长高：写多少行长多少行，加图片也会撑开
   useEffect(() => {
@@ -46,6 +49,8 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
 
   useEffect(() => {
     api.stickers().then(setStickerList).catch(() => undefined);
+    api.photos().then((r) => setPhotoList(r.photos ?? [])).catch(() => undefined);
+    api.guestbook().then((r) => setNoteList(r.notes ?? [])).catch(() => undefined);
   }, []);
 
   const stickerIds = useMemo(() => new Set(stickerList.map((item) => item.mediaId)), [stickerList]);
@@ -232,7 +237,56 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
             </div>
           </div>
 
-          {moments.map((moment) => (
+          {nav === "album" && (
+            <div className="space-grid" style={{ padding: 4 }}>
+              {photoList.length === 0 && <div className="empty-hint">相册还是空的</div>}
+              {photoList.map((photo) => (
+                <img key={photo.id} src={mediaUrl(photo.mediaId)} alt={photo.caption} onClick={() => setViewing(photo.mediaId)} />
+              ))}
+            </div>
+          )}
+
+          {nav === "guestbook" && (
+            <div className="space-card">
+              <div className="space-card-text" style={{ marginBottom: 8 }}>留言板</div>
+              {noteList.map((note) => (
+                <div className="space-comment" key={note.id}>
+                  <strong>{note.author === "dsh" ? "大肥鱼" : "我"}</strong>：{note.text}
+                </div>
+              ))}
+              <div className="space-comment-row">
+                <input value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder="留个言…" />
+                <button
+                  className="btn primary"
+                  onClick={async () => {
+                    const text = noteDraft.trim();
+                    if (!text) return;
+                    await api.addGuestbook(text);
+                    setNoteDraft("");
+                    const r = await api.guestbook();
+                    setNoteList(r.notes ?? []);
+                  }}
+                >
+                  留言
+                </button>
+              </div>
+            </div>
+          )}
+
+          {nav === "profile" && (
+            <div className="space-card">
+              <div className="space-card-head">
+                <div className="space-card-avatar">🐋</div>
+                <div>
+                  <div className="space-card-name">大肥鱼</div>
+                  <div className="space-card-time">鲸聊号 whale_local</div>
+                </div>
+              </div>
+              <div className="space-card-text">住在鲸聊里的鲸鱼，说话短、口语，像熟人不像助手。</div>
+            </div>
+          )}
+
+          {(nav === "home" || nav === "moments" || nav === "settings") && moments.map((moment) => (
             <article className="space-card" key={moment.id}>
               <header className="space-card-head">
                 <div className="space-card-avatar">{moment.author === "dsh" ? "🐋" : "我"}</div>
