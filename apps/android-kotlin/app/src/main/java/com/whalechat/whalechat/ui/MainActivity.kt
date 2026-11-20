@@ -1800,6 +1800,12 @@ private fun BubbleSurface(
         }
     }
 
+    // 图片和表情包不套气泡（和桌面一致）：直接画内容
+    if (message.type == "image" || message.type == "sticker") {
+        content()
+        return
+    }
+
     // 有 skin 时：几何、圆角、内边距全部沿用默认气泡，只换颜色（和桌面一致）
     val skin = theme?.skin?.let { if (mine) it.outgoing else it.incoming }
     if (theme != null && skin != null) {
