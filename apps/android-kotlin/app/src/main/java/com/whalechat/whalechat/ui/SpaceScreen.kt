@@ -414,8 +414,24 @@ fun SpaceFeed(
                     }
                 }
             }
-            if (parsed.first.isEmpty() && parsed.third.isEmpty()) {
-                item { Text("还没有动态", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(24.dp)) }
+            if (space == null) {
+                item {
+                    Text(
+                        "正在加载动态…",
+                        fontSize = 12.5.sp,
+                        color = colors.muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                    )
+                }
+            } else if (shownItems.isEmpty()) {
+                item {
+                    Text(
+                        if (query.isNotBlank()) "没有匹配「" + query + "」的动态" else "还没有动态，发一条试试",
+                        fontSize = 12.5.sp,
+                        color = colors.muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                    )
+                }
             }
         }
         val showPreview = previewId
