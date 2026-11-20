@@ -261,6 +261,24 @@ fun SpaceFeed(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         )
+        // 入口：说说 / 相册 / 留言板 / 发布
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("相册" to "album", "留言板" to "guestbook", "发布" to "moments").forEach { (label, page) ->
+                Text(
+                    label,
+                    fontSize = 12.sp,
+                    color = colors.text,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface2)
+                        .clickable { onOpenPage(page) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
         LazyColumn(
             Modifier
                 .weight(1f)
