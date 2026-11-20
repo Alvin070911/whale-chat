@@ -16,8 +16,7 @@ import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
-import CallOverlay, { type CallSession } from "./components/CallOverlay";
-import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, PencilIcon, PhoneIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon, VideoIcon } from "./Icons";
+import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
 
@@ -126,7 +125,6 @@ export default function App() {
   const pendingFly = useRef<{ x: number; y: number } | null>(null);
   const shrunkRef = useRef<Set<string>>(new Set());
   const reducedMotion = useReducedMotion();
-  const [call, setCall] = useState<CallSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const composerMembers = useMemo(() => {
     const list = [
@@ -391,36 +389,6 @@ export default function App() {
         case "pairing":
           setPairing((data as unknown as { pairing: PairingState | null }).pairing);
           break;
-        case "call": {
-          const frame = data as unknown as {
-            callId: string;
-            signal: "offer" | "answer" | "ice" | "bye";
-            media: string;
-            sdp?: string;
-            candidate?: string;
-          };
-          if (frame.signal === "offer") {
-            setCall({
-              callId: frame.callId,
-              media: frame.media === "video" ? "video" : "audio",
-              role: "callee",
-              offerSdp: frame.sdp,
-              candidates: [],
-            });
-          } else if (frame.signal === "answer") {
-            setCall((current) => (current ? { ...current, answerSdp: frame.sdp } : current));
-          } else if (frame.signal === "ice") {
-            setCall((current) =>
-              current && frame.candidate
-                ? { ...current, candidates: [...current.candidates, frame.candidate] }
-                : current,
-            );
-          } else if (frame.signal === "bye") {
-            setCall(null);
-            showToast("对方挂断了");
-          }
-          break;
-        }
         default:
           break;
       }
@@ -493,18 +461,7 @@ export default function App() {
     }
   };
 
-  const startCall = (media: "audio" | "video") => {
-    if (!health?.phoneOnline) {
-      showToast("手机还没连上");
-      return;
-    }
-    setCall({
-      callId: "call_" + Math.random().toString(36).slice(2, 10),
-      media,
-      role: "caller",
-      candidates: [],
-    });
-  };
+;
 
   if (error) {
     return (
@@ -632,8 +589,6 @@ export default function App() {
               <div className="header-actions">
                 {!isAI && (
                   <>
-                    <button className="icon-btn" title="语音通话" onClick={() => startCall("audio")}><PhoneIcon size={17} /></button>
-                    <button className="icon-btn" title="视频通话" onClick={() => startCall("video")}><VideoIcon size={17} /></button>
                   </>
                 )}
                 {isAI && conversation && (
@@ -1300,7 +1255,6 @@ export default function App() {
           onToast={showToast}
         />
       )}
-      {call && <CallOverlay session={call} onEnd={() => setCall(null)} onToast={showToast} />}
       {pairing && !dialog && health?.phoneOnline ? null : null}
       {toast && <div className="toast">{toast}</div>}
     </div>

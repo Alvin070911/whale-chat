@@ -15,9 +15,6 @@ object Whale {
     lateinit var client: WhaleClient
         private set
 
-    lateinit var calls: com.whalechat.whalechat.net.CallController
-        private set
-
     /** 从链接（whale://pair?...）进来的待配对信息。 */
     val pendingPair = MutableStateFlow<String?>(null)
 
@@ -39,8 +36,6 @@ object Whale {
         store = MessageStore(context)
         client = WhaleClient(context, prefs, store)
         client.init()
-        calls = com.whalechat.whalechat.net.CallController(context, client)
-        client.onCall = { frame -> calls.onSignal(frame) }
         client.onSendError = { reason ->
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 android.widget.Toast.makeText(context, reason, android.widget.Toast.LENGTH_LONG).show()

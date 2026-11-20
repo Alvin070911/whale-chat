@@ -90,7 +90,7 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
     var onIncoming: ((ChatMessage) -> Unit)? = null
 
     /** 收到通话信令时回调。 */
-    var onCall: ((Frame) -> Unit)? = null
+    var onCall: ((Frame) -> Unit)? = null  // 通话功能已移除，保留字段避免大改
 
     private val _space = MutableStateFlow<Frame?>(null)
     /** 空间的最近一次回包（op + payload）。 */

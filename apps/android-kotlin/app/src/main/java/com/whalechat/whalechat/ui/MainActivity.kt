@@ -105,7 +105,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.whalechat.whalechat.net.CallUi
 import com.whalechat.whalechat.net.ClientStatus
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
@@ -226,10 +225,6 @@ fun WhaleRoot(client: WhaleClient) {
             )
         } else {
             HomeScreen(client = client, onUnpaired = { paired = false })
-        }
-        val call = Whale.calls.ui.value
-        if (call != null) {
-            CallOverlay(Whale.calls, call)
         }
     }
 }
@@ -574,14 +569,6 @@ internal fun ChatScreen(
                         menuOpen = false
                         client.connect()
                     })
-                    DropdownMenuItem(text = { Text("语音通话") }, onClick = {
-                        menuOpen = false
-                        Whale.calls.startOutgoing(false)
-                    })
-                    DropdownMenuItem(text = { Text("视频通话") }, onClick = {
-                        menuOpen = false
-                        Whale.calls.startOutgoing(true)
-                    })
                     DropdownMenuItem(text = { Text("外观") }, onClick = {
                         menuOpen = false
                         showTheme = true
@@ -826,8 +813,6 @@ internal fun ChatScreen(
                     Triple("拍摄", "◎") { videoPicker.launch("video/*") },
                     Triple("文件", "▤") { filePicker.launch("*/*") },
                     Triple("表情包", "🙂") { stickerOpen = true },
-                    Triple("语音通话", "☎") { Whale.calls.startOutgoing(false) },
-                    Triple("视频通话", "▶") { Whale.calls.startOutgoing(true) },
                     Triple("人设", "✎") { personaOpen = true },
                     Triple("@提及", "@") { input = input + "@" },
                     Triple("清空", "✕") { input = "" },
