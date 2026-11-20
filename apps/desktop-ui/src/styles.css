@@ -2627,7 +2627,10 @@ button:not(:disabled):active {
 }
 .space-composer textarea {
   width: 100%;
-  resize: vertical;
+  resize: none;
+  overflow-y: auto;
+  min-height: 64px;
+  max-height: 320px;
   border: none;
   background: none;
   outline: none;

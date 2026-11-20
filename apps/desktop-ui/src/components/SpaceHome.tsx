@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, mediaUrl } from "../api";
 import type { SpaceMoment } from "../types";
 import { PaperclipIcon, SearchIcon, ImageIcon, ContactsIcon, SettingsIcon, TrashIcon } from "../Icons";
@@ -16,6 +16,15 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
   const [commentFor, setCommentFor] = useState("");
   const [commentText, setCommentText] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // 发表框跟着内容长高：写多少行长多少行，加图片也会撑开
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 320) + "px";
+  }, [draft, pending.length]);
 
   const load = useCallback(async () => {
     try {
@@ -139,7 +148,13 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
 
         <main className="space-feed">
           <div className="space-composer">
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="说点什么…" rows={3} />
+            <textarea
+              ref={composerRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="说点什么…"
+              rows={3}
+            />
             {pending.length > 0 && (
               <div className="space-thumbs">
                 {pending.map((id) => (
