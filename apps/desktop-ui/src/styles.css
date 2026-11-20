@@ -2399,10 +2399,11 @@ button:not(:disabled):active {
   background: transparent;
 }
 .media-plain .sticker-img {
-  /* 高度统一，宽度按比例自适应 —— 大小看着一致，又不会被裁 */
-  height: var(--sticker-size, 64px);
+  /* 外接框统一：长边不超过 --sticker-size，另一边按比例，不裁切也不留白 */
+  max-width: var(--sticker-size, 64px);
+  max-height: var(--sticker-size, 64px);
   width: auto;
-  max-width: 220px;
+  height: auto;
   object-fit: contain;
 }
 
