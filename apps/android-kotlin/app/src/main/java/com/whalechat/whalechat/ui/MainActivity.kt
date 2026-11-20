@@ -907,7 +907,7 @@ internal fun ChatScreen(
             Box {
                 TextButton(onClick = { attachOpen = true }) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_plus),
+                        painter = painterResource(R.drawable.ic_paperclip),
                         contentDescription = "附件",
                         tint = WhaleColors.current.muted,
                         modifier = Modifier.size(20.dp),
@@ -921,10 +921,6 @@ internal fun ChatScreen(
                     DropdownMenuItem(text = { Text("视频") }, onClick = {
                         attachOpen = false
                         videoPicker.launch("video/*")
-                    })
-                    DropdownMenuItem(text = { Text("人设") }, onClick = {
-                        attachOpen = false
-                        personaOpen = true
                     })
                     DropdownMenuItem(text = { Text("表情包") }, onClick = {
                         attachOpen = false
