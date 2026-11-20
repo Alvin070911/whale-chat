@@ -1372,7 +1372,8 @@ button:not(:disabled):active {
 .space-thumbs img {
   width: 76px;
   height: 76px;
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--surface-2, rgba(120, 140, 180, 0.12));
   border-radius: 10px;
   cursor: zoom-in;
 }
@@ -1420,7 +1421,8 @@ button:not(:disabled):active {
 .moment-images img {
   width: 100%;
   aspect-ratio: 1;
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--surface-2, rgba(120, 140, 180, 0.12));
   border-radius: 10px;
   cursor: zoom-in;
 }
@@ -2648,8 +2650,11 @@ button:not(:disabled):active {
 .space-thumbs img,
 .space-grid img {
   width: 100%;
+  max-width: var(--space-image-max, 100%);
   aspect-ratio: 1;
-  object-fit: cover;
+  /* 保留完整画面：等比缩进格子，多余部分留白而不是裁掉 */
+  object-fit: contain;
+  background: var(--surface-2, rgba(120, 140, 180, 0.12));
   border-radius: 8px;
   cursor: zoom-in;
 }

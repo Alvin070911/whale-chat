@@ -81,6 +81,8 @@ export interface Prefs {
   bubbleRadius?: number;
   /** 图片显示最大宽度（px） */
   imageMaxWidth?: number;
+  /** 空间/说说图片最大宽度（px） */
+  spaceImageMax?: number;
   /** 表情包显示大小（px） */
   stickerSize?: number;
   fontSize?: number;

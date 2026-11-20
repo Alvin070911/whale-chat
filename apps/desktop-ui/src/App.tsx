@@ -68,6 +68,7 @@ export default function App() {
     const root = document.documentElement;
     if (prefs.imageMaxWidth) root.style.setProperty("--image-max-width", prefs.imageMaxWidth + "px");
     if (prefs.stickerSize) root.style.setProperty("--sticker-size", prefs.stickerSize + "px");
+    if (prefs.spaceImageMax) root.style.setProperty("--space-image-max", prefs.spaceImageMax + "%");
   }, [prefs.imageMaxWidth, prefs.stickerSize]);
   useEffect(() => {
     const onChange = (event: Event) => {
