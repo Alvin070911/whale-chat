@@ -989,11 +989,13 @@ export class HostService extends EventEmitter {
         this.send({ type: "pong" });
         return;
       case "conversation.create": {
-        // 手机端建会话：群聊或 AI 会话
-        const kind = frame.kind === "group" ? "group" : "ai";
+        // 手机端建会话：群聊或 AI 会话。参数可能平铺，也可能在 body 里
+        const raw = frame as unknown as { kind?: string; title?: string; role?: string; body?: Record<string, unknown> };
+        const src = (raw.body ?? raw) as { kind?: string; title?: string; role?: string };
+        const kind = src.kind === "group" ? "group" : "ai";
         const created = await this.createConversation(
-          String(frame.title ?? ""),
-          String(frame.role ?? ""),
+          String(src.title ?? ""),
+          String(src.role ?? ""),
           kind,
         );
         this.send({ type: "conversation.created", conversation: created });

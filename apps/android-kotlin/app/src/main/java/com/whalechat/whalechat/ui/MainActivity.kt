@@ -832,15 +832,11 @@ internal fun ChatScreen(
                                 Text("还没有表情包，去电脑上的设置里加", fontSize = 12.sp, color = WhaleColors.current.muted)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for ((name, id) in stickerList.take(5)) {
-                                    androidx.compose.foundation.Image(
-                                        painter = coil.compose.rememberAsyncImagePainter(
-                                            model = coil.request.ImageRequest.Builder(context)
-                                                .data(client.mediaUrl(id))
-                                                .addHeader("Authorization", client.authHeader() ?: "")
-                                                .build(),
-                                        ),
-                                        contentDescription = name,
+                                for ((name, id) in stickerList) {
+                                    StickerThumb(
+                                        client = client,
+                                        mediaId = id,
+                                        context = context,
                                         modifier = Modifier
                                             .size(52.dp)
                                             .clip(RoundedCornerShape(10.dp))

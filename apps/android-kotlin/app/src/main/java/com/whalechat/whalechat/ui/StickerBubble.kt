@@ -97,3 +97,33 @@ private fun unwrapWstk(raw: ByteArray): ByteArray? {
     if (at + length > raw.size) return null
     return raw.copyOfRange(at, at + length)
 }
+
+/** 表情包缩略图：给选择面板用，复用同一套 .wstk 解码。 */
+@Composable
+fun StickerThumb(
+    client: WhaleClient,
+    mediaId: String,
+    context: android.content.Context,
+    modifier: Modifier = Modifier,
+) {
+    val drawable by produceState<Drawable?>(initialValue = null, mediaId) {
+        value = withContextIO { loadStickerDrawable(context, client, mediaId) }
+    }
+    val image = drawable
+    if (image != null) {
+        AndroidView(
+            factory = { ctx ->
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(image)
+                    (image as? AnimatedImageDrawable)?.start()
+                }
+            },
+            update = { view ->
+                view.setImageDrawable(image)
+                (image as? AnimatedImageDrawable)?.start()
+            },
+            modifier = modifier,
+        )
+    }
+}
