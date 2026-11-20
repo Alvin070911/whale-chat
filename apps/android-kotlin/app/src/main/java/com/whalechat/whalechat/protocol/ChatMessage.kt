@@ -125,6 +125,9 @@ data class ConversationInfo(
     val kind: String,
     val role: String = "",
     val updatedAt: Long = 0L,
+    /** 群公告，只有群聊有 */
+    val announce: String = "",
+    val members: List<String> = emptyList(),
 ) {
     companion object {
         fun fromJson(json: JsonObject): ConversationInfo = ConversationInfo(
@@ -133,6 +136,9 @@ data class ConversationInfo(
             kind = json["kind"]?.jsonPrimitive?.contentOrNull ?: "chat",
             role = json["role"]?.jsonPrimitive?.contentOrNull ?: "",
             updatedAt = json["updatedAt"]?.jsonPrimitive?.long ?: 0L,
+            announce = json["announce"]?.jsonPrimitive?.contentOrNull ?: "",
+            members = (json["members"] as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
         )
     }
 }

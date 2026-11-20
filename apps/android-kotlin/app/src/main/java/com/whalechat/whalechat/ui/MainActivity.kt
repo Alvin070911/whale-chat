@@ -650,6 +650,29 @@ internal fun ChatScreen(
             )
         }
 
+        val announceText = conversations.firstOrNull { it.id == chatId }?.announce ?: ""
+        if (announceText.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .background(WhaleColors.current.surface2, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    "公告",
+                    fontSize = 10.sp,
+                    color = Color.White,
+                    modifier = Modifier
+                        .background(WhaleColors.current.accent, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(announceText, fontSize = 12.sp, color = WhaleColors.current.text, maxLines = 3)
+            }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier
