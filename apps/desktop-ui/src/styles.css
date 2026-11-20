@@ -2409,12 +2409,13 @@ button:not(:disabled):active {
 
 /* 图片/表情包现在用 .media-plain（不再有 .bubble.media），
    之前那些 :has(.bubble.media) 的规则匹配不到了，这里补上 */
+/* 和文字气泡保持一致：头像间距统一 10px */
 .msg-row:has(.media-plain) {
-  gap: 0;
+  gap: 10px;
   align-items: flex-start;
 }
 .msg-row:has(.media-plain) .msg-col {
-  margin: 0 3px;
+  margin: 0;
 }
 .media-plain {
   align-items: flex-start;
