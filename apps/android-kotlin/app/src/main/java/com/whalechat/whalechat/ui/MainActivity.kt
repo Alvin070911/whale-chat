@@ -600,32 +600,6 @@ internal fun ChatScreen(
             }
         }
 
-        // 会话切换
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            conversations.forEach { conversation ->
-                val selected = conversation.id == chatId
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) WhaleColors.current.surface2 else Color.Transparent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { chatId = conversation.id },
-                ) {
-                    Text(
-                        text = (if (conversation.kind == "ai") "🐋 " else "💬 ") + conversation.title,
-                        fontSize = 12.sp,
-                        color = if (selected) WhaleColors.current.text else WhaleColors.current.muted,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
-
         if (searchOpen) {
             OutlinedTextField(
                 value = searchQuery,
