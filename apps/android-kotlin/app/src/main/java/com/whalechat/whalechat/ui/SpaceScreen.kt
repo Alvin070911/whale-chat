@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -120,6 +121,18 @@ private fun parseItems(payload: JsonObject?): Triple<List<FeedItem>, List<String
         )
     }
     return Triple(moments, photos, notes)
+}
+
+private fun dayLabel(ts: Long): String {
+    val zone = java.util.Calendar.getInstance()
+    val day = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+    fun sameDay(a: java.util.Calendar, b: java.util.Calendar) =
+        a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+            a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+    if (sameDay(day, zone)) return "今天"
+    zone.add(java.util.Calendar.DAY_OF_YEAR, -1)
+    if (sameDay(day, zone)) return "昨天"
+    return "%d/%d".format(day.get(java.util.Calendar.MONTH) + 1, day.get(java.util.Calendar.DAY_OF_MONTH))
 }
 
 private fun timeAgo(ts: Long): String {
@@ -236,7 +249,16 @@ fun SpaceFeed(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(feedItems, key = { it.id }) { item ->
+            itemsIndexed(feedItems, key = { _, item -> item.id }) { index, item ->
+                val showDay = index == 0 || dayLabel(item.at) != dayLabel(feedItems[index - 1].at)
+                if (showDay) {
+                    Text(
+                        dayLabel(item.at),
+                        fontSize = 11.5.sp,
+                        color = colors.muted,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp),
+                    )
+                }
                 Column(
                     Modifier
                         .animateItem()
