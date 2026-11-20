@@ -20,13 +20,17 @@ export interface ConversationInfo {
 
 export function conversationFromJson(json: Json): ConversationInfo {
   const kind = reqString(json, "kind");
-  if (kind !== "chat" && kind !== "ai") throw new ProtocolError(`未知会话类型: ${kind}`, "kind");
+  if (kind !== "chat" && kind !== "ai" && kind !== "group") throw new ProtocolError(`未知会话类型: ${kind}`, "kind");
   return {
     id: reqNonEmptyString(json, "id"),
     title: reqString(json, "title"),
     kind,
     role: optString(json, "role") ?? "",
     updatedAt: optInt(json, "updatedAt") ?? 0,
+    ...(optString(json, "announce") ? { announce: optString(json, "announce")! } : {}),
+    ...(Array.isArray(json.members)
+      ? { members: (json.members as Json[]).filter((item): item is string => typeof item === "string") }
+      : {}),
   };
 }
 
@@ -37,6 +41,9 @@ export function conversationToJson(info: ConversationInfo): Json {
     kind: info.kind,
     ...(info.role ? { role: info.role } : {}),
     updatedAt: info.updatedAt,
+    // 群公告和成员必须一起发出去，否则手机端拿到的会话是"空的"
+    ...(info.announce ? { announce: info.announce } : {}),
+    ...(info.members && info.members.length ? { members: info.members } : {}),
   };
 }
 

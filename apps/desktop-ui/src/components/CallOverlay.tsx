@@ -27,6 +27,7 @@ export default function CallOverlay({
   const localRef = useRef<HTMLVideoElement | null>(null);
   const remoteRef = useRef<HTMLVideoElement | null>(null);
   const appliedAnswer = useRef(false);
+  const answeredRef = useRef(false);
   const appliedCandidates = useRef(0);
   const started = useRef(false);
   const endedRef = useRef(false);
@@ -109,9 +110,6 @@ export default function CallOverlay({
             media: session.media,
             sdp: offer.sdp,
           });
-        } else if (!accepted) {
-          setStatus("来电中…");
-          return;
         } else {
           await pc.setRemoteDescription({ type: "offer", sdp: session.offerSdp ?? "" });
           const answer = await pc.createAnswer();
@@ -134,7 +132,7 @@ export default function CallOverlay({
       pcRef.current?.close();
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
-  }, [accepted]);
+  }, []);
   useEffect(() => {
     const pc = pcRef.current;
     if (!pc || session.role !== "caller" || !session.answerSdp || appliedAnswer.current) return;
@@ -155,6 +153,24 @@ export default function CallOverlay({
     }
     appliedCandidates.current = session.candidates.length;
   }, [session.candidates.length]);
+
+  // 被叫方：用户点了「接听」才应答（不重建 peer）
+  useEffect(() => {
+    const pc = pcRef.current;
+    if (!pc || session.role !== "callee" || !accepted || answeredRef.current) return;
+    answeredRef.current = true;
+    (async () => {
+      try {
+        await pc.setRemoteDescription({ type: "offer", sdp: session.offerSdp ?? "" });
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await api.call({ callId: session.callId, signal: "answer", media: session.media, sdp: answer.sdp });
+        setStatus("已接听，正在建立连接…");
+      } catch {
+        setStatus("接听失败");
+      }
+    })();
+  }, [accepted]);
 
   const toggleMute = () => {
     const next = !muted;
