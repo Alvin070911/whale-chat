@@ -160,8 +160,17 @@ fun SpaceFeed(
     var commentFor by remember { mutableStateOf("") }
     var commentText by remember { mutableStateOf("") }
         var commentReplyTo by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     val parsed = remember(space) { parseItems(space?.obj("payload")) }
     val feedItems = remember(parsed) { parsed.first + parsed.third }
+    val shownItems = remember(feedItems, query) {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) feedItems
+        else feedItems.filter {
+            it.text.contains(keyword, ignoreCase = true) ||
+                it.comments.any { (_, _, text) -> text.contains(keyword, ignoreCase = true) }
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
 
@@ -243,6 +252,15 @@ fun SpaceFeed(
         }
 
         var previewId by remember { mutableStateOf<String?>(null) }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("搜索动态 / 评论…", fontSize = 12.sp) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
         LazyColumn(
             Modifier
                 .weight(1f)
@@ -250,8 +268,8 @@ fun SpaceFeed(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            itemsIndexed(feedItems, key = { _, item -> item.id }) { index, item ->
-                val showDay = index == 0 || dayLabel(item.at) != dayLabel(feedItems[index - 1].at)
+            itemsIndexed(shownItems, key = { _, item -> item.id }) { index, item ->
+                val showDay = index == 0 || dayLabel(item.at) != dayLabel(shownItems[index - 1].at)
                 if (showDay) {
                     Text(
                         dayLabel(item.at),
