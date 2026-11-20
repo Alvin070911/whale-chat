@@ -224,6 +224,7 @@ fun SpaceFeed(
         }
         }
 
+        var previewId by remember { mutableStateOf<String?>(null) }
         LazyColumn(
             Modifier
                 .weight(1f)
@@ -265,16 +266,28 @@ fun SpaceFeed(
                         Text(item.text, fontSize = 13.5.sp, color = colors.text, modifier = Modifier.padding(top = 8.dp))
                     }
                     if (item.images.isNotEmpty()) {
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item.images.take(3).forEach { mediaId ->
-                                AsyncImage(
-                                    model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                                        .data(client.mediaUrl(mediaId))
-                                        .addHeader("Authorization", client.authHeader() ?: "")
-                                        .build(),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)),
-                                )
+                        Column(
+                            Modifier.padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            item.images.chunked(3).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    row.forEach { mediaId ->
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                                                .data(client.mediaUrl(mediaId))
+                                                .addHeader("Authorization", client.authHeader() ?: "")
+                                                .build(),
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { previewId = mediaId },
+                                        )
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
@@ -309,6 +322,19 @@ fun SpaceFeed(
             }
             if (parsed.first.isEmpty() && parsed.third.isEmpty()) {
                 item { Text("还没有动态", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(24.dp)) }
+            }
+        }
+        val showPreview = previewId
+        if (showPreview != null) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { previewId = null }) {
+                AsyncImage(
+                    model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                        .data(client.mediaUrl(showPreview))
+                        .addHeader("Authorization", client.authHeader() ?: "")
+                        .build(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                )
             }
         }
     }
