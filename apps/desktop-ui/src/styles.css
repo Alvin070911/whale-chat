@@ -2456,6 +2456,7 @@ button:not(:disabled):active {
   display: flex;
   gap: 8px;
   align-items: baseline;
+  justify-content: center;   /* 文字居中 */
   font-size: 13px;
 }
 .plugin-banner-line span {
@@ -2465,6 +2466,6 @@ button:not(:disabled):active {
 .plugin-banner-actions {
   display: flex;
   gap: 8px;
-  justify-content: flex-end;
+  justify-content: center;   /* 按钮居中 */
   margin-top: 8px;
 }
