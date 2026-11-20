@@ -82,7 +82,6 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
     { id: "album", label: "我的相册", icon: "📷" },
     { id: "guestbook", label: "留言板", icon: "💬" },
     { id: "profile", label: "个人档", icon: "⭐" },
-    { id: "settings", label: "空间设置", icon: "⚙️" },
   ];
 
   return (
@@ -126,6 +125,15 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
           <div className="space-visitors">
             <div className="space-visitors-title">📊 今日访客</div>
             <div className="space-visitors-count">{stats.today} 条新动态</div>
+          </div>
+          <div className="space-nav-bottom">
+            <button
+              className={"space-nav-item" + (nav === "settings" ? " on" : "")}
+              onClick={() => setNav("settings")}
+            >
+              <span>⚙️</span>
+              空间设置
+            </button>
           </div>
         </aside>
 
