@@ -302,7 +302,15 @@ fun SpaceFeed(
                                 },
                             )
                             Spacer(Modifier.width(12.dp))
-                            Text(if (item.comments.isEmpty()) "评论" else item.comments.size.toString() + " 条评论", fontSize = 11.5.sp, color = colors.muted)
+                            Text(
+                                if (item.comments.isEmpty()) "评论" else item.comments.size.toString() + " 条评论",
+                                fontSize = 11.5.sp,
+                                color = colors.muted,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { commentFor = if (commentFor == item.id) "" else item.id; commentText = "" }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
                         }
                         item.comments.forEach { (author, text) ->
                             Text(
