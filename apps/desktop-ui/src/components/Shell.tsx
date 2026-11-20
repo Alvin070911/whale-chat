@@ -194,7 +194,8 @@ export function Shell({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const listVisible = !(narrow && collapsed);
+  // 动态是整页（QQ 空间那套），不显示左侧会话栏
+  const listVisible = !(narrow && collapsed) && tab !== "moments";
 
   useEffect(() => {
     localStorage.setItem("whale.listWidth", String(width));
