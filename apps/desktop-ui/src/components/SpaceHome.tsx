@@ -81,6 +81,15 @@ export default function SpaceHome({
     return noteList.filter((note) => note.text.toLowerCase().includes(keyword));
   }, [noteList, keyword]);
 
+  const recentActors = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const moment of moments) {
+      for (const who of moment.likes) map.set(who, (map.get(who) ?? 0) + 1);
+      for (const comment of moment.comments) map.set(comment.author, (map.get(comment.author) ?? 0) + 1);
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  }, [moments]);
+
   const stats = useMemo(() => {
     const today = new Date().setHours(0, 0, 0, 0);
     return {
@@ -178,8 +187,16 @@ export default function SpaceHome({
             </button>
           ))}
           <div className="space-visitors">
-            <div className="space-visitors-title">📊 今日访客</div>
-            <div className="space-visitors-count">{stats.today} 条新动态</div>
+            <div className="space-visitors-title">📊 空间概况</div>
+            <div className="space-visitors-count">{stats.today} 条 · 今天</div>
+            <div className="space-visitors-sub">共 {stats.total} 条动态</div>
+            <div className="space-visitors-title" style={{ marginTop: 10 }}>👀 最近互动</div>
+            {recentActors.length === 0 && <div className="space-visitors-sub">还没有人互动</div>}
+            {recentActors.map(([who, count]) => (
+              <div className="space-visitors-sub" key={who}>
+                {who === "dsh" ? "大肥鱼" : "我"} · {count} 次
+              </div>
+            ))}
           </div>
           <div className="space-nav-bottom">
             <button

@@ -2874,3 +2874,9 @@ button:not(:disabled):active {
   outline: none;
 }
 .space-setting-row button { margin-left: auto; }
+
+.space-visitors-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
