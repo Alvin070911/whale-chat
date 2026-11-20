@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, mediaUrl } from "../api";
 import { StickerView } from "../sticker/StickerView";
 import type { SpaceMoment } from "../types";
@@ -89,6 +89,14 @@ export default function SpaceHome({
     }
     return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   }, [moments]);
+
+  const dayLabelOf = (ts: number) => {
+    const start = new Date(ts).setHours(0, 0, 0, 0);
+    const today = new Date().setHours(0, 0, 0, 0);
+    if (start === today) return "今天";
+    if (start === today - 86400000) return "昨天";
+    return new Date(ts).toLocaleDateString();
+  };
 
   const stats = useMemo(() => {
     const today = new Date().setHours(0, 0, 0, 0);
@@ -368,8 +376,12 @@ export default function SpaceHome({
           {(nav === "home" || nav === "moments") && filteredMoments.length === 0 && keyword && (
             <div className="empty-hint">没有匹配「{query}」的动态</div>
           )}
-          {(nav === "home" || nav === "moments") && filteredMoments.map((moment) => (
-            <article className="space-card" key={moment.id}>
+          {(nav === "home" || nav === "moments") && filteredMoments.map((moment, index) => (
+            <Fragment key={moment.id}>
+            {(index === 0 || dayLabelOf(moment.createdAt) !== dayLabelOf(filteredMoments[index - 1]!.createdAt)) && (
+              <div className="space-day">{dayLabelOf(moment.createdAt)}</div>
+            )}
+            <article className="space-card">
               <header className="space-card-head">
                 <div className="space-card-avatar">{moment.author === "dsh" ? "🐋" : "我"}</div>
                 <div>
@@ -461,6 +473,7 @@ export default function SpaceHome({
                 </div>
               )}
             </article>
+            </Fragment>
           ))}
 
           {moments.length === 0 && <div className="empty-hint">还没有动态，发一条试试</div>}

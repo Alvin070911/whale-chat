@@ -2880,3 +2880,10 @@ button:not(:disabled):active {
   color: var(--muted);
   margin-top: 2px;
 }
+
+/* 时间线分组标题 */
+.space-day {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px 2px 0;
+}
