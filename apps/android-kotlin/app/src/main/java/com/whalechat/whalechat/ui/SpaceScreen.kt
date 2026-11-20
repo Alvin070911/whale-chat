@@ -653,6 +653,22 @@ fun SpaceMomentDetail(client: WhaleClient, momentId: String, onClose: () -> Unit
             Text("‹", fontSize = 24.sp, color = colors.text, modifier = Modifier.clickable { onClose() })
             Spacer(Modifier.width(10.dp))
             Text("动态详情", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+            if (moment?.author == "pc") {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "删除",
+                    fontSize = 13.sp,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .clickable {
+                            client.sendSpace("moment.delete", buildJsonObject { put("id", JsonPrimitive(momentId)) })
+                            onClose()
+                        }
+                        .padding(4.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text("动态详情", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
         }
         if (moment == null) {
             Text("加载中…", fontSize = 12.5.sp, color = colors.muted, modifier = Modifier.padding(20.dp))
