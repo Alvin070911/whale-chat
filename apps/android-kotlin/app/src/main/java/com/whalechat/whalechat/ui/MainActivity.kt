@@ -780,12 +780,53 @@ internal fun ChatScreen(
             }
         }
 
+        var attachOpen by remember { mutableStateOf(false) }
+        var stickerOpen by remember { mutableStateOf(false) }
+        var personaOpen by remember { mutableStateOf(false) }
+        if (attachOpen) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+                val items = listOf(
+                    Triple("相册", "▣") { imagePicker.launch("image/*") },
+                    Triple("拍摄", "◎") { videoPicker.launch("video/*") },
+                    Triple("文件", "▤") { filePicker.launch("*/*") },
+                    Triple("表情包", "🙂") { stickerOpen = true },
+                    Triple("语音通话", "☎") { Whale.calls.startOutgoing(false) },
+                    Triple("视频通话", "▶") { Whale.calls.startOutgoing(true) },
+                    Triple("人设", "✎") { personaOpen = true },
+                    Triple("清空", "✕") { input = "" },
+                )
+                items.chunked(4).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { (label, icon, action) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(WhaleColors.current.surface2)
+                                    .clickable { attachOpen = false; action() }
+                                    .padding(vertical = 12.dp),
+                            ) {
+                                Text(icon, fontSize = 18.sp, color = WhaleColors.current.text)
+                                Spacer(Modifier.height(4.dp))
+                                Text(label, fontSize = 11.sp, color = WhaleColors.current.muted)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
+            TextButton(onClick = { Whale.calls.startOutgoing(false) }) {
+                Text("((•))", fontSize = 13.sp, color = WhaleColors.current.muted)
+            }
             TextButton(onClick = { emojiOpen = !emojiOpen }) {
                 Text("🙂", fontSize = 17.sp)
             }
@@ -795,8 +836,6 @@ internal fun ChatScreen(
             }) {
                 Text("@", fontSize = 17.sp, color = WhaleColors.current.muted)
             }
-            var attachOpen by remember { mutableStateOf(false) }
-            var stickerOpen by remember { mutableStateOf(false) }
             var stickerReload by remember { mutableStateOf(0) }
             
             if (stickerPending != null) {
@@ -831,7 +870,6 @@ internal fun ChatScreen(
                     }
                 }
             }
-            var personaOpen by remember { mutableStateOf(false) }
             var personaText by remember { mutableStateOf("") }
             LaunchedEffect(personaOpen) { if (personaOpen) personaText = client.persona() }
             if (personaOpen) {
@@ -904,86 +942,14 @@ internal fun ChatScreen(
                     }
                 }
             }
-            Box {
-                TextButton(onClick = { attachOpen = true }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_paperclip),
-                        contentDescription = "附件",
-                        tint = WhaleColors.current.muted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
-                    DropdownMenuItem(text = { Text("图片") }, onClick = {
-                        attachOpen = false
-                        imagePicker.launch("image/*")
-                    })
-                    DropdownMenuItem(text = { Text("视频") }, onClick = {
-                        attachOpen = false
-                        videoPicker.launch("video/*")
-                    })
-                    DropdownMenuItem(text = { Text("表情包") }, onClick = {
-                        attachOpen = false
-                        stickerOpen = true
-                    })
-                    DropdownMenuItem(text = { Text("文件") }, onClick = {
-                        attachOpen = false
-                        filePicker.launch("*/*")
-                    })
-                }
+            TextButton(onClick = { attachOpen = !attachOpen }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_plus),
+                    contentDescription = "更多",
+                    tint = WhaleColors.current.muted,
+                    modifier = Modifier.size(20.dp),
+                )
             }
-            // 1. 聚焦动效：边框颜色和高亮渐变都走 animate，不瞬变
-            val interaction = remember { MutableInteractionSource() }
-            val focused by interaction.collectIsFocusedAsState()
-            val focusColor by animateColorAsState(
-                targetValue = if (focused) WhaleColors.current.accent else WhaleColors.current.surface2,
-                animationSpec = tween(Motion.FAST, easing = Motion.EASE_STANDARD),
-                label = "focus",
-            )
-            val mentionAt = Regex("(^|\\s)@([^\\s@]{0,12})$").find(input)?.groupValues?.get(2)
-            val mentionHits = if (mentionAt == null) {
-                emptyList()
-            } else {
-                listOf("电脑", "大肥鱼").filter { it.contains(mentionAt) }.take(4)
-            }
-            if (mentionHits.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = WhaleColors.current.surface2,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .heightIn(max = 132.dp),
-                ) {
-                    Column {
-                        for (name in mentionHits) {
-                            Text(
-                                "@" + name,
-                                fontSize = 13.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        input = input.replace(Regex("(^|\\s)@([^\\s@]{0,12})$"), "$1@" + name + " ")
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                interactionSource = interaction,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = focusColor,
-                    unfocusedBorderColor = WhaleColors.current.surface2,
-                ),
-                placeholder = { Text(if (chatId == "chat") "发消息…" else "和她说点什么…", fontSize = 13.sp) },
-                shape = RoundedCornerShape(18.dp),
-            )
             Spacer(Modifier.width(6.dp))
             // 6. 录音波纹：录的时候一圈圈扩散
             Box(contentAlignment = Alignment.Center) {
