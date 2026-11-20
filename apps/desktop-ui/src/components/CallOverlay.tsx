@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon } from "../Icons";
+import { MicIcon, MicOffIcon, PhoneIcon, PhoneOffIcon, VideoIcon } from "../Icons";
 
 export interface CallSession {
   callId: string;
@@ -35,6 +35,8 @@ export default function CallOverlay({
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(session.media === "video");
   const [connected, setConnected] = useState(false);
+  // 被叫方：必须用户按了「接听」才应答，否则一有来电就自动接通
+  const [accepted, setAccepted] = useState(session.role === "caller");
 
   const hangup = (notify = true) => {
     if (endedRef.current) return;
@@ -107,6 +109,9 @@ export default function CallOverlay({
             media: session.media,
             sdp: offer.sdp,
           });
+        } else if (!accepted) {
+          setStatus("来电中…");
+          return;
         } else {
           await pc.setRemoteDescription({ type: "offer", sdp: session.offerSdp ?? "" });
           const answer = await pc.createAnswer();
@@ -179,6 +184,15 @@ export default function CallOverlay({
         </div>
       </div>
       <div className="call-controls">
+        {!accepted && (
+          <button
+            className="call-btn accept"
+            title="接听"
+            onClick={() => setAccepted(true)}
+          >
+            <PhoneIcon size={20} />
+          </button>
+        )}
         <button className="call-btn" onClick={toggleMute} title={muted ? "取消静音" : "静音"}>
           {muted ? <MicOffIcon size={20} /> : <MicIcon size={20} />}
         </button>
