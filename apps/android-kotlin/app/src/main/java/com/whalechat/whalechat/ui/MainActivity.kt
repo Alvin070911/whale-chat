@@ -626,7 +626,9 @@ internal fun ChatScreen(
         }
 
         val announceText = conversations.firstOrNull { it.id == chatId }?.announce ?: ""
-        if (announceText.isNotEmpty()) {
+        val announceSeenKey = "announce_seen_" + chatId
+        val announceSeen = Whale.prefs.getString(announceSeenKey, "")
+        if (announceText.isNotEmpty() && announceSeen != announceText) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -644,7 +646,21 @@ internal fun ChatScreen(
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(announceText, fontSize = 12.sp, color = WhaleColors.current.text, maxLines = 3)
+                Text(
+                    announceText,
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.text,
+                    maxLines = 3,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "知道了",
+                    fontSize = 11.sp,
+                    color = WhaleColors.current.accent,
+                    modifier = Modifier
+                        .clickable { Whale.prefs.putString(announceSeenKey, announceText) }
+                        .padding(start = 8.dp),
+                )
             }
         }
 

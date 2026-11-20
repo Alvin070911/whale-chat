@@ -28,6 +28,13 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("hostPublicKey", null)
         set(value) = prefs.edit().putString("hostPublicKey", value).apply()
 
+    /** 任意键值：给公告已读这类小状态用。 */
+    fun getString(key: String, fallback: String): String = prefs.getString(key, fallback) ?: fallback
+
+    fun putString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
     /** 64 字节会话密钥（base64），配对后保存，重连时直接用。 */
     var masterKey: String?
         get() = prefs.getString("masterKey", null)
