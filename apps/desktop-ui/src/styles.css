@@ -2652,7 +2652,13 @@ button:not(:disabled):active {
 .space-composer-foot {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   margin-top: 8px;
+}
+/* 图片和表情挨在一起放左边，发表单独在右边 */
+.space-composer-left {
+  display: flex;
+  gap: 8px;
 }
 .space-thumbs {
   display: flex;

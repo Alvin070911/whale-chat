@@ -187,12 +187,14 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
               </div>
             )}
             <div className="space-composer-foot">
-              <button className="btn" onClick={() => void attach()}>
-                <PaperclipIcon size={14} /> 图片
-              </button>
-              <button className="btn" onClick={() => setStickerOpen((value) => !value)}>
-                🙂 表情包
-              </button>
+              <div className="space-composer-left">
+                <button className="btn" onClick={() => void attach()}>
+                  <PaperclipIcon size={14} /> 图片
+                </button>
+                <button className="btn" onClick={() => setStickerOpen((value) => !value)}>
+                  🙂 表情
+                </button>
+              </div>
               <button className="btn primary" disabled={busy} onClick={() => void publish()}>
                 发表
               </button>
