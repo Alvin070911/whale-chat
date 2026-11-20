@@ -612,8 +612,18 @@ export default function App() {
                 <div className="chat-sub">
                   <span>{subtitle}</span>
                   {isAI && (
-                    <span className={"pill" + (health?.pluginOnline ? " ok" : " warn")}>
-                      {health?.pluginOnline ? "插件在线" : dshPlugin?.enabled ? "插件离线" : "缺 DSH 插件"}
+                    <span
+                      className={
+                        "pill" + (dshPlugin && !dshPlugin.installed ? " warn" : health?.pluginOnline ? " ok" : " warn")
+                      }
+                    >
+                      {dshPlugin && !dshPlugin.installed
+                        ? "未安装插件"
+                        : health?.pluginOnline
+                          ? "插件在线"
+                          : dshPlugin?.enabled
+                            ? "插件离线"
+                            : "缺 DSH 插件"}
                     </span>
                   )}
                   {!isAI && !health?.phoneOnline && <span className="pill warn">离线</span>}
