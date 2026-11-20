@@ -2844,3 +2844,9 @@ button:not(:disabled):active {
 .space-comment:hover {
   background: var(--surface);
 }
+
+.space-sticker {
+  display: inline-flex;
+  cursor: zoom-in;
+  border-radius: 8px;
+}

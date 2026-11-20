@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, mediaUrl } from "../api";
+import { StickerView } from "../sticker/StickerView";
 import type { SpaceMoment } from "../types";
 import { PaperclipIcon, SearchIcon, ImageIcon, ContactsIcon, SettingsIcon, TrashIcon } from "../Icons";
 
@@ -46,6 +47,8 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
   useEffect(() => {
     api.stickers().then(setStickerList).catch(() => undefined);
   }, []);
+
+  const stickerIds = useMemo(() => new Set(stickerList.map((item) => item.mediaId)), [stickerList]);
 
   const stats = useMemo(() => {
     const today = new Date().setHours(0, 0, 0, 0);
@@ -256,9 +259,15 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
 
               {moment.images.length > 0 && (
                 <div className="space-grid">
-                  {moment.images.map((id) => (
-                    <img key={id} src={mediaUrl(id)} alt="" onClick={() => setViewing(id)} />
-                  ))}
+                  {moment.images.map((id) =>
+                    stickerIds.has(id) ? (
+                      <span key={id} className="space-sticker" onClick={() => setViewing(id)}>
+                        <StickerView mediaId={id} size={72} />
+                      </span>
+                    ) : (
+                      <img key={id} src={mediaUrl(id)} alt="" onClick={() => setViewing(id)} />
+                    ),
+                  )}
                 </div>
               )}
 
@@ -337,7 +346,11 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
 
       {viewing && (
         <div className="space-lightbox" onClick={() => setViewing(null)}>
-          <img src={mediaUrl(viewing)} alt="" />
+          {stickerIds.has(viewing) ? (
+            <StickerView mediaId={viewing} size={240} />
+          ) : (
+            <img src={mediaUrl(viewing)} alt="" />
+          )}
         </div>
       )}
     </div>
