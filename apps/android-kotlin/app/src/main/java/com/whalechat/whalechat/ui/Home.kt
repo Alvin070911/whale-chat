@@ -224,7 +224,62 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("鲸聊", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
-            Text("+", fontSize = 24.sp, color = colors.muted)
+            var newGroupOpen by remember { mutableStateOf(false) }
+            var newGroupName by remember { mutableStateOf("") }
+            Text(
+                "+",
+                fontSize = 24.sp,
+                color = colors.muted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { newGroupName = ""; newGroupOpen = true }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            if (newGroupOpen) {
+                androidx.compose.ui.window.Dialog(onDismissRequest = { newGroupOpen = false }) {
+                    androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.bg,
+                    ) {
+                        Column(Modifier.padding(16.dp).fillMaxWidth()) {
+                            Text("新建群聊", fontSize = 15.sp, color = colors.text)
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = newGroupName,
+                                onValueChange = { newGroupName = it },
+                                singleLine = true,
+                                label = { Text("群名") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Text(
+                                    "取消",
+                                    fontSize = 13.sp,
+                                    color = colors.muted,
+                                    modifier = Modifier
+                                        .clickable { newGroupOpen = false }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                                Text(
+                                    "创建",
+                                    fontSize = 13.sp,
+                                    color = colors.accent,
+                                    modifier = Modifier
+                                        .clickable {
+                                            client.createConversation(
+                                                newGroupName.trim().ifEmpty { "群聊" },
+                                                "group",
+                                            )
+                                            newGroupOpen = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         LazyColumn(Modifier.weight(1f)) {
             items(ordered) { conversation ->

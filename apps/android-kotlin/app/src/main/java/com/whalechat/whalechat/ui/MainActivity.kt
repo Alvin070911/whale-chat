@@ -569,12 +569,6 @@ internal fun ChatScreen(
                 }
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("新建会话") }, onClick = {
-                menuOpen = false
-                newChatName = ""
-                newChatGroup = true
-                newChatOpen = true
-            })
             DropdownMenuItem(text = { Text("重新连接") }, onClick = {
                         menuOpen = false
                         client.connect()
