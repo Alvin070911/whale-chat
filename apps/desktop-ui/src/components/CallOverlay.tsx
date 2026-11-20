@@ -134,8 +134,7 @@ export default function CallOverlay({
       pcRef.current?.close();
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
-
+  }, [accepted]);
   useEffect(() => {
     const pc = pcRef.current;
     if (!pc || session.role !== "caller" || !session.answerSdp || appliedAnswer.current) return;
