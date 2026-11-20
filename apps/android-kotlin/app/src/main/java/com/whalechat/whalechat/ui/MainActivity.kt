@@ -789,6 +789,12 @@ internal fun ChatScreen(
             TextButton(onClick = { emojiOpen = !emojiOpen }) {
                 Text("🙂", fontSize = 17.sp)
             }
+            TextButton(onClick = {
+                input = input + "@"
+                emojiOpen = false
+            }) {
+                Text("@", fontSize = 17.sp, color = WhaleColors.current.muted)
+            }
             var attachOpen by remember { mutableStateOf(false) }
             var stickerOpen by remember { mutableStateOf(false) }
             var stickerReload by remember { mutableStateOf(0) }
