@@ -69,7 +69,7 @@ private data class FeedItem(
     val images: List<String>,
     val at: Long,
     val likes: List<String>,
-    val comments: List<Pair<String, String>>,
+    val comments: List<Triple<String, String, String>>,
 )
 
 private fun parseItems(payload: JsonObject?): Triple<List<FeedItem>, List<String>, List<FeedItem>> {
@@ -83,7 +83,11 @@ private fun parseItems(payload: JsonObject?): Triple<List<FeedItem>, List<String
             ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
         val comments = (obj["comments"] as? kotlinx.serialization.json.JsonArray)?.map {
             val c = it.jsonObject
-            (c["author"]?.jsonPrimitive?.contentOrNull ?: "pc") to (c["text"]?.jsonPrimitive?.contentOrNull ?: "")
+            Triple(
+                c["id"]?.jsonPrimitive?.contentOrNull ?: "",
+                c["author"]?.jsonPrimitive?.contentOrNull ?: "pc",
+                c["text"]?.jsonPrimitive?.contentOrNull ?: "",
+            )
         } ?: emptyList()
         val likes = (obj["likes"] as? kotlinx.serialization.json.JsonArray)
             ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
@@ -312,7 +316,7 @@ fun SpaceFeed(
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                             )
                         }
-                        item.comments.forEach { (author, text) ->
+                        item.comments.forEach { (commentId, author, text) ->
                             Text(
                                 (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
                                 fontSize = 12.sp,
