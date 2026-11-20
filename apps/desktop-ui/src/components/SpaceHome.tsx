@@ -19,6 +19,7 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [stickerOpen, setStickerOpen] = useState(false);
+  const [composerTab, setComposerTab] = useState<"emoji" | "sticker">("emoji");
   const [stickerList, setStickerList] = useState<{ id: string; name: string; mediaId: string }[]>([]);
 
   // 发表框跟着内容长高：写多少行长多少行，加图片也会撑开
@@ -170,20 +171,47 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
               </div>
             )}
             {stickerOpen && (
-              <div className="space-sticker-row">
-                {stickerList.length === 0 && <span className="space-hint">还没有表情包</span>}
-                {stickerList.map((item) => (
-                  <img
-                    key={item.id}
-                    src={mediaUrl(item.mediaId)}
-                    alt={item.name}
-                    title={item.name}
-                    onClick={() => {
-                      setPending((current) => [...current, item.mediaId]);
-                      setStickerOpen(false);
-                    }}
-                  />
-                ))}
+              <div className="space-sticker-panel">
+                <div className="space-sticker-tabs">
+                  <button
+                    className={"space-sticker-tab" + (composerTab === "emoji" ? " on" : "")}
+                    onClick={() => setComposerTab("emoji")}
+                  >
+                    表情
+                  </button>
+                  <button
+                    className={"space-sticker-tab" + (composerTab === "sticker" ? " on" : "")}
+                    onClick={() => setComposerTab("sticker")}
+                  >
+                    表情包
+                  </button>
+                </div>
+                {composerTab === "emoji" ? (
+                  <div className="space-sticker-row">
+                    {["🐳", "😊", "🥲", "😴", "👍", "🎉", "🌙", "☕", "🍜", "❤️", "🤔", "😭"].map((emoji) => (
+                      <button
+                        key={emoji}
+                        className="space-emoji"
+                        onClick={() => setDraft((current) => current + emoji)}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-sticker-row">
+                    {stickerList.length === 0 && <span className="space-hint">还没有表情包，去 设置 → 装扮 → 表情包 上传</span>}
+                    {stickerList.map((item) => (
+                      <img
+                        key={item.id}
+                        src={mediaUrl(item.mediaId)}
+                        alt={item.name}
+                        title={item.name}
+                        onClick={() => setPending((current) => [...current, item.mediaId])}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             <div className="space-composer-foot">

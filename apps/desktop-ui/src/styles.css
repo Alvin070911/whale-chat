@@ -2801,3 +2801,40 @@ button:not(:disabled):active {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* 发布栏的表情面板：表情 / 表情包 两页，和聊天一致 */
+.space-sticker-panel {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(120, 140, 180, 0.12));
+}
+.space-sticker-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.space-sticker-tab {
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.space-sticker-tab.on {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+.space-emoji {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  font-size: 20px;
+  cursor: pointer;
+}
+.space-emoji:hover { background: var(--surface); }
