@@ -1790,7 +1790,7 @@ private fun BubbleSurface(
             "image" -> ImageBubble(context, client, message)
             "voice" -> VoiceBubble(context, client, message, mine, ink)
             "video", "file" -> FileBubble(context, client, message, mine, ink)
-            "sticker" -> StickerBubble(client, message)
+            "sticker" -> StickerBubble(client, message, context)
             else -> Text(
                 message.text(),
                 color = ink,

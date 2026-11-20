@@ -2,12 +2,16 @@ package com.whalechat.whalechat.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
+import java.nio.ByteBuffer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.whalechat.whalechat.protocol.ChatMessage
@@ -23,23 +27,36 @@ import java.net.URL
  * 不是容器（老数据）就直接当图片解。
  */
 @Composable
-fun StickerBubble(client: WhaleClient, message: ChatMessage) {
+fun StickerBubble(client: WhaleClient, message: ChatMessage, context: android.content.Context) {
     val mediaId = message.mediaId() ?: return
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, mediaId) {
-        value = withContextIO { loadSticker(client, mediaId)?.asImageBitmap() }
+    val drawable by produceState<Drawable?>(initialValue = null, mediaId) {
+        value = withContextIO { loadStickerDrawable(context, client, mediaId) }
     }
-    val image = bitmap
+    val image = drawable
     if (image != null) {
-        Image(bitmap = image, contentDescription = "表情包", modifier = Modifier.size(64.dp))
+        AndroidView(
+            factory = { context ->
+                ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(image)
+                    (image as? AnimatedImageDrawable)?.start()
+                }
+            },
+            update = { view ->
+                view.setImageDrawable(image)
+                (image as? AnimatedImageDrawable)?.start()
+            },
+            modifier = Modifier.size(64.dp),
+        )
     } else {
         androidx.compose.material3.Text("🐳", fontSize = 28.sp)
     }
 }
 
-private suspend fun withContextIO(block: () -> ImageBitmap?): ImageBitmap? =
+private suspend fun withContextIO(block: () -> Drawable?): Drawable? =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
 
-private fun loadSticker(client: WhaleClient, mediaId: String): android.graphics.Bitmap? {
+private fun loadStickerDrawable(context: android.content.Context, client: WhaleClient, mediaId: String): Drawable? {
     return runCatching {
         val url = URL(client.mediaUrl(mediaId))
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -50,7 +67,16 @@ private fun loadSticker(client: WhaleClient, mediaId: String): android.graphics.
         val raw = connection.inputStream.use { it.readBytes() }
         connection.disconnect()
         val payload = unwrapWstk(raw) ?: raw
-        BitmapFactory.decodeByteArray(payload, 0, payload.size)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // 动图（GIF / 动画 WebP）要用 ImageDecoder 才能动起来
+            val source = android.graphics.ImageDecoder.createSource(ByteBuffer.wrap(payload))
+            android.graphics.ImageDecoder.decodeDrawable(source)
+        } else {
+            android.graphics.drawable.BitmapDrawable(
+                context.resources,
+                BitmapFactory.decodeByteArray(payload, 0, payload.size),
+            )
+        }
     }.getOrNull()
 }
 
