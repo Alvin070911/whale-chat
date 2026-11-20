@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { IncomingFile } from "../types";
 import { encodeSticker, looksAnimated, STICKER_MIME } from "../sticker/format";
 import { api, mediaUrl } from "../api";
+import { StickerView } from "../sticker/StickerView";
 import { compressVideo } from "../media/compress";
 import { bytes } from "../format";
 import { CloseIcon, MicIcon, PaperclipIcon, SendIcon } from "../Icons";
@@ -608,7 +609,7 @@ export default function Composer({
                       }
                     }}
                   >
-                    <img src={mediaUrl(item.mediaId)} alt={item.name} />
+                    <StickerView mediaId={item.mediaId} size={44} />
                   </button>
                 ))}
               </div>
