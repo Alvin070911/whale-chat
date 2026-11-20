@@ -163,7 +163,7 @@ export default function SettingsDialog({
   const [fontSize, setFontSize] = useState(Number(prefs.fontSize ?? 14.5));
   const [imageMaxWidth, setImageMaxWidth] = useState(Number(prefs.imageMaxWidth ?? 720));
   const [stickerSize, setStickerSize] = useState(Number(prefs.stickerSize ?? 64));
-  const [spaceImageMax, setSpaceImageMax] = useState(Number(prefs.spaceImageMax ?? 100));
+  const [spaceImageMax, setSpaceImageMax] = useState(Number(prefs.spaceImageMax ?? 320));
   const [maxBubbles, setMaxBubbles] = useState(Number(ai.maxBubbles ?? 12));
   const [delay, setDelay] = useState(Number(ai.bubbleDelayMs ?? 900));
   const [reasoning, setReasoning] = useState(ai.showReasoning !== false);
@@ -328,7 +328,7 @@ export default function SettingsDialog({
       const root = document.documentElement;
       root.style.setProperty("--image-max-width", (result?.prefs?.imageMaxWidth ?? imageMaxWidth) + "px");
       root.style.setProperty("--sticker-size", (result?.prefs?.stickerSize ?? stickerSize) + "px");
-      root.style.setProperty("--space-image-max", (result?.prefs?.spaceImageMax ?? spaceImageMax) + "%");
+      root.style.setProperty("--space-image-max", (result?.prefs?.spaceImageMax ?? spaceImageMax) + "px");
       window.dispatchEvent(new CustomEvent("whale:prefs", { detail: result?.prefs }));
       if (window.whale) await window.whale.setLoginItem(autoStart);
       // 行为层单独写一份，插件直接读这个，不用重启
@@ -404,8 +404,8 @@ export default function SettingsDialog({
                 <NumberField label="图片最大宽度" value={imageMaxWidth} min={160} max={1600} step={20} unit="px" onChange={setImageMaxWidth} />
               </div>
               <div className="field">
-                <label>空间图片宽度：{spaceImageMax}%</label>
-                <NumberField label="空间图片宽度" value={spaceImageMax} min={40} max={100} step={5} unit="%" onChange={setSpaceImageMax} />
+                <label>空间图片最大宽度：{spaceImageMax}px</label>
+                <NumberField label="空间图片最大宽度" value={spaceImageMax} min={120} max={800} step={20} unit="px" onChange={setSpaceImageMax} />
               </div>
               <div className="field">
                 <label>表情包大小：{stickerSize}px</label>

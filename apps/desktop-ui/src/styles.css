@@ -2654,21 +2654,32 @@ button:not(:disabled):active {
   justify-content: space-between;
   margin-top: 8px;
 }
-.space-thumbs,
-.space-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+.space-thumbs {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
 }
-.space-thumbs img,
+/* 和聊天里的图片一样：按原始比例显示，只在超出设定宽度时才缩 */
+.space-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.space-thumbs img {
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+/* 和聊天里的图片一样：原始比例，只在超过设定宽度时缩 */
 .space-grid img {
-  width: 100%;
-  max-width: var(--space-image-max, 100%);
-  aspect-ratio: 1;
-  /* 保留完整画面：等比缩进格子，多余部分留白而不是裁掉 */
-  object-fit: contain;
-  background: var(--surface-2, rgba(120, 140, 180, 0.12));
+  width: auto;
+  height: auto;
+  max-width: min(100%, var(--space-image-max, 320px));
+  max-height: 70vh;
   border-radius: 8px;
   cursor: zoom-in;
 }
