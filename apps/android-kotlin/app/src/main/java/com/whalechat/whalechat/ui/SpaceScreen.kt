@@ -503,6 +503,37 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
             }
 
             "settings" -> Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 人设：和电脑端同一个接口，读写都走 /persona
+                val personaScope = rememberCoroutineScope()
+                var personaOpen by remember { mutableStateOf(false) }
+                var personaText by remember { mutableStateOf("") }
+                Text("人设", fontSize = 12.sp, color = colors.muted)
+                if (!personaOpen) {
+                    Button(onClick = {
+                        personaScope.launch {
+                            personaText = withContext(Dispatchers.IO) { Whale.client.persona() }
+                            personaOpen = true
+                        }
+                    }) { Text("编辑大肥鱼的人设") }
+                } else {
+                    OutlinedTextField(
+                        value = personaText,
+                        onValueChange = { personaText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 6,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { personaOpen = false }) { Text("取消") }
+                        Button(onClick = {
+                            val text = personaText
+                            personaScope.launch {
+                                withContext(Dispatchers.IO) { Whale.client.savePersona(text) }
+                                personaOpen = false
+                            }
+                        }) { Text("保存") }
+                    }
+                }
+
                 Text("外观", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("浅色" to "light", "深色" to "dark").forEach { (label, mode) ->
