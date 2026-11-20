@@ -823,8 +823,9 @@ internal fun ChatScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // 6. 录音波纹：录的时候一圈圈扩散
             Box(contentAlignment = Alignment.Center) {
@@ -1024,17 +1025,24 @@ internal fun ChatScreen(
                 shape = RoundedCornerShape(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            TextButton(onClick = { emojiOpen = !emojiOpen }) {
-                Text("🙂", fontSize = 17.sp)
-            }
-            TextButton(onClick = { attachOpen = !attachOpen }) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_plus),
-                    contentDescription = "更多",
-                    tint = WhaleColors.current.muted,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Text(
+                "🙂",
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { emojiOpen = !emojiOpen }
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_plus),
+                contentDescription = "更多",
+                tint = WhaleColors.current.muted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { attachOpen = !attachOpen }
+                    .padding(5.dp)
+                    .size(20.dp),
+            )
             // 7. 发送按钮状态：由灰到亮时带一点弹
             val sendScale by animateFloatAsState(
                 targetValue = if (input.isNotBlank()) 1f else 0.94f,
