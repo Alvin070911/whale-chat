@@ -317,17 +317,34 @@ fun SpaceFeed(
                             )
                         }
                         item.comments.forEach { (commentId, author, text) ->
-                            Text(
-                                (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
-                                fontSize = 12.sp,
-                                color = colors.text,
-                                modifier = Modifier
+                            Row(
+                                Modifier
                                     .padding(top = 5.dp)
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(colors.surface2)
                                     .padding(6.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
+                                    fontSize = 12.sp,
+                                    color = colors.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (author == "pc" && commentId.isNotEmpty()) {
+                                    Text(
+                                        "×",
+                                        fontSize = 14.sp,
+                                        color = colors.muted,
+                                        modifier = Modifier
+                                            .clickable {
+                                                client.sendSpace("moment.comment.delete", buildJsonObject { put("id", JsonPrimitive(commentId)) })
+                                            }
+                                            .padding(start = 8.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
