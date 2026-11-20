@@ -581,7 +581,17 @@ export default function Composer({
                 {stickers.map((item) => (
                   <button
                     key={item.id}
-                    title={item.name}
+                    title={item.name + "（右键删除）"}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      if (!window.confirm("删除表情包「" + item.name + "」？")) return;
+                      api
+                        .removeSticker(item.id)
+                        .then(() => api.stickers())
+                        .then((list) => setStickers(list))
+                        .then(() => onToast("已删除：" + item.name))
+                        .catch((error) => onToast("删除失败：" + (error instanceof Error ? error.message : String(error))));
+                    }}
                     onClick={async () => {
                       try {
                         await api.sendMedia({
