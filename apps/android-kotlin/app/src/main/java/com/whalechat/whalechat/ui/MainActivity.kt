@@ -396,6 +396,56 @@ internal fun ChatScreen(
     var showTheme by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var emojiOpen by remember { mutableStateOf(false) }
+  val recordContext = androidx.compose.ui.platform.LocalContext.current
+  var voiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
+  var voiceFile by remember { mutableStateOf<java.io.File?>(null) }
+  var voiceStartedAt by remember { mutableStateOf(0L) }
+  val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) { /* 用户点了允许，下次按住就会录 */ }
+  }
+  fun startVoice() {
+      if (voiceRecorder != null) return
+      val file = java.io.File(recordContext.cacheDir, "voice_" + System.currentTimeMillis() + ".m4a")
+      val recorder = android.media.MediaRecorder()
+      try {
+          if (android.os.Build.VERSION.SDK_INT >= 31) {
+              recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+              recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+              recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+          } else {
+              recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+              recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+              recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+          }
+          recorder.setOutputFile(file.absolutePath)
+          recorder.prepare()
+          recorder.start()
+          voiceRecorder = recorder
+          voiceFile = file
+          voiceStartedAt = System.currentTimeMillis()
+      } catch (error: Throwable) {
+          runCatching { recorder.release() }
+          voiceRecorder = null
+      }
+  }
+  fun stopVoice(message: String) {
+      val recorder = voiceRecorder ?: return
+      val file = voiceFile
+      val started = voiceStartedAt
+      voiceRecorder = null
+      voiceFile = null
+      runCatching { recorder.stop() }
+      runCatching { recorder.release() }
+      val duration = (System.currentTimeMillis() - started).coerceAtLeast(0)
+      if (file != null && file.exists() && duration > 600) {
+          val bytes = runCatching { file.readBytes() }.getOrNull()
+          if (bytes != null && bytes.isNotEmpty()) {
+              client.sendVoice(bytes, duration, "audio/mp4")
+              message
+          }
+          file.delete()
+      }
+  }
     // 7.2 发送飞入：记下发按钮位置，等这条消息落到列表里再把它「飞」过去
     var sendButtonCenter by remember { mutableStateOf<Offset?>(null) }
     var listRect by remember { mutableStateOf<Rect?>(null) }
@@ -793,6 +843,7 @@ internal fun ChatScreen(
                     Triple("语音通话", "☎") { Whale.calls.startOutgoing(false) },
                     Triple("视频通话", "▶") { Whale.calls.startOutgoing(true) },
                     Triple("人设", "✎") { personaOpen = true },
+                    Triple("@提及", "@") { input = input + "@" },
                     Triple("清空", "✕") { input = "" },
                 )
                 items.chunked(4).forEach { rowItems ->
@@ -824,14 +875,17 @@ internal fun ChatScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            TextButton(onClick = { emojiOpen = !emojiOpen }) {
-                Text("🙂", fontSize = 17.sp)
-            }
             TextButton(onClick = {
-                input = input + "@"
-                emojiOpen = false
+                if (androidx.core.content.ContextCompat.checkSelfPermission(recordContext, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    startVoice()
+                } else {
+                    audioPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
             }) {
-                Text("@", fontSize = 17.sp, color = WhaleColors.current.muted)
+                Text(if (voiceRecorder != null) "●" else "((•))", fontSize = 13.sp, color = if (voiceRecorder != null) WhaleColors.current.danger else WhaleColors.current.muted)
+            }
+            TextButton(onClick = { if (voiceRecorder != null) stopVoice("") else emojiOpen = !emojiOpen }) {
+                Text("🙂", fontSize = 17.sp)
             }
             var stickerReload by remember { mutableStateOf(0) }
             
