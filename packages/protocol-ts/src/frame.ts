@@ -75,6 +75,18 @@ export interface CallFrame extends FrameBase {
   sdp?: string; candidate?: string;
 }
 /** 空间：一条帧走所有操作，payload 是任意 JSON。 */
+/** 手机端要求新建会话（群聊 / AI）。 */
+export interface ConversationCreateFrame extends FrameBase {
+  type: "conversation.create";
+  kind?: string;
+  title?: string;
+  role?: string;
+}
+export interface ConversationCreatedFrame extends FrameBase {
+  type: "conversation.created";
+  conversation: ConversationInfo;
+}
+
 export interface SpaceFrame extends FrameBase { type: "space"; op: string; payload: Json }
 /** 装扮：同样用 op + payload，op 有 set / get / catalog / state。 */
 export interface DecoFrame extends FrameBase { type: "deco"; op: string; payload: Json }
@@ -85,7 +97,8 @@ export interface ErrorFrame extends FrameBase { type: "error"; code: string; mes
 export type WireFrame =
   | HelloFrame | WelcomeFrame | PairRequestFrame | PairOkFrame | MessageFrame
   | AckFrame | TypingFrame | SyncRequestFrame | SyncResponseFrame | ConversationsFrame
-  | DeleteFrame | CallFrame | SpaceFrame | DecoFrame | PingFrame | PongFrame | ErrorFrame;
+  | DeleteFrame | CallFrame | SpaceFrame | DecoFrame | PingFrame | PongFrame | ErrorFrame
+  | ConversationCreateFrame | ConversationCreatedFrame;
 
 export function frameToJson(frame: WireFrame): Json {
   return {

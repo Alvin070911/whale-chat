@@ -988,6 +988,18 @@ export class HostService extends EventEmitter {
       case "ping":
         this.send({ type: "pong" });
         return;
+      case "conversation.create": {
+        // 手机端建会话：群聊或 AI 会话
+        const kind = frame.kind === "group" ? "group" : "ai";
+        const created = await this.createConversation(
+          String(frame.title ?? ""),
+          String(frame.role ?? ""),
+          kind,
+        );
+        this.send({ type: "conversation.created", conversation: created });
+        await this.pushConversations();
+        return;
+      }
       case "call":
         this.emit("event", { type: "call", data: frame });
         this.publish("call");
