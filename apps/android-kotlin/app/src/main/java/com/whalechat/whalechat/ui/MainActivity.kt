@@ -826,9 +826,77 @@ internal fun ChatScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            TextButton(onClick = { emojiOpen = !emojiOpen }) {
-                Text("🙂", fontSize = 17.sp)
+            // 6. 录音波纹：录的时候一圈圈扩散
+            Box(contentAlignment = Alignment.Center) {
+                if (recording && !reduced) {
+                    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "ripple")
+                    val scale by pulse.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 2.1f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = tween(1200, easing = Motion.EASE_STANDARD),
+                        ),
+                        label = "ripple-scale",
+                    )
+                    val alpha by pulse.animateFloat(
+                        initialValue = 0.5f,
+                        targetValue = 0f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = tween(1200, easing = Motion.EASE_STANDARD),
+                        ),
+                        label = "ripple-alpha",
+                    )
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                            }
+                            .clip(CircleShape)
+                            .background(WhaleColors.current.danger),
+                    )
+                }
+                Surface(
+                shape = CircleShape,
+                color = if (recording) WhaleColors.current.danger else WhaleColors.current.surface2,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        if (recording) {
+                            val result = recorder.stop()
+                            recording = false
+                            if (result == null) {
+                                Toast.makeText(context, "录音太短，按住久一点再点一下结束", Toast.LENGTH_SHORT).show()
+                            } else if (!client.connected) {
+                                Toast.makeText(context, "没连上主机，语音没发出去", Toast.LENGTH_SHORT).show()
+                            } else {
+                                client.sendVoice(result.first, result.second, "audio/mp4")
+                            }
+                        } else {
+                            if (!client.connected) {
+                                Toast.makeText(context, "没连上主机，先等连接好", Toast.LENGTH_SHORT).show()
+                            } else if (recorder.start()) {
+                                recording = true
+                            } else {
+                                Toast.makeText(context, "没拿到麦克风权限，去系统设置里开一下", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                    painter = painterResource(if (recording) R.drawable.ic_pause else R.drawable.ic_mic),
+                    contentDescription = if (recording) "停止录音" else "录音",
+                    tint = if (recording) Color.White else WhaleColors.current.muted,
+                    modifier = Modifier.size(20.dp),
+                )
+                }
             }
+            }
+            Spacer(Modifier.width(6.dp))
             var stickerReload by remember { mutableStateOf(0) }
             
             if (stickerPending != null) {
@@ -935,6 +1003,30 @@ internal fun ChatScreen(
                     }
                 }
             }
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
+            val focusColor by animateColorAsState(
+                targetValue = if (focused) WhaleColors.current.accent else WhaleColors.current.surface2,
+                animationSpec = tween(Motion.FAST, easing = Motion.EASE_STANDARD),
+                label = "focus",
+            )
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                maxLines = 4,
+                interactionSource = interaction,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = focusColor,
+                    unfocusedBorderColor = WhaleColors.current.surface2,
+                ),
+                placeholder = { Text(if (chatId == "chat") "发消息…" else "和她说点什么…", fontSize = 13.sp) },
+                shape = RoundedCornerShape(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            TextButton(onClick = { emojiOpen = !emojiOpen }) {
+                Text("🙂", fontSize = 17.sp)
+            }
             TextButton(onClick = { attachOpen = !attachOpen }) {
                 Icon(
                     painter = painterResource(R.drawable.ic_plus),
@@ -943,78 +1035,6 @@ internal fun ChatScreen(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            // 6. 录音波纹：录的时候一圈圈扩散
-            Box(contentAlignment = Alignment.Center) {
-                if (recording && !reduced) {
-                    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "ripple")
-                    val scale by pulse.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 2.1f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            animation = tween(1200, easing = Motion.EASE_STANDARD),
-                        ),
-                        label = "ripple-scale",
-                    )
-                    val alpha by pulse.animateFloat(
-                        initialValue = 0.5f,
-                        targetValue = 0f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            animation = tween(1200, easing = Motion.EASE_STANDARD),
-                        ),
-                        label = "ripple-alpha",
-                    )
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                this.alpha = alpha
-                            }
-                            .clip(CircleShape)
-                            .background(WhaleColors.current.danger),
-                    )
-                }
-                Surface(
-                shape = CircleShape,
-                color = if (recording) WhaleColors.current.danger else WhaleColors.current.surface2,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        if (recording) {
-                            val result = recorder.stop()
-                            recording = false
-                            if (result == null) {
-                                Toast.makeText(context, "录音太短，按住久一点再点一下结束", Toast.LENGTH_SHORT).show()
-                            } else if (!client.connected) {
-                                Toast.makeText(context, "没连上主机，语音没发出去", Toast.LENGTH_SHORT).show()
-                            } else {
-                                client.sendVoice(result.first, result.second, "audio/mp4")
-                            }
-                        } else {
-                            if (!client.connected) {
-                                Toast.makeText(context, "没连上主机，先等连接好", Toast.LENGTH_SHORT).show()
-                            } else if (recorder.start()) {
-                                recording = true
-                            } else {
-                                Toast.makeText(context, "没拿到麦克风权限，去系统设置里开一下", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                    painter = painterResource(if (recording) R.drawable.ic_pause else R.drawable.ic_mic),
-                    contentDescription = if (recording) "停止录音" else "录音",
-                    tint = if (recording) Color.White else WhaleColors.current.muted,
-                    modifier = Modifier.size(20.dp),
-                )
-                }
-            }
-            }
-            Spacer(Modifier.width(6.dp))
             // 7. 发送按钮状态：由灰到亮时带一点弹
             val sendScale by animateFloatAsState(
                 targetValue = if (input.isNotBlank()) 1f else 0.94f,
