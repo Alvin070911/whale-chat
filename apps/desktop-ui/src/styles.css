@@ -2725,6 +2725,8 @@ button:not(:disabled):active {
 .space-action.on { color: var(--accent, #3d7dff); }
 .space-comment {
   margin-top: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
   padding: 6px 8px;
   border-radius: 8px;
   background: var(--surface-2, rgba(120, 140, 180, 0.12));
@@ -2838,3 +2840,7 @@ button:not(:disabled):active {
   cursor: pointer;
 }
 .space-emoji:hover { background: var(--surface); }
+
+.space-comment:hover {
+  background: var(--surface);
+}

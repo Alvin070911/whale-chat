@@ -279,7 +279,16 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
               </div>
 
               {moment.comments.map((comment) => (
-                <div className="space-comment" key={comment.id}>
+                <div
+                  className="space-comment"
+                  key={comment.id}
+                  title="点一下回复"
+                  onClick={() => {
+                    const who = comment.author === "dsh" ? "@大肥鱼 " : "@我 ";
+                    setDrafts((current) => ({ ...current, [moment.id]: who + (current[moment.id] ?? "") }));
+                    setCommentFor(moment.id);
+                  }}
+                >
                   <strong>{comment.author === "dsh" ? "大肥鱼" : "我"}</strong>：{comment.text}
                 </div>
               ))}
