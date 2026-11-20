@@ -61,6 +61,8 @@ export default function App() {
   const [unreadByChat, setUnreadByChat] = useState<Record<string, number>>({});
   const [failedSends, setFailedSends] = useState<{ id: string; chatId: string; text: string }[]>([]);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
+  const [pluginBannerDismissed, setPluginBannerDismissed] = useState(false);
+  const [pluginInstalling, setPluginInstalling] = useState(false);
   const [active, setActive] = useState("chat");
   useEffect(() => {
     const root = document.documentElement;
@@ -715,6 +717,38 @@ export default function App() {
                 </div>
               );
             })()}
+            {conversation?.kind === "ai" && dshPlugin && !dshPlugin.installed && !pluginBannerDismissed && (
+              <div className="plugin-banner">
+                <div className="plugin-banner-line">
+                  <strong>DeepSeek Harness</strong>
+                  <span>未安装此插件</span>
+                </div>
+                <div className="plugin-banner-actions">
+                  <button className="btn" onClick={() => setPluginBannerDismissed(true)}>
+                    暂不安装
+                  </button>
+                  <button
+                    className="btn primary"
+                    disabled={pluginInstalling}
+                    onClick={async () => {
+                      setPluginInstalling(true);
+                      try {
+                        await window.whale?.dshPlugin("install");
+                        const result = await window.whale?.dshPlugin("status");
+                        if (result?.status) setDshPlugin(result.status);
+                        showToast("插件已安装，重启 DSH Desktop 后生效");
+                      } catch (error) {
+                        showToast("安装失败：" + (error instanceof Error ? error.message : String(error)));
+                      } finally {
+                        setPluginInstalling(false);
+                      }
+                    }}
+                  >
+                    {pluginInstalling ? "正在安装…" : "安装"}
+                  </button>
+                </div>
+              </div>
+            )}
             <MessageList
               chatId={active}
               deco={deco}
