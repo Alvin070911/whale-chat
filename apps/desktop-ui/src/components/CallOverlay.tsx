@@ -122,7 +122,7 @@ export default function CallOverlay({
             media: session.media,
             sdp: answer.sdp,
           });
-          setStatus("等待对方接通…");
+          setStatus("已接听，正在建立连接…");
         }
       } catch (error) {
         onToast(error instanceof Error ? error.message : "通话启动失败");
