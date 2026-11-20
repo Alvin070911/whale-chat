@@ -717,6 +717,47 @@ internal fun ChatScreen(
             enter = slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(Motion.ENTER, easing = Motion.EASE_ENTER)) + fadeIn(tween(Motion.ENTER)),
             exit = slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = tween(Motion.FAST)) + fadeOut(tween(Motion.FAST)),
         ) {
+            var emojiTab by remember { mutableStateOf(0) }
+            var emojiReload by remember { mutableStateOf(0) }
+            val emojiStickers by produceState(emptyList<Pair<String, String>>(), emojiReload) {
+                value = client.stickers()
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "表情",
+                        fontSize = 12.sp,
+                        color = if (emojiTab == 0) WhaleColors.current.accent else WhaleColors.current.muted,
+                        modifier = Modifier.clickable { emojiTab = 0 },
+                    )
+                    Text(
+                        "表情包",
+                        fontSize = 12.sp,
+                        color = if (emojiTab == 1) WhaleColors.current.accent else WhaleColors.current.muted,
+                        modifier = Modifier.clickable { emojiTab = 1 },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                if (emojiTab == 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((name, id) in emojiStickers.take(8)) {
+                            StickerThumb(
+                                client = client,
+                                mediaId = id,
+                                context = context,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .combinedClickable(
+                                        onClick = { client.sendSticker(id, name); emojiOpen = false },
+                                        onLongClick = { client.removeSticker(id); emojiReload += 1 },
+                                    ),
+                            )
+                        }
+                    }
+                    return@Column
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
