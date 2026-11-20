@@ -672,6 +672,20 @@ export class MessageStore {
     return { liked: true };
   }
 
+  /** 删一条评论（只能删自己发的，由调用方判断）。 */
+  deleteComment(commentId: string): boolean {
+    const result = this.db.prepare("DELETE FROM moment_comments WHERE id = ?").run(commentId);
+    return Number(result.changes) > 0;
+  }
+
+  /** 按 id 取一条评论，用来校验作者。 */
+  findComment(commentId: string): { id: string; momentId: string; author: string } | null {
+    const row = this.db
+      .prepare("SELECT id, moment_id, author FROM moment_comments WHERE id = ?")
+      .get(commentId) as { id: string; moment_id: string; author: string } | undefined;
+    return row ? { id: row.id, momentId: row.moment_id, author: row.author } : null;
+  }
+
   addComment(momentId: string, author: string, text: string): SpaceComment {
     const id = "c_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1e4).toString(36);
     const createdAt = Date.now();

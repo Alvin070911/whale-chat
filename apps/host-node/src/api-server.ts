@@ -951,6 +951,13 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       return;
     }
 
+    if (route === "/moments/comment/delete" && request.method === "POST") {
+      const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+      const comment = this.host.store.findComment(String(body.id ?? ""));
+      if (comment && comment.author === "pc") this.host.store.deleteComment(comment.id);
+      this.json(response, 200, { moments: this.host.store.listMoments(60) });
+      return;
+    }
     if (route === "/moments/like" && request.method === "POST") {
       const body = await this.body(request);
       const id = typeof body.id === "string" ? body.id : "";

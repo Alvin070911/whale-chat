@@ -447,6 +447,19 @@ export default function SpaceHome({
                   }}
                 >
                   <strong>{comment.author === "dsh" ? "大肥鱼" : "我"}</strong>：{comment.text}
+                  {comment.author === "pc" && (
+                    <button
+                      className="space-comment-del"
+                      title="删除这条评论"
+                      onClick={async (event) => {
+                        event.stopPropagation();
+                        const result = await api.deleteComment(comment.id);
+                        setMoments(result.moments);
+                      }}
+                    >
+                      ×
+                    </button>
+                  )}
                 </div>
               ))}
 

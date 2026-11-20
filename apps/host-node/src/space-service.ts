@@ -47,6 +47,16 @@ export interface SpaceDeps {
           deps.store.addComment(text(payload.id), "pc", text(payload.text));
           reply({ moments: deps.store.listMoments(60) });
           return;
+        case "moment.comment.delete": {
+          const comment = deps.store.findComment(text(payload.id));
+          if (!comment || comment.author !== "pc") {
+            reply({ moments: deps.store.listMoments(60) });
+            return;
+          }
+          deps.store.deleteComment(comment.id);
+          reply({ moments: deps.store.listMoments(60) });
+          return;
+        }
         case "moment.delete":
           deps.store.deleteMoment(text(payload.id));
           reply({ moments: deps.store.listMoments(60) });

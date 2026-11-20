@@ -202,6 +202,11 @@ export const api = {
   postMoment: (text: string, images: string[], author = "pc") =>
     request<{ moment: SpaceMoment }>("/moments", { method: "POST", body: JSON.stringify({ text, images, author }) }),
   deleteMoment: (id: string) => request(`/moments?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteComment: (id: string) =>
+    request<{ moments: SpaceMoment[] }>("/moments/comment/delete", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
   likeMoment: (id: string) =>
     request<{ liked: boolean; moments: SpaceMoment[] }>("/moments/like", {
       method: "POST",
