@@ -103,7 +103,8 @@ export default function Composer({
       canvas.height = side;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("画不出来");
-      const scale = side / Math.min(bitmap.width, bitmap.height);
+      // 不裁切：按最长边缩放到画布里，四周留透明边
+      const scale = side / Math.max(bitmap.width, bitmap.height);
       const w = bitmap.width * scale;
       const h = bitmap.height * scale;
       ctx.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h);
