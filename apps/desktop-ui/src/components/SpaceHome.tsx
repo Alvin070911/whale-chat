@@ -35,6 +35,7 @@ export default function SpaceHome({
   const [photoList, setPhotoList] = useState<{ id: string; mediaId: string; caption: string }[]>([]);
   const [noteList, setNoteList] = useState<{ id: string; author: string; text: string; createdAt: number }[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
+  const [query, setQuery] = useState("");
 
   // 发表框跟着内容长高：写多少行长多少行，加图片也会撑开
   useEffect(() => {
@@ -64,6 +65,21 @@ export default function SpaceHome({
   }, []);
 
   const stickerIds = useMemo(() => new Set(stickerList.map((item) => item.mediaId)), [stickerList]);
+
+  const keyword = query.trim().toLowerCase();
+  const filteredMoments = useMemo(() => {
+    if (!keyword) return moments;
+    return moments.filter(
+      (item) =>
+        item.text.toLowerCase().includes(keyword) ||
+        item.comments.some((comment) => comment.text.toLowerCase().includes(keyword)),
+    );
+  }, [moments, keyword]);
+
+  const filteredNotes = useMemo(() => {
+    if (!keyword) return noteList;
+    return noteList.filter((note) => note.text.toLowerCase().includes(keyword));
+  }, [noteList, keyword]);
 
   const stats = useMemo(() => {
     const today = new Date().setHours(0, 0, 0, 0);
@@ -125,7 +141,11 @@ export default function SpaceHome({
         <div className="space-logo">鲸聊空间</div>
         <div className="space-search">
           <SearchIcon size={14} />
-          <input placeholder="搜索好友 / 动态…" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索动态 / 留言…"
+          />
         </div>
         <div className="space-top-actions">
           <button className="icon-btn" title="消息"><ContactsIcon size={16} /></button>
@@ -259,7 +279,7 @@ export default function SpaceHome({
           {nav === "guestbook" && (
             <div className="space-card">
               <div className="space-card-text" style={{ marginBottom: 8 }}>留言板</div>
-              {noteList.map((note) => (
+              {filteredNotes.map((note) => (
                 <div className="space-comment" key={note.id}>
                   <strong>{note.author === "dsh" ? "大肥鱼" : "我"}</strong>：{note.text}
                 </div>
@@ -328,7 +348,10 @@ export default function SpaceHome({
             </div>
           )}
 
-          {(nav === "home" || nav === "moments") && moments.map((moment) => (
+          {(nav === "home" || nav === "moments") && filteredMoments.length === 0 && keyword && (
+            <div className="empty-hint">没有匹配「{query}」的动态</div>
+          )}
+          {(nav === "home" || nav === "moments") && filteredMoments.map((moment) => (
             <article className="space-card" key={moment.id}>
               <header className="space-card-head">
                 <div className="space-card-avatar">{moment.author === "dsh" ? "🐋" : "我"}</div>
