@@ -826,7 +826,12 @@ export default function App() {
               <MomentDetail momentId={momentId} onChanged={() => setRefreshKey((value) => value + 1)} />
             </div>
           ) : (
-            <SpaceHome onToast={showToast} />
+            <SpaceHome
+              onToast={showToast}
+              onOpenSettings={() => setTab("settings")}
+              prefs={prefs as Record<string, unknown>}
+              onPrefs={(next) => setPrefs(next as typeof prefs)}
+            />
           )
         )}
 

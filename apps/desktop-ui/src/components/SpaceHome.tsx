@@ -8,7 +8,17 @@ import { PaperclipIcon, SearchIcon, ImageIcon, ContactsIcon, SettingsIcon, Trash
  * 空间主页（模仿 QQ 空间那套）：
  * 顶部搜索栏 + 封面 + 头像昵称签名，下面是三栏——左侧导航、中间动态流、右侧小组件。
  */
-export default function SpaceHome({ onToast }: { onToast: (text: string) => void }) {
+export default function SpaceHome({
+  onToast,
+  onOpenSettings,
+  prefs,
+  onPrefs,
+}: {
+  onToast: (text: string) => void;
+  onOpenSettings?: () => void;
+  prefs?: Record<string, unknown>;
+  onPrefs?: (next: Record<string, unknown>) => void;
+}) {
   const [moments, setMoments] = useState<SpaceMoment[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string[]>([]);
@@ -286,7 +296,39 @@ export default function SpaceHome({ onToast }: { onToast: (text: string) => void
             </div>
           )}
 
-          {(nav === "home" || nav === "moments" || nav === "settings") && moments.map((moment) => (
+          {nav === "settings" && (
+            <div className="space-card">
+              <div className="space-card-name" style={{ marginBottom: 10 }}>空间设置</div>
+              <div className="space-setting-row">
+                <span>空间图片最大宽度</span>
+                <input
+                  type="number"
+                  min={120}
+                  max={800}
+                  step={20}
+                  value={Number(prefs?.spaceImageMax ?? 320)}
+                  onChange={async (event) => {
+                    const value = Math.min(800, Math.max(120, Number(event.target.value) || 320));
+                    const next = { ...(prefs ?? {}), spaceImageMax: value };
+                    onPrefs?.(next as Record<string, unknown>);
+                    document.documentElement.style.setProperty("--space-image-max", value + "px");
+                    try {
+                      await api.savePrefs(next as never);
+                    } catch {
+                      // 存不上就只在本机生效
+                    }
+                  }}
+                />
+                <span className="space-hint">px</span>
+              </div>
+              <div className="space-setting-row">
+                <span>更多鲸聊设置</span>
+                <button className="btn" onClick={() => onOpenSettings?.()}>打开设置</button>
+              </div>
+            </div>
+          )}
+
+          {(nav === "home" || nav === "moments") && moments.map((moment) => (
             <article className="space-card" key={moment.id}>
               <header className="space-card-head">
                 <div className="space-card-avatar">{moment.author === "dsh" ? "🐋" : "我"}</div>
