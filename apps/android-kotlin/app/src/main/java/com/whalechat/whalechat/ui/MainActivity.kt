@@ -618,6 +618,16 @@ internal fun ChatScreen(
                         if (isGroup) {
                             Spacer(Modifier.height(6.dp))
                             Text("成员 " + (current?.members?.size ?: 0) + " 人", fontSize = 12.sp, color = WhaleColors.current.muted)
+                            Spacer(Modifier.height(6.dp))
+                            current?.members?.forEach { member ->
+                                val label = when (member) {
+                                    "pc" -> "电脑（群主）"
+                                    "dsh" -> "大肥鱼（AI）"
+                                    else -> "手机（" + member.takeLast(4) + "）"
+                                }
+                                Text("· " + label, fontSize = 12.sp, color = WhaleColors.current.text)
+                                Spacer(Modifier.height(2.dp))
+                            }
                             val announce = current?.announce ?: ""
                             if (announce.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
@@ -657,7 +667,9 @@ internal fun ChatScreen(
 
         val announceText = conversations.firstOrNull { it.id == chatId }?.announce ?: ""
         val announceSeenKey = "announce_seen_" + chatId
-        val announceSeen = Whale.prefs.getString(announceSeenKey, "")
+        var announceSeen by remember(chatId, announceText) {
+            mutableStateOf(Whale.prefs.getString(announceSeenKey, ""))
+        }
         if (announceText.isNotEmpty() && announceSeen != announceText) {
             Row(
                 modifier = Modifier
@@ -688,7 +700,10 @@ internal fun ChatScreen(
                     fontSize = 11.sp,
                     color = WhaleColors.current.accent,
                     modifier = Modifier
-                        .clickable { Whale.prefs.putString(announceSeenKey, announceText) }
+                        .clickable {
+                            Whale.prefs.putString(announceSeenKey, announceText)
+                            announceSeen = announceText
+                        }
                         .padding(start = 8.dp),
                 )
             }
