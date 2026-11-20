@@ -347,16 +347,63 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
 
         when (kind) {
             "moments" -> Column {
+                var pickedImages by remember { mutableStateOf<List<String>>(emptyList()) }
+                val momentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    if (uri == null) return@rememberLauncherForActivityResult
+                    scope.launch {
+                        try {
+                            val bytes = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            } ?: return@launch
+                            val mediaId = client.upload(bytes, "moment-" + System.currentTimeMillis(), "image/jpeg")
+                            if (pickedImages.size < 3) pickedImages = pickedImages + mediaId
+                        } catch (error: Exception) {
+                            client.reportError("上传图片失败：" + (error.message ?: ""))
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = { Text("说点什么…", fontSize = 13.sp) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pickedImages.forEach { id ->
+                        androidx.compose.foundation.Image(
+                            painter = coil.compose.rememberAsyncImagePainter(
+                                coil.request.ImageRequest.Builder(context)
+                                    .data(client.mediaUrl(id))
+                                    .addHeader("Authorization", client.authHeader() ?: "")
+                                    .build(),
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                    if (pickedImages.size < 3) {
+                        Text(
+                            "＋图片",
+                            fontSize = 12.sp,
+                            color = colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.surface2)
+                                .clickable { momentPicker.launch("image/*") }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
                     Button(onClick = {
                         if (draft.isNotBlank()) {
-                            client.sendSpace("moment.add", buildJsonObject { put("text", JsonPrimitive(draft)) })
+                            client.sendSpace("moment.add", buildJsonObject {
+                                put("text", JsonPrimitive(draft))
+                                put("images", kotlinx.serialization.json.JsonArray(pickedImages.map { JsonPrimitive(it) }))
+                            })
                             draft = ""
                             onClose()
                         }
