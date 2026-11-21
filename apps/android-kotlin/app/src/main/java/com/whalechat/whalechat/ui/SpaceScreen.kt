@@ -381,13 +381,21 @@ fun SpaceFeed(
                         }
                     }
                     if (item.kind == "moment") {
+                        // 点赞时心形弹一下
+                        val heartScale = androidx.compose.animation.core.Animatable(1f)
+                        androidx.compose.runtime.LaunchedEffect(item.likes.size) {
+                            heartScale.animateTo(1.35f, androidx.compose.animation.core.tween(110))
+                            heartScale.animateTo(1f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                        }
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 (if (item.likes.contains("pc")) "♥ " else "♡ ") +
                                     (if (item.likes.isEmpty()) "赞" else item.likes.size.toString()),
                                 fontSize = 13.sp,
                                 color = if (item.likes.contains("pc")) colors.accent else colors.muted,
-                                modifier = Modifier.clickable {
+                                modifier = Modifier
+                                    .graphicsLayer { scaleX = heartScale.value; scaleY = heartScale.value }
+                                    .clickable {
                                     client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(item.id)) })
                                 },
                             )
