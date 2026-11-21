@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // 图标/布局关键样式：被截断时立刻失败，避免「界面上少了一块」悄悄发版
 const REQUIRED = [
@@ -22,7 +23,7 @@ const REQUIRED = [
 
 const base = new URL('../src/styles.css', import.meta.url);
 const extraDir = new URL('../src/styles/', import.meta.url);
-const files = [base.pathname.replace(/^\//, ''), ...readdirSync(extraDir).filter((f) => f.endsWith('.css')).map((f) => extraDir.pathname.replace(/^\//, '') + f)];
+const files = [fileURLToPath(base), ...readdirSync(fileURLToPath(extraDir)).filter((f) => f.endsWith('.css')).map((f) => fileURLToPath(extraDir) + '/' + f)];
 const text = files.map((f) => readFileSync(f, 'utf8')).join('\n');
 const missing = REQUIRED.filter((selector) => !text.includes(selector));
 const open = (text.match(/{/g) ?? []).length;
