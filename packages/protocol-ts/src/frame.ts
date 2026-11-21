@@ -20,18 +20,26 @@ export interface ConversationInfo {
 
 export function conversationFromJson(json: Json): ConversationInfo {
   const kind = reqString(json, "kind");
-  if (kind !== "chat" && kind !== "ai" && kind !== "group") throw new ProtocolError(`未知会话类型: ${kind}`, "kind");
-  return {
+  if (kind !== "chat" && kind !== "ai" && kind !== "group") {
+    throw new ProtocolError("未知会话类型: " + kind, "kind");
+  }
+  const info: ConversationInfo = {
     id: reqNonEmptyString(json, "id"),
     title: reqString(json, "title"),
     kind,
     role: optString(json, "role") ?? "",
     updatedAt: optInt(json, "updatedAt") ?? 0,
-    ...(optString(json, "announce") ? { announce: optString(json, "announce")! } : {}),
-    ...(Array.isArray(json.members)
-      ? { members: (json.members as Json[]).filter((item): item is string => typeof item === "string") }
-      : {}),
   };
+  const announce = optString(json, "announce");
+  if (announce) info.announce = announce;
+  if (Array.isArray(json.members)) {
+    const members: string[] = [];
+    for (const item of json.members as Json[]) {
+      if (typeof item === "string") members.push(item);
+    }
+    info.members = members;
+  }
+  return info;
 }
 
 export function conversationToJson(info: ConversationInfo): Json {
