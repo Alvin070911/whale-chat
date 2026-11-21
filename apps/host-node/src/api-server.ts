@@ -968,6 +968,20 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       this.json(response, 200, { moments: this.host.store.listMoments(60) });
       return;
     }
+    if (route === "/moments/repost" && request.method === "POST") {
+      const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+      const origin = this.host.store.listMoments(200).find((item) => item.id === String(body.id ?? ""));
+      if (origin) {
+        const excerpt = origin.text.length > 40 ? origin.text.slice(0, 40) + "…" : origin.text;
+        this.host.store.addMoment({
+          author: "pc",
+          text: "转发自" + (origin.author === "dsh" ? "大肥鱼" : "我") + "：" + excerpt,
+          images: origin.images,
+        });
+      }
+      this.json(response, 200, { moments: this.host.store.listMoments(60) });
+      return;
+    }
     if (route === "/moments/like" && request.method === "POST") {
       const body = await this.body(request);
       const id = typeof body.id === "string" ? body.id : "";
