@@ -172,7 +172,10 @@ fun SpaceFeed(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { client.sendSpace("list") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        client.sendSpace("list")
+        client.sendSpace("visit.add", buildJsonObject { put("visitor", JsonPrimitive("mobile")) })
+    }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val overscroll = androidx.compose.animation.core.Animatable(0f)
@@ -304,6 +307,19 @@ fun SpaceFeed(
                     Text(label, fontSize = 10.5.sp, color = colors.muted)
                 }
             }
+        }
+        // 最近访客（主机按人去重记录）
+        val visits = remember(space) {
+            (space?.obj("payload")?.get("visits") as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { it.jsonObject["visitor"]?.jsonPrimitive?.contentOrNull } ?: emptyList()
+        }
+        if (visits.isNotEmpty()) {
+            Text(
+                "最近访客：" + visits.joinToString(" · ") { if (it == "dsh") "大肥鱼" else if (it == "pc") "电脑" else "手机" },
+                fontSize = 11.sp,
+                color = colors.muted,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+            )
         }
         LazyColumn(
             Modifier
