@@ -191,7 +191,13 @@ export class MessageStore {
       );
     `);
     db.exec(`
-      CREATE TABLE IF NOT EXISTS moment_comments (
+      CREATE TABLE IF NOT EXISTS space_visits (
+  id TEXT PRIMARY KEY,
+  visitor TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_visits_time ON space_visits(created_at);
+CREATE TABLE IF NOT EXISTS moment_comments (
         id TEXT PRIMARY KEY,
         moment_id TEXT NOT NULL,
         author TEXT NOT NULL,
@@ -670,6 +676,21 @@ export class MessageStore {
     }
     this.db.prepare("INSERT INTO moment_likes(moment_id, author) VALUES(?, ?)").run(momentId, author);
     return { liked: true };
+  }
+
+  /** 记一次空间访问。 */
+  recordVisit(visitor: string): void {
+    this.db
+      .prepare("INSERT INTO space_visits(id, visitor, created_at) VALUES(?, ?, ?)")
+      .run("v_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36), visitor, Date.now());
+  }
+
+  /** 最近访客：按人取最近一次，最多 limit 个。 */
+  listVisits(limit = 8): { visitor: string; at: number }[] {
+    const rows = this.db
+      .prepare("SELECT visitor, MAX(created_at) AS at FROM space_visits GROUP BY visitor ORDER BY at DESC LIMIT ?")
+      .all(limit) as { visitor: string; at: number }[];
+    return rows.map((row) => ({ visitor: row.visitor, at: row.at }));
   }
 
   /** 删一条评论（只能删自己发的，由调用方判断）。 */

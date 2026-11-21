@@ -19,7 +19,12 @@ export interface SpaceDeps {
             moments: deps.store.listMoments(60),
             photos: deps.store.listPhotos(""),
             notes: deps.store.listGuestbook(100),
+            visits: deps.store.listVisits(8),
           });
+          return;
+        case "visit.add":
+          deps.store.recordVisit(text(payload.visitor) || "pc");
+          reply({ visits: deps.store.listVisits(8) });
           return;
         case "conversation.delete": {
           const id = text(payload.id);

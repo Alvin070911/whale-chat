@@ -35,6 +35,7 @@ export default function SpaceHome({
   const [photoList, setPhotoList] = useState<{ id: string; mediaId: string; caption: string }[]>([]);
   const [noteList, setNoteList] = useState<{ id: string; author: string; text: string; createdAt: number }[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
+  const [visits, setVisits] = useState<{ visitor: string; at: number }[]>([]);
   const [query, setQuery] = useState("");
 
   // 发表框跟着内容长高：写多少行长多少行，加图片也会撑开
@@ -56,6 +57,7 @@ export default function SpaceHome({
 
   useEffect(() => {
     void load();
+    api.recordVisit("pc").then((r) => setVisits(r.visits ?? [])).catch(() => undefined);
   }, [load]);
 
   useEffect(() => {
@@ -198,6 +200,14 @@ export default function SpaceHome({
             <div className="space-visitors-title">📊 空间概况</div>
             <div className="space-visitors-count">{stats.today} 条 · 今天</div>
             <div className="space-visitors-sub">共 {stats.total} 条动态</div>
+            <div className="space-visitors-title" style={{ marginTop: 10 }}>👣 最近访客</div>
+            {visits.length === 0 && <div className="space-visitors-sub">还没有访客</div>}
+            {visits.map((visit) => (
+              <div className="space-visitors-sub" key={visit.visitor}>
+                {visit.visitor === "dsh" ? "大肥鱼" : visit.visitor === "mobile" ? "手机" : "我"} ·{" "}
+                {new Date(visit.at).toLocaleTimeString().slice(0, 5)}
+              </div>
+            ))}
             <div className="space-visitors-title" style={{ marginTop: 10 }}>👀 最近互动</div>
             {recentActors.length === 0 && <div className="space-visitors-sub">还没有人互动</div>}
             {recentActors.map(([who, count]) => (

@@ -925,6 +925,16 @@ if (request.method === "GET" && route.startsWith("/media/")) {
 
     // ---- 空间：说说 / 相册 / 留言 ----
 
+    if (route === "/space/visit" && request.method === "POST") {
+      const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+      this.host.store.recordVisit(String(body.visitor ?? "pc"));
+      this.json(response, 200, { visits: this.host.store.listVisits(8) });
+      return;
+    }
+    if (route === "/space/visits" && request.method === "GET") {
+      this.json(response, 200, { visits: this.host.store.listVisits(8) });
+      return;
+    }
     if (route === "/moments" && request.method === "GET") {
       this.json(response, 200, { moments: this.host.store.listMoments(60) });
       return;

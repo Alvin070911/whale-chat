@@ -198,6 +198,11 @@ export const api = {
     request("/call", { method: "POST", body: JSON.stringify(body) }),
 
   // ---- 空间 ----
+  recordVisit: (visitor = "pc") =>
+    request<{ visits: { visitor: string; at: number }[] }>("/space/visit", {
+      method: "POST",
+      body: JSON.stringify({ visitor }),
+    }),
   moments: () => request<{ moments: SpaceMoment[] }>("/moments"),
   postMoment: (text: string, images: string[], author = "pc") =>
     request<{ moment: SpaceMoment }>("/moments", { method: "POST", body: JSON.stringify({ text, images, author }) }),
