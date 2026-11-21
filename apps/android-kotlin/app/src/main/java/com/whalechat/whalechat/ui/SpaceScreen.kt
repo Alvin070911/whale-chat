@@ -425,6 +425,18 @@ fun SpaceFeed(
                                     .clickable { commentFor = if (commentFor == item.id) "" else item.id; commentText = "" }
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                             )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "🔄 转发",
+                                fontSize = 11.5.sp,
+                                color = colors.muted,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        client.sendSpace("moment.repost", buildJsonObject { put("id", JsonPrimitive(item.id)) })
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
                         }
                         item.comments.forEach { (commentId, author, text) ->
                             Row(
