@@ -240,13 +240,22 @@ fun SpaceFeed(
             }
             Spacer(Modifier.weight(1f))
             Text(
+                "设置",
+                fontSize = 12.sp,
+                color = colors.muted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onOpenPage("settings") }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+            Text(
                 "信息",
                 fontSize = 12.sp,
                 color = colors.muted,
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { onOpenPage("notify") }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
         }
