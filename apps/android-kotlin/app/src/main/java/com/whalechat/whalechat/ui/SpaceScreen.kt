@@ -922,7 +922,8 @@ fun SpaceMomentDetail(client: WhaleClient, momentId: String, onClose: () -> Unit
                     Text(moment.comments.size.toString() + " 条评论", fontSize = 12.sp, color = colors.muted)
                 }
             }
-            items(moment.comments) { (author, text) ->
+            items(moment.comments) { comment ->
+                val (_, author, text) = comment
                 Text(
                     (if (author == "dsh") "大肥鱼" else "我") + "：" + text,
                     fontSize = 12.5.sp,
