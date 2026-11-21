@@ -164,6 +164,8 @@ function bodyToJson(frame: WireFrame): Json {
       return {};
     case "error":
       return { code: frame.code, message: frame.message };
+    default:
+      return {};
   }
 }
 
