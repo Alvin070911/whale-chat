@@ -62,6 +62,7 @@ export default function App() {
   const [failedSends, setFailedSends] = useState<{ id: string; chatId: string; text: string }[]>([]);
   const [dshPlugin, setDshPlugin] = useState<{ installed: boolean; enabled: boolean } | null>(null);
   const [pluginBannerDismissed, setPluginBannerDismissed] = useState(false);
+  const [shotTab, setShotTab] = useState<"look" | "deco" | "ai" | "notify" | undefined>(undefined);
   const [pluginInstalling, setPluginInstalling] = useState(false);
   const [active, setActive] = useState("chat");
   useEffect(() => {
@@ -239,6 +240,16 @@ export default function App() {
     } catch {
       // 装扮拉不到不影响聊天（3.6：装扮加载永不允许阻塞消息渲染）
     }
+  }, []);
+
+  useEffect(() => {
+    // 截图专用：?shot=pair|deco|group|persona|space 直接落到对应界面
+    const shot = new URLSearchParams(location.search).get("shot");
+    if (shot === "pair") setDialog("pair");
+    if (shot === "deco") { setTab("settings"); setShotTab("deco"); }
+    if (shot === "group") void selectChat("group:buERwg");
+    if (shot === "space") setTab("moments");
+    if (shot === "persona") setPersonaOpen(true);
   }, []);
 
   useEffect(() => {
@@ -895,6 +906,7 @@ export default function App() {
         {tab === "settings" && (
           <SettingsDialog
             inline
+            initialTab={shotTab}
             health={health}
             prefs={prefs}
             onClose={() => setTab("chat")}

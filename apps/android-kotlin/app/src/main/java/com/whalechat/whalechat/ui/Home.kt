@@ -50,6 +50,21 @@ import com.whalechat.whalechat.protocol.ConversationInfo
 @Composable
 fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
+    // 深链 whale://shot/space|contacts|mine|chat 直接切到对应 tab
+    val shot by Whale.shotPage.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(shot) {
+        val target = when (shot) {
+            "chat" -> 0
+            "contacts" -> 1
+            "space" -> 2
+            "mine" -> 3
+            else -> null
+        }
+        if (target != null) {
+            tab = target
+            Whale.shotPage.value = null
+        }
+    }
     var openChatId by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf<String?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }

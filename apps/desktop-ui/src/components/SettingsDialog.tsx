@@ -132,6 +132,7 @@ export default function SettingsDialog({
   health,
   prefs,
   onClose,
+  initialTab,
   onEditPersona,
   onPrefs,
   onToast,
@@ -145,11 +146,12 @@ export default function SettingsDialog({
   onToast: (text: string) => void;
   /** 作为整页使用时不套弹窗外壳 */
   inline?: boolean;
+  initialTab?: Tab;
 }) {
   const ai = (prefs.ai ?? {}) as { maxBubbles?: number; bubbleDelayMs?: number; showReasoning?: boolean };
   const quiet = (prefs.quiet ?? {}) as { from?: string; to?: string };
 
-  const [tab, setTab] = useState<Tab>("look");
+  const [tab, setTab] = useState<Tab>(initialTab ?? "look");
   useEffect(() => {
     api
       .devices()

@@ -15,6 +15,9 @@ object Whale {
     lateinit var client: WhaleClient
         private set
 
+    /** 截图辅助：whale://shot/space 这类链接用来直接落到指定页面。 */
+    val shotPage = MutableStateFlow<String?>(null)
+
     /** 从链接（whale://pair?...）进来的待配对信息。 */
     val pendingPair = MutableStateFlow<String?>(null)
 

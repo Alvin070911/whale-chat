@@ -152,6 +152,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Whale.init(applicationContext)
+        // 截图辅助深链：whale://shot/<page>
+        intent?.data?.let { uri ->
+            if (uri.scheme == "whale" && uri.host == "shot") {
+                Whale.shotPage.value = uri.pathSegments.firstOrNull()
+            }
+        }
         // 3.5.1：用户手动覆盖优先，否则跟随系统（areAnimatorsEnabled + 动画倍率）
         Motion.override = when (Whale.prefs.motionMode) {
             "reduced" -> true

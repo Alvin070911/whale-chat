@@ -1,6 +1,6 @@
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync , rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
 import http from "node:http";
@@ -168,7 +168,23 @@ function createWindow(): void {
   if (isDev) {
     win.loadURL("http://localhost:5174").catch(() => undefined);
   } else {
-    win.loadFile(path.join(appRoot(), "dist", "index.html")).catch(() => undefined);
+    // 截图辅助：userData 下放 shot.txt，启动时读一次并删掉
+    let shot = process.env.WHALE_SHOT;
+    try {
+      const shotFile = path.join(app.getPath("userData"), "shot.txt");
+      if (!shot && existsSync(shotFile)) {
+        shot = readFileSync(shotFile, "utf8").trim() || undefined;
+        rmSync(shotFile, { force: true });
+      }
+    } catch {
+      // 读不到就算了
+    }
+    win
+      .loadFile(
+        path.join(appRoot(), "dist", "index.html"),
+        shot ? { query: { shot } } : undefined,
+      )
+      .catch(() => undefined);
   }
 
   win.once("ready-to-show", () => win?.show());
