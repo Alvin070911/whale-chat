@@ -261,22 +261,39 @@ fun SpaceFeed(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        // 入口：说说 / 相册 / 留言板 / 发布
+        // 空间概况：真实统计，不编造访客
+        val momentsOnly = parsed.first
+        val todayCount = momentsOnly.count {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = it.at }
+            val now = java.util.Calendar.getInstance()
+            cal.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR) &&
+                cal.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
+        }
+        val likeTotal = momentsOnly.sumOf { it.likes.size }
+        val commentTotal = momentsOnly.sumOf { it.comments.size }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("相册" to "album", "留言板" to "guestbook", "发布" to "moments").forEach { (label, page) ->
-                Text(
-                    label,
-                    fontSize = 12.sp,
-                    color = colors.text,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
+            listOf(
+                "今天" to todayCount.toString(),
+                "动态" to momentsOnly.size.toString(),
+                "获赞" to likeTotal.toString(),
+                "评论" to commentTotal.toString(),
+            ).forEach { (label, value) ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.surface2)
-                        .clickable { onOpenPage(page) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(value, fontSize = 15.sp, color = colors.text)
+                    Text(label, fontSize = 10.5.sp, color = colors.muted)
+                }
             }
         }
         LazyColumn(
