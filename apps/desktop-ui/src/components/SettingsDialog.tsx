@@ -81,6 +81,18 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "conn", label: "连接与更新" },
 ];
 
+/** 把媒体存到本地（头像/背景可下载）。 */
+async function downloadMedia(mediaId: string, name: string) {
+  const response = await fetch(mediaUrl(mediaId));
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 /** 上传自定义装饰：选图 → 传媒体 → 登记成 catalog 里的条目。 */
 function useDecoUpload(reload: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -451,6 +463,9 @@ export default function SettingsDialog({
                     <div className="row">
                       <button className="btn" onClick={() => void pickAvatar(owner)}>换头像</button>
                       {avatars[owner] && (
+                        <button className="btn" onClick={() => void downloadMedia(avatars[owner]!, label + "-头像.png")}>下载</button>
+                      )}
+                      {avatars[owner] && (
                         <button className="btn" onClick={() => void resetAvatar(owner)}>默认</button>
                       )}
                     </div>
@@ -486,6 +501,11 @@ export default function SettingsDialog({
                 <button className="deco-action" onClick={() => doUpload("background")}>
                   上传背景
                 </button>
+                {deco.background && (
+                  <button className="deco-action" onClick={() => void downloadMedia(deco.background!, "聊天背景.png")}>
+                    下载当前背景
+                  </button>
+                )}
                 <a className="deco-action" href={getApiBase() + "/deco/template/background"} download>
                   模型下载
                 </a>
