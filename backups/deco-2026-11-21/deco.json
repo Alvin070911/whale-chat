@@ -1,0 +1,15 @@
+{
+  "decorations": [
+    {
+      "owner_id": "pc",
+      "selection": "{\"enable\":true,\"frame\":\"frame_halo\",\"bubble\":\"bubble_cat\",\"pendants\":[],\"background\":\"bg_aurora\"}",
+      "updated_at": 1794909374810
+    },
+    {
+      "owner_id": "dev_k-QUC73J",
+      "selection": "{\"enable\":true,\"frame\":\"frame_flame\",\"bubble\":\"bubble_mint\",\"pendants\":[\"pendant_heart\"],\"background\":null}",
+      "updated_at": 1794889677760
+    }
+  ],
+  "deco_custom": []
+}

@@ -70,11 +70,12 @@ function NumberField({
   );
 }
 
-type Tab = "look" | "deco" | "ai" | "notify" | "conn";
+type Tab = "look" | "deco" | "sticker" | "ai" | "notify" | "conn";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "look", label: "外观" },
   { id: "deco", label: "装扮" },
+  { id: "sticker", label: "表情包" },
   { id: "ai", label: "AI" },
   { id: "notify", label: "通知" },
   { id: "conn", label: "连接与更新" },
@@ -480,185 +481,6 @@ export default function SettingsDialog({
                 </div>
               </div>
 
-              <div className="dress-title">头像框</div>
-              <div className="deco-actions">
-                <button className="deco-action" onClick={() => doUpload("frame")}>
-                  上传头像框
-                </button>
-                <a className="deco-action" href={getApiBase() + "/deco/template/frame"} download>
-                  模型下载
-                </a>
-              </div>
-
-              <div className="deco-grid">
-                <button
-                  className={"deco-card" + (activeSelection?.frame === null ? " on" : "")}
-                  onClick={() => void patchDeco({ frame: null })}
-                >
-                  <span className="deco-thumb" />
-                  <span className="deco-name">不戴</span>
-                </button>
-                {(catalog?.frames ?? []).map((item) => (
-                  <button
-                    key={item.id}
-                    className={"deco-card" + (activeSelection?.frame === item.id ? " on" : "")}
-                    onClick={() => void patchDeco({ frame: item.id })}
-                    onContextMenu={(event) => {
-                      if (!item.id.startsWith("custom_")) return;
-                      event.preventDefault();
-                      void removeCustom(item.id);
-                    }}
-                  >
-                    <span className="deco-thumb">
-                      {item.doc.layers.map((layer) => (
-                        <img key={layer.role} src={mediaUrlOf(layer.media.url, getApiBase())} alt="" />
-                      ))}
-                    </span>
-                    <span className="deco-name">{item.name}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="dress-title">聊天气泡</div>
-              <div className="deco-actions">
-                <button className="deco-action" onClick={() => doUpload("bubble")}>
-                  上传气泡
-                </button>
-                <a className="deco-action" href={getApiBase() + "/deco/template/bubble"} download>
-                  模型下载
-                </a>
-              </div>
-
-              <div className="deco-grid">
-                <button
-                  className={"deco-card" + (activeSelection?.bubble === null ? " on" : "")}
-                  onClick={() => void patchDeco({ bubble: null })}
-                >
-                  <span className="deco-bub" style={{ background: "var(--surface2, #1b2334)", borderRadius: 10 }} />
-                  <span className="deco-name">默认</span>
-                </button>
-                {(catalog?.bubbles ?? []).map((item) => (
-                  <button
-                    key={item.id}
-                    className={"deco-card" + (activeSelection?.bubble === item.id ? " on" : "")}
-                    onClick={() => void patchDeco({ bubble: item.id })}
-                    onContextMenu={(event) => {
-                      if (!item.id.startsWith("custom_")) return;
-                      event.preventDefault();
-                      void removeCustom(item.id);
-                    }}
-                  >
-                    <span
-                      className="deco-bub"
-                      style={{
-                        borderWidth: 5,
-                        borderStyle: "solid",
-                        borderColor: "transparent",
-                        borderImageSource: "url(" + mediaUrlOf(item.doc.outgoing.bg_url_web, getApiBase()) + ")",
-                        borderImageSlice: item.doc.outgoing.slice + " fill",
-                        borderImageWidth: "5px",
-                        borderImageRepeat: "stretch",
-                      }}
-                    />
-                    <span className="deco-name">{item.name}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="dress-title">挂件（最多 3 个）</div>
-              <div className="deco-actions">
-                <button className="deco-action" onClick={() => doUpload("pendant")}>
-                  上传挂件
-                </button>
-                <a className="deco-action" href={getApiBase() + "/deco/template/pendant"} download>
-                  模型下载
-                </a>
-              </div>
-              <div className="deco-grid">
-                {(catalog?.pendants ?? []).map((item) => {
-                  const on = (activeSelection?.pendants ?? []).includes(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      className={"deco-card" + (on ? " on" : "")}
-                      onContextMenu={(event) => {
-                        if (!item.id.startsWith("custom_")) return;
-                        event.preventDefault();
-                        void removeCustom(item.id);
-                      }}
-                      onClick={() => {
-                        const current = activeSelection?.pendants ?? [];
-                        const next = on ? current.filter((id) => id !== item.id) : [...current, item.id].slice(0, 3);
-                        void patchDeco({ pendants: next });
-                      }}
-                    >
-                      <img src={mediaUrlOf(item.doc.media.url, getApiBase())} alt="" style={{ width: 34, height: 34 }} />
-                      <span className="deco-name">{item.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="dress-title">表情包（AI 按名字发）</div>
-              <div className="deco-actions">
-                <button
-                  className="deco-action"
-                  onClick={async () => {
-                    const input = document.createElement("input");
-                    input.type = "file";
-                    input.accept = "image/png,image/gif,image/webp";
-                    input.onchange = async () => {
-                      const file = input.files?.[0];
-                      if (!file) return;
-                      const name = window.prompt("给这张表情包起个名字（AI 会用它调用）", file.name.replace(/\.[^.]+$/, ""));
-                      if (!name) return;
-                      try {
-                        const api = getApiBase();
-                        const uploaded = await fetch(api + "/upload?name=" + encodeURIComponent(file.name) + "&mime=" + encodeURIComponent(file.type || "image/png"), {
-                          method: "POST",
-                          body: await file.arrayBuffer(),
-                        }).then((r) => r.json());
-                        const created = await fetch(api + "/stickers", {
-                          method: "POST",
-                          headers: { "content-type": "application/json" },
-                          body: JSON.stringify({ name, mediaId: uploaded.id }),
-                        });
-                        if (!created.ok) throw new Error(await created.text());
-                        onToast("表情包已添加：" + name);
-                        void loadStickers();
-                      } catch (error) {
-                        onToast("添加失败：" + (error instanceof Error ? error.message : String(error)));
-                      }
-                    };
-                    input.click();
-                  }}
-                >
-                  上传表情包
-                </button>
-              </div>
-              <div className="deco-grid">
-                {stickers.map((item) => (
-                  <button
-                    key={item.id}
-                    className="deco-card"
-                    title="右键删除"
-                    onContextMenu={async (event) => {
-                      event.preventDefault();
-                      if (!window.confirm("删除表情包「" + item.name + "」？")) return;
-                      await fetchWithToken(getApiBase() + "/stickers?id=" + encodeURIComponent(item.id), { method: "DELETE" });
-                      void loadStickers();
-                    }}
-                    onClick={() => undefined}
-                  >
-                    <span className="deco-thumb">
-                      <img src={mediaUrl(item.mediaId)} alt="" />
-                    </span>
-                    <span className="deco-name">{item.name}</span>
-                  </button>
-                ))}
-                {stickers.length === 0 && <div className="hint">还没有表情包</div>}
-              </div>
-
               <div className="dress-title">聊天背景</div>
               <div className="deco-actions">
                 <button className="deco-action" onClick={() => doUpload("background")}>
@@ -724,6 +546,72 @@ export default function SettingsDialog({
               </div>
             </>
           )}
+
+          {tab === "sticker" && (
+            <>
+              <div className="dress-title">表情包（AI 按名字发）</div>
+              <div className="deco-actions">
+                <button
+                  className="deco-action"
+                  onClick={async () => {
+                    const input = document.createElement("input");
+                    input.type = "file";
+                    input.accept = "image/png,image/gif,image/webp";
+                    input.onchange = async () => {
+                      const file = input.files?.[0];
+                      if (!file) return;
+                      const name = window.prompt("给这张表情包起个名字（AI 会用它调用）", file.name.replace(/\.[^.]+$/, ""));
+                      if (!name) return;
+                      try {
+                        const api = getApiBase();
+                        const uploaded = await fetch(api + "/upload?name=" + encodeURIComponent(file.name) + "&mime=" + encodeURIComponent(file.type || "image/png"), {
+                          method: "POST",
+                          body: await file.arrayBuffer(),
+                        }).then((r) => r.json());
+                        const created = await fetch(api + "/stickers", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: JSON.stringify({ name, mediaId: uploaded.id }),
+                        });
+                        if (!created.ok) throw new Error(await created.text());
+                        onToast("表情包已添加：" + name);
+                        void loadStickers();
+                      } catch (error) {
+                        onToast("添加失败：" + (error instanceof Error ? error.message : String(error)));
+                      }
+                    };
+                    input.click();
+                  }}
+                >
+                  上传表情包
+                </button>
+              </div>
+              <div className="deco-grid">
+                {stickers.map((item) => (
+                  <button
+                    key={item.id}
+                    className="deco-card"
+                    title="右键删除"
+                    onContextMenu={async (event) => {
+                      event.preventDefault();
+                      if (!window.confirm("删除表情包「" + item.name + "」？")) return;
+                      await fetchWithToken(getApiBase() + "/stickers?id=" + encodeURIComponent(item.id), { method: "DELETE" });
+                      void loadStickers();
+                    }}
+                    onClick={() => undefined}
+                  >
+                    <span className="deco-thumb">
+                      <img src={mediaUrl(item.mediaId)} alt="" />
+                    </span>
+                    <span className="deco-name">{item.name}</span>
+                  </button>
+                ))}
+                {stickers.length === 0 && <div className="hint">还没有表情包</div>}
+              </div>
+
+            </>
+          )}
+
 
           {tab === "ai" && (
             <>
