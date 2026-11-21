@@ -71,6 +71,10 @@ class AppPrefs(context: Context) {
         set(value) = prefs.edit().putInt("bubbleRadius", value ?: 0).apply()
 
     /** 头像光环。 */
+    var syncWithPc: Boolean
+        get() = prefs.getBoolean("sync_with_pc", false)
+        set(value) = prefs.edit().putBoolean("sync_with_pc", value).apply()
+
     var avatarRing: Boolean
         get() = prefs.getBoolean("avatarRing", false)
         set(value) = prefs.edit().putBoolean("avatarRing", value).apply()

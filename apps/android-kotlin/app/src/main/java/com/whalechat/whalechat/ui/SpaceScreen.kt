@@ -528,6 +528,8 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     "guestbook" -> "留言"
                     "notify" -> "信息"
                     "dress" -> "装扮"
+                    "settings" -> "设置"
+                    "help" -> "帮助与反馈"
                     else -> "说说"
                 },
                 fontSize = 16.sp,
@@ -781,37 +783,73 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                         hostPrefs = body.get("payload")?.jsonObject?.get("prefs") as? kotlinx.serialization.json.JsonObject
                     }
                 }
-                Text("电脑端设置", fontSize = 12.sp, color = colors.muted)
-                val fontSize = hostPrefs?.get("fontSize")?.jsonPrimitive?.contentOrNull ?: "—"
-                val bubbleRadius = hostPrefs?.get("bubbleRadius")?.jsonPrimitive?.contentOrNull ?: "—"
-                val imageMax = hostPrefs?.get("imageMaxWidth")?.jsonPrimitive?.contentOrNull ?: "—"
-                val spaceMax = hostPrefs?.get("spaceImageMax")?.jsonPrimitive?.contentOrNull ?: "—"
-                val stickerSize = hostPrefs?.get("stickerSize")?.jsonPrimitive?.contentOrNull ?: "—"
-                Text(
-                    "字号 {fontSize}px · 气泡圆角 {bubbleRadius}px\n图片宽 {imageMax}px · 空间图 {spaceMax}px · 表情包 {stickerSize}px",
-                    fontSize = 11.5.sp,
-                    color = colors.muted,
-                )
-
-                Text("外观", fontSize = 12.sp, color = colors.muted)
+                // 同步开关 + 手动拉取电脑设置
+                var syncOn by remember { mutableStateOf(Whale.prefs.syncWithPc) }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("跟随电脑端设置", fontSize = 12.5.sp, color = colors.text)
+                    Text(
+                        if (syncOn) "开" else "关",
+                        fontSize = 12.sp,
+                        color = if (syncOn) Color.White else colors.muted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (syncOn) colors.accent else colors.surface2)
+                            .clickable {
+                                syncOn = !syncOn
+                                Whale.prefs.syncWithPc = syncOn
+                                if (syncOn) Whale.client.sendSpace("prefs.get")
+                            }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
+                Button(onClick = { Whale.client.sendSpace("prefs.get") }) { Text("同步电脑端设置") }
+                Text("头像与背景", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("浅色" to "light", "深色" to "dark").forEach { (label, mode) ->
-                        val on = Whale.prefs.theme == mode
+                    listOf("我" to "self", "大肥鱼" to "dsh", "背景" to "background").forEach { (label, kind) ->
                         Text(
                             label,
                             fontSize = 12.sp,
-                            color = if (on) Color.White else colors.muted,
+                            color = colors.text,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (on) colors.accent else colors.surface2)
-                                .clickable {
-                                    Whale.prefs.theme = mode
-                                    Whale.darkState.value = mode == "dark"
-                                }
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                                .background(colors.surface2)
+                                .clickable { avatarKind = kind; picker.launch("image/*") }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
                         )
                     }
                 }
+
+                Text("人设", fontSize = 12.sp, color = colors.muted)
+                if (!personaOpen) {
+                    Button(onClick = {
+                        personaScope.launch {
+                            personaText = withContext(Dispatchers.IO) { Whale.client.persona() }
+                            personaOpen = true
+                        }
+                    }) { Text("编辑大肥鱼的人设") }
+                } else {
+                    OutlinedTextField(
+                        value = personaText,
+                        onValueChange = { personaText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 6,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { personaOpen = false }) { Text("取消") }
+                        Button(onClick = {
+                            val text = personaText
+                            personaScope.launch {
+                                withContext(Dispatchers.IO) { Whale.client.savePersona(text) }
+                                personaOpen = false
+                            }
+                        }) { Text("保存") }
+                    }
+                }
+
                 Text("主题色", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("#FB7299", "#00A1D6", "#6FBF73", "#E06C9F", "#B48EAD").forEach { accent ->
