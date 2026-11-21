@@ -20,4 +20,5 @@ jobs:
       - run: npm run test
       - run: npx vitest run --root plugins/dsh-whale-chat-plugin
       - run: npm run build:ui
-      - run: node scripts/check-css.mjs
+      # check-css 在 desktop-ui 的 scripts 里，不在仓库根目录
+      - run: node apps/desktop-ui/scripts/check-css.mjs
