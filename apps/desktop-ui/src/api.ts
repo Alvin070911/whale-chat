@@ -207,11 +207,6 @@ export const api = {
   postMoment: (text: string, images: string[], author = "pc") =>
     request<{ moment: SpaceMoment }>("/moments", { method: "POST", body: JSON.stringify({ text, images, author }) }),
   deleteMoment: (id: string) => request(`/moments?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
-  repostMoment: (id: string) =>
-    request<{ moments: SpaceMoment[] }>("/moments/repost", {
-      method: "POST",
-      body: JSON.stringify({ id }),
-    }),
   deleteComment: (id: string) =>
     request<{ moments: SpaceMoment[] }>("/moments/comment/delete", {
       method: "POST",

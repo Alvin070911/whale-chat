@@ -44,22 +44,6 @@ export interface SpaceDeps {
           reply({ moment });
           return;
         }
-        case "moment.repost": {
-          const origin = deps.store.listMoments(200).find((item) => item.id === text(payload.id));
-          if (!origin) {
-            reply({ moments: deps.store.listMoments(60) });
-            return;
-          }
-          const note = text(payload.text);
-          const excerpt = origin.text.length > 40 ? origin.text.slice(0, 40) + "…" : origin.text;
-          const moment = deps.store.addMoment({
-            author: "pc",
-            text: (note ? note + "\n" : "") + "转发自" + (origin.author === "dsh" ? "大肥鱼" : "我") + "：" + excerpt,
-            images: origin.images,
-          });
-          reply({ moment, moments: deps.store.listMoments(60) });
-          return;
-        }
         case "moment.like":
           deps.store.toggleLike(text(payload.id), "pc");
           reply({ moments: deps.store.listMoments(60) });

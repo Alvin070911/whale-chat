@@ -442,16 +442,6 @@ export default function SpaceHome({
                 <button className="space-action" onClick={() => setCommentFor(commentFor === moment.id ? "" : moment.id)}>
                   💬 {moment.comments.length || ""}
                 </button>
-                <button
-                  className="space-action"
-                  onClick={async () => {
-                    const result = await api.repostMoment(moment.id);
-                    setMoments(result.moments);
-                    onToast("已转发");
-                  }}
-                >
-                  🔄
-                </button>
               </div>
 
               {moment.comments.map((comment) => (
