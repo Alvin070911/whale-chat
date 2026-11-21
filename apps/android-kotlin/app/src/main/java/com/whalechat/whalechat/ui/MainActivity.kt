@@ -1385,10 +1385,10 @@ private fun DecoPicker(client: WhaleClient) {
             )
         }
 
-        Text("装扮", fontSize = 13.sp)
+        Text("聊天背景", fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text("自己上传：", fontSize = 11.sp, color = WhaleColors.current.muted)
-          for (item in listOf("frame" to "框", "bubble" to "气泡", "pendant" to "挂件", "background" to "背景")) {
+          Text("当前：", fontSize = 11.sp, color = WhaleColors.current.muted)
+          for (item in listOf("background" to "换一张")) {
             Surface(
               shape = RoundedCornerShape(999.dp),
               color = WhaleColors.current.surface2,
