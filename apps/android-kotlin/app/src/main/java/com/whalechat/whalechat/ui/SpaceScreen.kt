@@ -672,31 +672,6 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                 }
             }
 
-            "dress" -> Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // 只读：以外观设置来自电脑端，手机上只展示
-                Text("外观由电脑端决定", fontSize = 12.sp, color = colors.muted)
-                Text(
-                    "主题 深色\n气泡圆角 " + (Whale.prefs.bubbleRadius ?: 14) + "px\n主题色 " +
-                        String.format("#%06X", 0xFFFFFF and Whale.prefs.accentColor),
-                    fontSize = 11.5.sp,
-                    color = colors.muted,
-                )
-                Text("头像光环", fontSize = 12.sp, color = colors.muted)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val ringOn = Whale.ringState.value
-                    Text(
-                        if (ringOn) "开" else "关",
-                        fontSize = 12.sp,
-                        color = if (ringOn) Color.White else colors.muted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (ringOn) colors.accent else colors.surface2)
-                            .clickable { Whale.ringState.value = !ringOn; Whale.prefs.avatarRing = !ringOn }
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                    )
-                }
-            }
-
             "help" -> Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("帮助与反馈", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
                 Text("· 手机和电脑要在同一个局域网\n· 连不上先在电脑端点「配对手机」重新扫码\n· 聊天记录存在手机本地，换机前先别卸载\n· 动态、相册、留言都是跟电脑同步的", fontSize = 13.sp, color = colors.muted)
