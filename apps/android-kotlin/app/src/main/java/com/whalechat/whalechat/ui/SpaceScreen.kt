@@ -721,6 +721,22 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     }
                 }
 
+                Text("气泡圆角", fontSize = 12.sp, color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("圆润" to 18, "标准" to 12, "方正" to 6).forEach { (label, radius) ->
+                        val on = (Whale.prefs.bubbleRadius ?: 14) == radius
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            color = if (on) Color.White else colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (on) colors.accent else colors.surface2)
+                                .clickable { Whale.prefs.bubbleRadius = radius; Whale.bubbleState.value = radius }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
                 Text("人设", fontSize = 12.sp, color = colors.muted)
                 if (!personaOpen) {
                     Button(onClick = {
@@ -874,6 +890,25 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     }
                 }
 
+                Text("主题", fontSize = 12.sp, color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("浅色" to "light", "深色" to "dark").forEach { (label, mode) ->
+                        val on = Whale.prefs.theme == mode
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            color = if (on) Color.White else colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (on) colors.accent else colors.surface2)
+                                .clickable {
+                                    Whale.prefs.theme = mode
+                                    Whale.darkState.value = mode == "dark"
+                                }
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                        )
+                    }
+                }
                 Text("主题色", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("#FB7299", "#00A1D6", "#6FBF73", "#E06C9F", "#B48EAD").forEach { accent ->
