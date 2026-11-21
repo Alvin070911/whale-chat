@@ -501,11 +501,7 @@ export default function SettingsDialog({
                 <button className="deco-action" onClick={() => doUpload("background")}>
                   上传背景
                 </button>
-                {deco.background && (
-                  <button className="deco-action" onClick={() => void downloadMedia(deco.background!, "聊天背景.png")}>
-                    下载当前背景
-                  </button>
-                )}
+
                 <a className="deco-action" href={getApiBase() + "/deco/template/background"} download>
                   模型下载
                 </a>
