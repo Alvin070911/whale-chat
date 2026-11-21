@@ -747,6 +747,45 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                 val personaScope = rememberCoroutineScope()
                 var personaOpen by remember { mutableStateOf(false) }
                 var personaText by remember { mutableStateOf("") }
+                // 头像：自己
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var avatarKind by remember { mutableStateOf("") }
+                val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+                ) { uri ->
+                    if (uri != null && avatarKind.isNotEmpty()) {
+                        val kind = avatarKind
+                        personaScope.launch {
+                            val bytes = withContext(Dispatchers.IO) {
+                                ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            }
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                if (kind == "background") {
+                                    Whale.client.uploadCustom("background", bytes, "bg.png", "image/png")
+                                } else {
+                                    Whale.client.setAvatar(kind, bytes, "avatar.jpg", "image/jpeg")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text("头像与背景", fontSize = 12.sp, color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("我" to "self", "大肥鱼" to "dsh", "背景" to "background").forEach { (label, kind) ->
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            color = colors.text,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(colors.surface2)
+                                .clickable { avatarKind = kind; picker.launch("image/*") }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+
                 Text("人设", fontSize = 12.sp, color = colors.muted)
                 if (!personaOpen) {
                     Button(onClick = {
