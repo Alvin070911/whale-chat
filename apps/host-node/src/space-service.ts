@@ -23,8 +23,8 @@ export interface SpaceDeps {
           });
           return;
         case "visit.add":
+          // 只记录，不回包：回包会覆盖手机端的 space 快照，把动态列表冲掉
           deps.store.recordVisit(text(payload.visitor) || "pc");
-          reply({ visits: deps.store.listVisits(8) });
           return;
         case "conversation.delete": {
           const id = text(payload.id);

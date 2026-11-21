@@ -161,7 +161,11 @@ fun SpaceFeed(
     var commentText by remember { mutableStateOf("") }
         var commentReplyTo by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
-    val parsed = remember(space) { parseItems(space?.obj("payload")) }
+    val spacePayload = remember(space) {
+        val body = (space?.body as? kotlinx.serialization.json.JsonObject)
+        (body?.get("payload") as? kotlinx.serialization.json.JsonObject) ?: space?.obj("payload")
+    }
+    val parsed = remember(spacePayload) { parseItems(spacePayload) }
     val feedItems = remember(parsed) { parsed.first + parsed.third }
     val shownItems = remember(feedItems, query) {
         val keyword = query.trim()

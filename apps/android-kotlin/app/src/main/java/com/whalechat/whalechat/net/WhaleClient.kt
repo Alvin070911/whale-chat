@@ -311,6 +311,7 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
 
     /** 发一条空间请求。 */
     fun sendSpace(op: String, payload: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())) {
+        android.util.Log.d("WhaleSpace", "send space op=" + op)
         send(Wire.space(op, payload))
     }
 
@@ -576,6 +577,7 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
             }
 
             "space" -> {
+                android.util.Log.d("WhaleSpace", "recv space: " + frame.toString().take(160))
                 _space.value = frame
             }
 
