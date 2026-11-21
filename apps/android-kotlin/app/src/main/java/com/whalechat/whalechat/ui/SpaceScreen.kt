@@ -807,6 +807,55 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     )
                 }
                 Button(onClick = { Whale.client.sendSpace("prefs.get") }) { Text("同步电脑端设置") }
+                // 手机本地设置（与电脑互相独立）
+                Text("文字大小", fontSize = 12.sp, color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("小" to 0.9f, "标准" to 1f, "大" to 1.15f).forEach { (label, scale) ->
+                        val on = kotlin.math.abs(Whale.prefs.fontScale - scale) < 0.01f
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            color = if (on) Color.White else colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (on) colors.accent else colors.surface2)
+                                .clickable { Whale.prefs.fontScale = scale }
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+                Text("图片最大宽度 " + Whale.prefs.imageMaxWidth + "dp", fontSize = 12.sp, color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(180, 260, 340).forEach { width ->
+                        val on = Whale.prefs.imageMaxWidth == width
+                        Text(
+                            width.toString(),
+                            fontSize = 12.sp,
+                            color = if (on) Color.White else colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (on) colors.accent else colors.surface2)
+                                .clickable { Whale.prefs.imageMaxWidth = width }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+                Text("表情包大小 " + Whale.prefs.stickerSize + "dp", fontSize = 12.sp, color = colors.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(72, 96, 128).forEach { size ->
+                        val on = Whale.prefs.stickerSize == size
+                        Text(
+                            size.toString(),
+                            fontSize = 12.sp,
+                            color = if (on) Color.White else colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (on) colors.accent else colors.surface2)
+                                .clickable { Whale.prefs.stickerSize = size }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
                 Text("头像与背景", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("我" to "self", "大肥鱼" to "dsh", "背景" to "background").forEach { (label, kind) ->

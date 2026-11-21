@@ -75,6 +75,21 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean("sync_with_pc", false)
         set(value) = prefs.edit().putBoolean("sync_with_pc", value).apply()
 
+    /** 文字大小：0.9 小 / 1.0 标准 / 1.15 大 */
+    var fontScale: Float
+        get() = prefs.getFloat("font_scale", 1f)
+        set(value) = prefs.edit().putFloat("font_scale", value).apply()
+
+    /** 图片最大宽度（dp） */
+    var imageMaxWidth: Int
+        get() = prefs.getInt("image_max_width", 260)
+        set(value) = prefs.edit().putInt("image_max_width", value).apply()
+
+    /** 表情包大小（dp） */
+    var stickerSize: Int
+        get() = prefs.getInt("sticker_size", 96)
+        set(value) = prefs.edit().putInt("sticker_size", value).apply()
+
     var avatarRing: Boolean
         get() = prefs.getBoolean("avatarRing", false)
         set(value) = prefs.edit().putBoolean("avatarRing", value).apply()
