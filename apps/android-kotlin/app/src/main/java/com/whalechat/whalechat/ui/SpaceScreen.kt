@@ -813,6 +813,28 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                     }
                 }
 
+                // 电脑端设置：读主机的 prefs，和电脑共用一份
+                var hostPrefs by remember { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { Whale.client.sendSpace("prefs.get") }
+                androidx.compose.runtime.LaunchedEffect(Whale.client.space) {
+                    val body = (Whale.client.space.value?.body as? kotlinx.serialization.json.JsonObject)
+                    val op = body?.get("op")?.jsonPrimitive?.contentOrNull
+                    if (op == "prefs.get" || op == "prefs.set") {
+                        hostPrefs = body.get("payload")?.jsonObject?.get("prefs") as? kotlinx.serialization.json.JsonObject
+                    }
+                }
+                Text("电脑端设置", fontSize = 12.sp, color = colors.muted)
+                val fontSize = hostPrefs?.get("fontSize")?.jsonPrimitive?.contentOrNull ?: "—"
+                val bubbleRadius = hostPrefs?.get("bubbleRadius")?.jsonPrimitive?.contentOrNull ?: "—"
+                val imageMax = hostPrefs?.get("imageMaxWidth")?.jsonPrimitive?.contentOrNull ?: "—"
+                val spaceMax = hostPrefs?.get("spaceImageMax")?.jsonPrimitive?.contentOrNull ?: "—"
+                val stickerSize = hostPrefs?.get("stickerSize")?.jsonPrimitive?.contentOrNull ?: "—"
+                Text(
+                    "字号 {fontSize}px · 气泡圆角 {bubbleRadius}px\n图片宽 {imageMax}px · 空间图 {spaceMax}px · 表情包 {stickerSize}px",
+                    fontSize = 11.5.sp,
+                    color = colors.muted,
+                )
+
                 Text("外观", fontSize = 12.sp, color = colors.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("浅色" to "light", "深色" to "dark").forEach { (label, mode) ->

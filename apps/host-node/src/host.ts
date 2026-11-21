@@ -1026,6 +1026,8 @@ export class HostService extends EventEmitter {
         send: (frame: WireFrame) => this.send(frame),
         deleteConversation: (id: string) => this.deleteConversation(id),
         pushConversations: () => this.pushConversations(),
+        prefsJson: () => this.prefsJson(),
+        savePrefs: (patch: Record<string, unknown>) => this.savePrefs(patch),
       },
       op,
       payload,

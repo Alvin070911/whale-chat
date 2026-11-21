@@ -6,6 +6,8 @@ export interface SpaceDeps {
   send: (frame: WireFrame) => void;
   deleteConversation: (id: string) => Promise<void>;
   pushConversations: () => Promise<void>;
+  prefsJson: () => Record<string, unknown>;
+  savePrefs: (patch: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 
 /** 手机端「空间」的全部读写：一条 space 帧进来，按 op 分发。 */
@@ -21,6 +23,12 @@ export interface SpaceDeps {
             notes: deps.store.listGuestbook(100),
             visits: deps.store.listVisits(8),
           });
+          return;
+        case "prefs.get":
+          reply({ prefs: deps.prefsJson() });
+          return;
+        case "prefs.set":
+          reply({ prefs: await deps.savePrefs(payload as Record<string, unknown>) });
           return;
         case "visit.add":
           // 只记录，不回包：回包会覆盖手机端的 space 快照，把动态列表冲掉
