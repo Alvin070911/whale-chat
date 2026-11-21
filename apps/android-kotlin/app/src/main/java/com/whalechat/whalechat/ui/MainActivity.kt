@@ -1846,12 +1846,15 @@ private fun BubbleSurface(
             "voice" -> VoiceBubble(context, client, message, mine, ink)
             "video", "file" -> FileBubble(context, client, message, mine, ink)
             "sticker" -> StickerBubble(client, message, context)
-            else -> Text(
-                message.text(),
-                color = ink,
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-            )
+            else -> {
+                val scale = Whale.prefs.fontScale
+                Text(
+                    message.text(),
+                    color = ink,
+                    fontSize = (14f * scale).sp,
+                    lineHeight = (21f * scale).sp,
+                )
+            }
         }
     }
 

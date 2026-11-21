@@ -46,7 +46,7 @@ fun StickerBubble(client: WhaleClient, message: ChatMessage, context: android.co
                 view.setImageDrawable(image)
                 (image as? AnimatedImageDrawable)?.start()
             },
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(Whale.prefs.stickerSize.dp),
         )
     } else {
         androidx.compose.material3.Text("🐳", fontSize = 28.sp)
