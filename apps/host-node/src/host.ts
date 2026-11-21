@@ -677,6 +677,12 @@ export class HostService extends EventEmitter {
       log(this.paths, "设置保存失败: " + String(error));
     }
     this.publish("status");
+    // 设置变了就推给已连接的手机，开了「跟随电脑端」的那端会立刻应用
+    try {
+      this.send({ type: "space", op: "prefs.state", payload: { prefs: this.prefsJson() } });
+    } catch {
+      // 没连手机就算了
+    }
     return this.prefs;
   }
 

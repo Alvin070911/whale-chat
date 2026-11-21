@@ -770,7 +770,25 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                 androidx.compose.runtime.LaunchedEffect(Whale.client.space) {
                     val body = (Whale.client.space.value?.body as? kotlinx.serialization.json.JsonObject)
                     val op = body?.get("op")?.jsonPrimitive?.contentOrNull
-                    if (op == "prefs.get" || op == "prefs.set") {
+                    if (op == "prefs.state" && Whale.prefs.syncWithPc) {
+                        val p2 = body.get("payload")?.jsonObject?.get("prefs")?.jsonObject
+                        if (p2 != null) {
+                            p2.get("fontSize")?.jsonPrimitive?.contentOrNull?.toFloatOrNull()?.let {
+                                Whale.prefs.fontScale = (it / 14.5f).coerceIn(0.8f, 1.4f)
+                            }
+                            p2.get("bubbleRadius")?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.let {
+                                Whale.prefs.bubbleRadius = it
+                                Whale.bubbleState.value = it
+                            }
+                            p2.get("imageMaxWidth")?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.let {
+                                Whale.prefs.imageMaxWidth = it
+                            }
+                            p2.get("stickerSize")?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.let {
+                                Whale.prefs.stickerSize = it
+                            }
+                        }
+                    }
+                    if (op == "prefs.get" || op == "prefs.set" || op == "prefs.state") {
                         hostPrefs = body.get("payload")?.jsonObject?.get("prefs") as? kotlinx.serialization.json.JsonObject
                     }
                 }
