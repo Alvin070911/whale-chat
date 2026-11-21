@@ -671,56 +671,14 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
             }
 
             "dress" -> Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("主题", fontSize = 12.sp, color = colors.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("浅色" to "light", "深色" to "dark").forEach { (label, mode) ->
-                        val on = Whale.prefs.theme == mode
-                        Text(
-                            label,
-                            fontSize = 12.sp,
-                            color = if (on) Color.White else colors.muted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (on) colors.accent else colors.surface2)
-                                .clickable {
-                                    Whale.prefs.theme = mode
-                                    Whale.darkState.value = mode == "dark"
-                                }
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-                Text("主题色", fontSize = 12.sp, color = colors.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("#FB7299", "#00A1D6", "#6FBF73", "#E06C9F", "#B48EAD").forEach { accent ->
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(17.dp))
-                                .background(Color(android.graphics.Color.parseColor(accent)))
-                                .clickable {
-                                    Whale.prefs.accentColor = android.graphics.Color.parseColor(accent)
-                                    Whale.accentState.value = Color(android.graphics.Color.parseColor(accent))
-                                },
-                        )
-                    }
-                }
-                Text("气泡圆角", fontSize = 12.sp, color = colors.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("圆润" to 18, "标准" to 12, "方正" to 6).forEach { (label, radius) ->
-                        val on = (Whale.prefs.bubbleRadius ?: 14) == radius
-                        Text(
-                            label,
-                            fontSize = 12.sp,
-                            color = if (on) Color.White else colors.muted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (on) colors.accent else colors.surface2)
-                                .clickable { Whale.prefs.bubbleRadius = radius; Whale.bubbleState.value = radius }
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                        )
-                    }
-                }
+                // 只读：以外观设置来自电脑端，手机上只展示
+                Text("外观由电脑端决定", fontSize = 12.sp, color = colors.muted)
+                Text(
+                    "主题 深色\n气泡圆角 " + (Whale.prefs.bubbleRadius ?: 14) + "px\n主题色 " +
+                        String.format("#%06X", 0xFFFFFF and Whale.prefs.accentColor),
+                    fontSize = 11.5.sp,
+                    color = colors.muted,
+                )
                 Text("头像光环", fontSize = 12.sp, color = colors.muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val ringOn = Whale.ringState.value
