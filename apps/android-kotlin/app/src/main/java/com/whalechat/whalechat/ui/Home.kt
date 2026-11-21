@@ -552,9 +552,9 @@ private fun ProfileTab(client: WhaleClient, onUnpaired: () -> Unit, onOpenPage: 
         }
         item { Spacer(Modifier.height(12.dp)) }
         item {
-            EntryRow("装扮") { onOpenPage("dress") }
-            EntryRow("帮助与反馈") { onOpenPage("help") }
+            // 三个入口合并成一个设置页
             EntryRow("设置") { onOpenPage("settings") }
+            EntryRow("帮助与反馈") { onOpenPage("help") }
         }
         item { Spacer(Modifier.height(20.dp)) }
     }
