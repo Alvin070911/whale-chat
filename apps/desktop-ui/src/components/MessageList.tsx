@@ -225,6 +225,9 @@ export default function MessageList({
   onDelete,
   onReply,
   onRetry,
+  selecting = false,
+  selected,
+  onToggleSelect,
   group = false,
   stickerIds = new Set<string>(),
   announce = "",
@@ -241,6 +244,10 @@ export default function MessageList({
   onDelete: (id: string) => void;
   onReply?: (message: WhaleMessage) => void;
   onRetry?: (item: { id: string; chatId: string; text: string }) => void;
+  /** 多选删除模式：点击气泡变勾选，不再打开预览 */
+  selecting?: boolean;
+  selected?: Set<string>;
+  onToggleSelect?: (id: string) => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
   /** 群公告：显示在消息流最上面 */
@@ -444,6 +451,7 @@ export default function MessageList({
             );
           }
           const entering = freshIds.includes(message.id) && message.sender !== "pc";
+          const picked = selecting && (selected?.has(message.id) ?? false);
           return (
             <div key={message.id} style={{ display: "contents" }}>
               {showDay && <div className="day">{day}</div>}
@@ -453,10 +461,22 @@ export default function MessageList({
                   (mine ? " mine" : "") +
                   (message.sender === "dsh" ? " dsh" : "") +
                   (group && !grouped && !mine ? " has-name" : "") +
-                  (entering ? " slide-in" : "")
+                  (entering ? " slide-in" : "") +
+                  (selecting ? " selecting" : "") +
+                  (picked ? " picked" : "")
                 }
                 data-mid={message.id}
               >
+                {selecting && (
+                  <button
+                    type="button"
+                    className={"sel-box" + (picked ? " on" : "")}
+                    title={picked ? "取消选择" : "选择这条"}
+                    onClick={() => onToggleSelect?.(message.id)}
+                  >
+                    {picked ? "✓" : ""}
+                  </button>
+                )}
                 <FramedAvatar doc={doc} size={32} base={base}>
                   <AvatarPhoto
                     url={avatarUrl ?? ""}
@@ -511,8 +531,21 @@ export default function MessageList({
                     : null}
                   <div
                     className="bubble-wrap"
+                    onClickCapture={
+                      selecting
+                        ? (event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onToggleSelect?.(message.id);
+                          }
+                        : undefined
+                    }
                     onContextMenu={(event) => {
                       event.preventDefault();
+                      if (selecting) {
+                        onToggleSelect?.(message.id);
+                        return;
+                      }
                       onReply?.(message);
                     }}
                     title="右键引用这条消息"

@@ -130,6 +130,9 @@ export default function App() {
   const reducedMotion = useReducedMotion();
   const [replyTo, setReplyTo] = useState<{ id: string; who: string; text: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  /** 多选删除：进模式后点气泡勾选，底部条一次删掉 */
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const composerMembers = useMemo(() => {
     const list = [
       { id: "pc", label: "电脑" },
@@ -251,6 +254,7 @@ export default function App() {
     if (shot === "group") void selectChat("group:buERwg");
     if (shot === "space") setTab("moments");
     if (shot === "persona") setPersonaOpen(true);
+    if (shot === "select") setSelecting(true);
   }, []);
 
   useEffect(() => {
@@ -442,6 +446,8 @@ export default function App() {
 
   const selectChat = async (id: string) => {
     if (id === activeRef.current) return;
+    setSelecting(false);
+    setSelectedIds(new Set());
     setActive(id);
     activeRef.current = id;
     localStorage.setItem("whale.active", id);
@@ -466,10 +472,26 @@ export default function App() {
     };
   }, [selectChat]);
 
+  const batchDelete = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    try {
+      const result = await api.batchDelete(ids);
+      setMessages((current) => current.filter((item) => !selectedIds.has(item.id)));
+      setSelectedIds(new Set());
+      setSelecting(false);
+      api.state().then(applySnapshot).catch(() => undefined);
+      showToast("已删除 " + (result.removed ?? ids.length) + " 条消息");
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : "批量删除失败");
+    }
+  };
+
   const deleteMessage = async (id: string) => {
     try {
       await api.deleteMessage(id);
       setMessages((current) => current.filter((item) => item.id !== id));
+      api.state().then(applySnapshot).catch(() => undefined);
     } catch (cause) {
       showToast(cause instanceof Error ? cause.message : "删除失败");
     }
@@ -656,6 +678,16 @@ export default function App() {
                     <ContactsIcon size={17} />
                   </button>
                 )}
+                <button
+                  className={"icon-btn" + (selecting ? " active" : "")}
+                  title={selecting ? "退出多选" : "多选删除消息"}
+                  onClick={() => {
+                    setSelecting((current) => !current);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: 0 }}>☑</span>
+                </button>
                 <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
                 <button className="icon-btn" title="设置" onClick={() => setTab("settings")}><SettingsIcon size={17} /></button>
               </div>
@@ -721,6 +753,16 @@ export default function App() {
               </div>
             )}
             <MessageList
+              selecting={selecting}
+              selected={selectedIds}
+              onToggleSelect={(id) =>
+                setSelectedIds((current) => {
+                  const next = new Set(current);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })
+              }
             onReply={(item) => setReplyTo({ id: item.id, who: item.sender === "pc" ? "我" : item.sender === "dsh" ? "大肥鱼" : "手机", text: item.payload?.text ?? "[非文本]" })}
               chatId={active}
               deco={deco}
@@ -743,6 +785,32 @@ export default function App() {
               }}
             />
 
+            {selecting && (
+              <div className="select-bar">
+                <span className="select-count">已选 {selectedIds.size} 条</span>
+                <button
+                  className="btn"
+                  onClick={() =>
+                    setSelectedIds(new Set(messages.map((item) => item.id)))
+                  }
+                >
+                  全选
+                </button>
+                <button className="btn" onClick={() => setSelectedIds(new Set())}>清空</button>
+                <button className="btn danger" disabled={selectedIds.size === 0} onClick={() => void batchDelete()}>
+                  删除
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setSelecting(false);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  取消
+                </button>
+              </div>
+            )}
             <Composer
               members={composerMembers}
               chatId={active}
