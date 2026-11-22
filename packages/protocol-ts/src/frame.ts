@@ -85,6 +85,8 @@ export interface ConversationsFrame extends FrameBase {
   type: "conversations"; conversations: ConversationInfo[];
 }
 export interface DeleteFrame extends FrameBase { type: "delete"; messageId: string; chatId: string }
+/** 删除墓碑：手机重连时拿这份列表清掉本地残留（主机已经删掉的消息）。 */
+export interface DeletionsFrame extends FrameBase { type: "deletions"; ids: string[] }
 export interface CallFrame extends FrameBase {
   type: "call"; callId: string; signal: CallSignal; media: string;
   sdp?: string; candidate?: string;
@@ -112,7 +114,7 @@ export interface ErrorFrame extends FrameBase { type: "error"; code: string; mes
 export type WireFrame =
   | HelloFrame | WelcomeFrame | PairRequestFrame | PairOkFrame | MessageFrame
   | AckFrame | TypingFrame | SyncRequestFrame | SyncResponseFrame | ConversationsFrame
-  | DeleteFrame | CallFrame | SpaceFrame | DecoFrame | PingFrame | PongFrame | ErrorFrame
+  | DeleteFrame | DeletionsFrame | CallFrame | SpaceFrame | DecoFrame | PingFrame | PongFrame | ErrorFrame
   | ConversationCreateFrame | ConversationCreatedFrame;
 
 export function frameToJson(frame: WireFrame): Json {
@@ -164,6 +166,8 @@ function bodyToJson(frame: WireFrame): Json {
       };
     case "delete":
       return { messageId: frame.messageId, chatId: frame.chatId };
+    case "deletions":
+      return { ids: frame.ids };
     case "space":
     case "deco":
       return { op: frame.op, payload: frame.payload };
@@ -281,6 +285,11 @@ export function frameFromJson(json: Json): WireFrame {
         messageId: reqNonEmptyString(body, "messageId"),
         chatId: reqString(body, "chatId"),
       };
+    case "deletions": {
+      const raw = body["ids"];
+      const list = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+      return { ...base, type, ids: list };
+    }
     case "space":
     case "deco":
       return {

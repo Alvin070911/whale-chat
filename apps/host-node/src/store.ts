@@ -269,6 +269,26 @@ CREATE TABLE IF NOT EXISTS moment_comments (
       .prepare("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
       .run(key, value);
   }
+  /** 删除过的消息 id（墓碑）：手机端重连后按这个把本地残留清掉。 */
+  recordDeletion(id: string): void {
+    const current = this.deletedMessageIds();
+    if (current.includes(id)) return;
+    // 只留最近 500 条，够覆盖对端离线期间删掉的东西
+    const next = [id, ...current].slice(0, 500);
+    this.setMeta("deleted_ids", JSON.stringify(next));
+  }
+
+  deletedMessageIds(): string[] {
+    const raw = this.getMeta("deleted_ids");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
   /** 装扮选择（每个 owner 一行：pc 是本机，其余是设备 id）。 */
   getDecoration(ownerId: string): string | null {
     const row = this.db.prepare("SELECT selection FROM decorations WHERE owner_id = ?").get(ownerId) as

@@ -489,7 +489,8 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       let removed = 0;
       for (const id of ids) {
         try {
-          this.host.store.delete(id);
+          // 走 host 的统一入口：内存列表、对端 delete 帧、UI 事件都要跟着更新
+          this.host.deleteMessage(id);
           removed += 1;
         } catch {
           // 单条失败不影响其它

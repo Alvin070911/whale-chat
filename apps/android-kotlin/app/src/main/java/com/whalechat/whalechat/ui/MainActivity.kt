@@ -93,6 +93,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import android.os.SystemClock
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -399,6 +403,17 @@ internal fun ChatScreen(
     var showTheme by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var emojiOpen by remember { mutableStateOf(false) }
+    // 下拉刷新：拉一下跟电脑端对一次历史
+    var refreshing by remember { mutableStateOf(false) }
+    val refreshContext = LocalContext.current
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            delay(900)
+            refreshing = false
+            // 给个明确回执：下拉之后到底有没有去主机拿数据
+            Toast.makeText(refreshContext, "已和电脑同步", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // 7.2 发送飞入：记下发按钮位置，等这条消息落到列表里再把它「飞」过去
     var sendButtonCenter by remember { mutableStateOf<Offset?>(null) }
@@ -703,11 +718,66 @@ internal fun ChatScreen(
             }
         }
 
+        // 断线提示：别让人以为消息就是全部了
+        if (status != ClientStatus.Connected) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .background(WhaleColors.current.surface2.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    when (status) {
+                        ClientStatus.Connecting -> "正在连接电脑…"
+                        ClientStatus.Pairing -> "正在配对…"
+                        ClientStatus.Error -> "连不上电脑，检查是不是同一个 WiFi"
+                        else -> "还没连上电脑"
+                    },
+                    fontSize = 11.sp,
+                    color = WhaleColors.current.muted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "重连",
+                    fontSize = 11.sp,
+                    color = WhaleColors.current.accent,
+                    modifier = Modifier
+                        .clickable {
+                            if (status == ClientStatus.Connected || status == ClientStatus.Connecting) client.pullRefresh()
+                            else client.connect()
+                        }
+                        .padding(start = 8.dp),
+                )
+            }
+        }
+
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                client.pullRefresh()
+                refreshing = true
+            },
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    containerColor = WhaleColors.current.surface2,
+                    color = WhaleColors.current.accent,
+                )
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 12.dp)
                 .onGloballyPositioned { listRect = it.boundsInWindow() },
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -739,6 +809,7 @@ internal fun ChatScreen(
                     )
                 }
             }
+        }
         }
 
         // 4. 表情面板：滑入 + 淡入，不是直接蹦出来

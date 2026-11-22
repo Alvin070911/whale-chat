@@ -1106,8 +1106,16 @@ export class HostService extends EventEmitter {
     this.phoneOnline = true;
     this.publish("status");
     this.send({ type: "welcome", serverName: this.deviceName, cursor: this.maxSeq, paired: true });
+    this.pushDeletions();
     this.pushConversations();
     this.pushDecoState();
+  }
+
+  /** 把删过的消息 id 告诉对端，别让它本地一直挂着已经删掉的副本。 */
+  private pushDeletions(): void {
+    const ids = this.store.deletedMessageIds();
+    if (ids.length === 0) return;
+    this.send({ type: "deletions", ids });
   }
 
   private async onPairRequest(socket: WebSocket, request: PairRequestFrame): Promise<void> {
@@ -1138,6 +1146,7 @@ export class HostService extends EventEmitter {
     });
     this.publish("peer");
     this.send({ type: "welcome", serverName: this.deviceName, cursor: this.maxSeq, paired: true });
+    this.pushDeletions();
     this.pushConversations();
     this.pushDecoState();
     await this.addOutgoing({ type: "system", text: nextPeer.name + " 已和这台电脑配对", code: "paired" }, { chatId: "chat" });
@@ -1331,11 +1340,16 @@ export class HostService extends EventEmitter {
   deleteMessage(id: string): void {
     const target = this.messages.find((m) => m.id === id);
     this.store.delete(id);
+    this.store.recordDeletion(id);
     this.messages = this.messages.filter((m) => m.id !== id);
     this.publish("message-delete", { id });
-    if (target && this.supportsDeleteFrame()) {
-      this.send({ type: "delete", messageId: id, chatId: target.chatId });
+    // 就算本机已经没有这条（比如手机上还留着上次的副本），也要把 delete 帧发过去，
+    // 不然手机端会一直挂着一条主机早就删掉的消息。
+    if (this.supportsDeleteFrame()) {
+      this.send({ type: "delete", messageId: id, chatId: target?.chatId ?? "" });
     }
+    // 删完最后一条，会话列表里的预览也要跟着回退
+    void this.pushConversations();
   }
 
   /** 0.3.0 起的客户端才处理 delete 帧，老 Flutter 端发了会报协议错。 */

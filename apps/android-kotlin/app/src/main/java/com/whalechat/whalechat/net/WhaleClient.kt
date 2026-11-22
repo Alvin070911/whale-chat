@@ -400,6 +400,22 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         openSocket()
     }
 
+    /** 下拉刷新：连着就向主机补一次全量历史，断了就直接重连。 */
+    fun pullRefresh(): Boolean {
+        return when (_status.value) {
+            ClientStatus.Connected -> sendOrFalse(Wire.syncRequest(0))
+            ClientStatus.Connecting, ClientStatus.Pairing -> false
+            else -> {
+                pendingPairToken = null
+                closing = false
+                _status.value = ClientStatus.Connecting
+                _error.value = null
+                openSocket()
+                false
+            }
+        }
+    }
+
     private fun openSocket() {
         val host = prefs.host
         if (host.isEmpty()) {
@@ -602,6 +618,19 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                 val id = frame.str("messageId") ?: return
                 store.delete(id)
                 _messages.value = _messages.value.filterNot { it.id == id }
+            }
+
+            "deletions" -> {
+                // 主机重连后补发的「删过的 id」：断线期间在电脑上删掉的消息，
+                // 本地还留着的话这里一次清掉，不然两边永远对不上
+                val ids = (frame.body["ids"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    ?: emptyList()
+                if (ids.isNotEmpty()) {
+                    ids.forEach { store.delete(it) }
+                    val drop = ids.toSet()
+                    _messages.value = _messages.value.filterNot { it.id in drop }
+                }
             }
 
             "call" -> onCall?.invoke(frame)
