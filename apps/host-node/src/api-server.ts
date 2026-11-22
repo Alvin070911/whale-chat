@@ -489,7 +489,7 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       let removed = 0;
       for (const id of ids) {
         try {
-          this.host.store.deleteMessage(id);
+          this.host.store.delete(id);
           removed += 1;
         } catch {
           // 单条失败不影响其它
