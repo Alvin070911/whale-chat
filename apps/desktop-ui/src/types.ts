@@ -36,6 +36,8 @@ export interface WhaleMessage {
   replyTo?: string;
   status: MessageStatus;
   reasoning?: string;
+  /** 编辑过的话是最后一次编辑的时间 */
+  editedAt?: number;
   type: MessageType;
   payload: Payload;
 }

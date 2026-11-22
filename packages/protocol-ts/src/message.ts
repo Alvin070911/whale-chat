@@ -1,6 +1,6 @@
 import { ProtocolError } from "./errors.js";
 import { MessagePayload, MessageType, payloadFromJson, payloadToJson, toMessageType } from "./payload.js";
-import { Json, asObject, optString, reqInt, reqNonEmptyString } from "./util.js";
+import { Json, asObject, optInt, optString, reqInt, reqNonEmptyString } from "./util.js";
 
 export type MessageStatus = "sending" | "sent" | "delivered" | "read" | "failed";
 
@@ -30,6 +30,8 @@ export interface WhaleMessage {
    * sender 只有 pc/mobile/dsh 三档，多设备时分不出是谁，装扮要按这个字段归因。
    */
   senderId?: string;
+  /** 编辑过的话，这里是最后一次编辑的时间 */
+  editedAt?: number;
 }
 
 export function messageType(message: WhaleMessage): MessageType {
@@ -47,6 +49,7 @@ export function messageToJson(message: WhaleMessage): Json {
     status: message.status,
     ...(message.reasoning ? { reasoning: message.reasoning } : {}),
     ...(message.senderId ? { senderId: message.senderId } : {}),
+    ...(message.editedAt ? { editedAt: message.editedAt } : {}),
     type: message.payload.type,
     payload: payloadToJson(message.payload),
   };
@@ -65,6 +68,7 @@ export function messageFromJson(json: Json): WhaleMessage {
     payload: payloadFromJson(type, asObject(json["payload"], "payload")),
     reasoning: optString(json, "reasoning"),
     senderId: optString(json, "senderId"),
+    editedAt: optInt(json, "editedAt"),
   };
   validateMessage(message);
   return message;

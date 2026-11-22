@@ -124,6 +124,11 @@ export const api = {
   health: () => request<Health>("/health"),
   history: (chatId: string, limit = 400) =>
     request<{ messages: WhaleMessage[] }>("/history?chatId=" + encodeURIComponent(chatId) + "&limit=" + limit),
+  editMessage: (id: string, text: string) =>
+    request<{ message: WhaleMessage }>("/messages/edit", {
+      method: "POST",
+      body: JSON.stringify({ id, text }),
+    }),
   undoDelete: (ids: string[]) =>
     request<{ restored: number }>("/messages/undo-delete", {
       method: "POST",

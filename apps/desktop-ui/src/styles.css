@@ -2992,6 +2992,12 @@ button:not(:disabled):active {
   border-top: 1px solid var(--line);
 }
 .undo-bar .btn { padding: 5px 12px; font-size: 12px; }
+.edited-tag {
+  color: var(--muted);
+  font-size: 10.5px;
+  padding: 0 4px;
+  opacity: 0.9;
+}
 
 /* 搜索结果定位到某条消息时闪一下 */
 .msg-row.focus-flash .bubble-wrap {

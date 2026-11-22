@@ -79,6 +79,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -407,6 +409,9 @@ internal fun ChatScreen(
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // 编辑消息
+    var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var editDraft by remember { mutableStateOf("") }
     // 刚删掉的一批：10 秒内可以撤销
     var undoIds by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(undoIds) {
@@ -788,6 +793,20 @@ internal fun ChatScreen(
                     color = WhaleColors.current.muted,
                     modifier = Modifier.weight(1f),
                 )
+                val single = if (selectedIds.size == 1) messages.firstOrNull { it.id in selectedIds } else null
+                if (single != null && single.sender == "mobile" && single.type == "text") {
+                    Text(
+                        "编辑",
+                        fontSize = 12.sp,
+                        color = WhaleColors.current.accent,
+                        modifier = Modifier
+                            .clickable {
+                                editTarget = single
+                                editDraft = single.text()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
                 Text(
                     "全选",
                     fontSize = 12.sp,
@@ -813,6 +832,42 @@ internal fun ChatScreen(
                         .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                 )
             }
+        }
+
+        editTarget?.let { target ->
+            val editFocus = remember { FocusRequester() }
+            androidx.compose.runtime.LaunchedEffect(target.id) {
+                runCatching { editFocus.requestFocus() }
+            }
+            AlertDialog(
+                onDismissRequest = { editTarget = null },
+                title = { Text("编辑消息", fontSize = 16.sp) },
+                text = {
+                    OutlinedTextField(
+                        value = editDraft,
+                        onValueChange = { editDraft = it },
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth().focusRequester(editFocus),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val body = editDraft.trim()
+                        if (body.isNotEmpty()) {
+                            client.sendSpace("message.edit", kotlinx.serialization.json.buildJsonObject {
+                                put("id", kotlinx.serialization.json.JsonPrimitive(target.id))
+                                put("text", kotlinx.serialization.json.JsonPrimitive(body))
+                            })
+                        }
+                        editTarget = null
+                        selecting = false
+                        selectedIds = emptySet()
+                    }) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editTarget = null }) { Text("取消") }
+                },
+            )
         }
 
         if (confirmDelete) {
@@ -2040,6 +2095,10 @@ private fun MessageRow(
                 modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
             ) {
                 Text(timeText(message.ts), fontSize = 9.sp, color = WhaleColors.current.muted)
+                if (message.editedAt != null) {
+                    Spacer(Modifier.width(4.dp))
+                    Text("已编辑", fontSize = 9.sp, color = WhaleColors.current.muted)
+                }
                 if (mine) {
                     Spacer(Modifier.width(4.dp))
                     Text(

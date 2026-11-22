@@ -20,6 +20,8 @@ data class ChatMessage(
     val reasoning: String? = null,
     /** 真正发这条的那台设备（pc / deviceId / dsh），装扮按它归因 */
     val senderId: String? = null,
+    /** 编辑过的话是最后一次编辑时间 */
+    val editedAt: Long? = null,
 ) {
     fun text(): String = payload["text"]?.jsonPrimitive?.contentOrNull ?: ""
     fun mediaId(): String? = payload["mediaId"]?.jsonPrimitive?.contentOrNull
@@ -38,6 +40,7 @@ data class ChatMessage(
         put("status", JsonPrimitive(status))
         if (!reasoning.isNullOrEmpty()) put("reasoning", JsonPrimitive(reasoning))
         if (!senderId.isNullOrEmpty()) put("senderId", JsonPrimitive(senderId))
+        if (editedAt != null) put("editedAt", JsonPrimitive(editedAt))
         put("type", JsonPrimitive(type))
         put("payload", payload)
     }
@@ -57,6 +60,7 @@ data class ChatMessage(
                 replyTo = json["replyTo"]?.jsonPrimitive?.contentOrNull,
                 reasoning = json["reasoning"]?.jsonPrimitive?.contentOrNull,
                 senderId = json["senderId"]?.jsonPrimitive?.contentOrNull,
+                editedAt = json["editedAt"]?.jsonPrimitive?.long,
             )
         }
 

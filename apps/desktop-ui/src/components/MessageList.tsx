@@ -3,7 +3,7 @@ import type { WhaleMessage } from "../types";
 import { getApiBase, mediaUrl } from "../api";
 import { StickerView } from "../sticker/StickerView";
 import { bytes, dayLabel, duration, hourMinute } from "../format";
-import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
+import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PencilIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
 import { useSpringScroller } from "../spring";
 import { EASE, MOTION, isReduced, useReducedMotion } from "../motion";
 import { avatarCoreSize, avatarMaskRadius, type DecorationDoc } from "../deco/model";
@@ -231,6 +231,8 @@ export default function MessageList({
   onSelectStart,
   focusId,
   onFocusDone,
+  onEdit,
+  onMenu,
   group = false,
   stickerIds = new Set<string>(),
   announce = "",
@@ -258,6 +260,10 @@ export default function MessageList({
   focusId?: string | null;
   /** 高亮播完通知外面清状态 */
   onFocusDone?: () => void;
+  /** 编辑自己发的文字消息 */
+  onEdit?: (message: WhaleMessage) => void;
+  /** 右键菜单：位置用视口坐标 */
+  onMenu?: (message: WhaleMessage, at: { x: number; y: number }) => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
   /** 群公告：显示在消息流最上面 */
@@ -625,7 +631,9 @@ export default function MessageList({
                         onToggleSelect?.(message.id, event.shiftKey);
                         return;
                       }
-                      onReply?.(message);
+                      // 有菜单就给菜单（引用/编辑/复制/删除），没有就退回右键引用
+                      if (onMenu) onMenu(message, { x: event.clientX, y: event.clientY });
+                      else onReply?.(message);
                     }}
                     title="右键引用这条消息"
                     style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "100%" }}>
@@ -644,9 +652,20 @@ export default function MessageList({
                     )}
                     <PendantLayer pendants={doc?.pendants ?? []} scope="bubble" base={base} />
                   </div>
+                  {message.editedAt ? <div className="edited-tag">已编辑</div> : null}
                   <div className="msg-meta">
                     <span>{hourMinute(message.ts)}</span>
                     {mine && <span>{statusMark(message)}</span>}
+                    {mine && kind === "text" && onEdit ? (
+                      <button
+                        className="icon-btn"
+                        style={{ width: 20, height: 20 }}
+                        title="编辑这条消息"
+                        onClick={() => onEdit(message)}
+                      >
+                        <PencilIcon size={12} />
+                      </button>
+                    ) : null}
                     <button
                       className="icon-btn"
                       style={{ width: 20, height: 20 }}

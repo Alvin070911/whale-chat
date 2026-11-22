@@ -140,6 +140,11 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   /** 从搜索结果点进来时要定位并闪一下的那条消息 */
   const [focusId, setFocusId] = useState<string | null>(null);
+  /** 正在编辑的消息 */
+  const [editTarget, setEditTarget] = useState<WhaleMessage | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  /** 右键菜单 */
+  const [msgMenu, setMsgMenu] = useState<{ message: WhaleMessage; x: number; y: number } | null>(null);
   /** 自绘确认框（原生 confirm 在 Electron 里不一定弹） */
   const [confirmAsk, setConfirmAsk] = useState<{
     title: string;
@@ -408,6 +413,12 @@ export default function App() {
         case "message-delete": {
           const payload = data as unknown as { id: string };
           setMessages((current) => current.filter((item) => item.id !== payload.id));
+          break;
+        }
+        case "message-edit": {
+          const edited = data as unknown as WhaleMessage;
+          setMessages((current) => current.map((item) => (item.id === edited.id ? edited : item)));
+          setLatest((current) => (current[edited.chatId]?.id === edited.id ? { ...current, [edited.chatId]: edited } : current));
           break;
         }
         case "conversations":
@@ -839,6 +850,11 @@ export default function App() {
             <MessageList
               focusId={focusId}
               onFocusDone={() => setFocusId(null)}
+              onEdit={(item) => {
+                setEditTarget(item);
+                setEditDraft(item.payload?.text ?? "");
+              }}
+              onMenu={(item, at) => setMsgMenu({ message: item, x: at.x, y: at.y })}
               selecting={selecting}
               selected={selectedIds}
               onSelectStart={(id) => {
@@ -1513,6 +1529,113 @@ export default function App() {
             <div className="dialog-foot">
               <button className="btn" onClick={() => setExportOpen(false)}>
                 取消
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {msgMenu && (
+        <>
+          <div
+            className="menu-backdrop"
+            onClick={() => setMsgMenu(null)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMsgMenu(null);
+            }}
+          />
+          <div
+            className="context-menu"
+            style={{ position: "fixed", left: msgMenu.x, top: msgMenu.y, zIndex: 200 }}
+          >
+            <button
+              onClick={() => {
+                setReplyTo({
+                  id: msgMenu.message.id,
+                  who: msgMenu.message.sender === "pc" ? "我" : msgMenu.message.sender === "dsh" ? "大肥鱼" : "手机",
+                  text: msgMenu.message.payload?.text ?? "[非文本]",
+                });
+                setMsgMenu(null);
+              }}
+            >
+              引用回复
+            </button>
+            {msgMenu.message.sender === "pc" && (msgMenu.message.payload?.text ?? "") !== "" && (
+              <button
+                onClick={() => {
+                  setEditTarget(msgMenu.message);
+                  setEditDraft(msgMenu.message.payload?.text ?? "");
+                  setMsgMenu(null);
+                }}
+              >
+                编辑
+              </button>
+            )}
+            {(msgMenu.message.payload?.text ?? "") !== "" && (
+              <button
+                onClick={() => {
+                  const text = msgMenu.message.payload?.text ?? "";
+                  void navigator.clipboard?.writeText(text);
+                  setMsgMenu(null);
+                  showToast("已复制");
+                }}
+              >
+                复制文字
+              </button>
+            )}
+            <button
+              className="danger"
+              onClick={() => {
+                const id = msgMenu.message.id;
+                setMsgMenu(null);
+                void deleteMessage(id);
+              }}
+            >
+              删除
+            </button>
+          </div>
+        </>
+      )}
+
+      {editTarget && (
+        <div className="backdrop" onClick={() => setEditTarget(null)}>
+          <div className="dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <div className="dialog-title">编辑消息</div>
+            </div>
+            <div className="dialog-body">
+              <textarea
+                value={editDraft}
+                autoFocus
+                onChange={(event) => setEditDraft(event.target.value)}
+                rows={4}
+                style={{ width: "100%", resize: "vertical" }}
+              />
+            </div>
+            <div className="dialog-foot">
+              <button className="btn" onClick={() => setEditTarget(null)}>
+                取消
+              </button>
+              <button
+                className="btn primary"
+                onClick={async () => {
+                  const body = editDraft.trim();
+                  if (!body) {
+                    showToast("不能改成空的");
+                    return;
+                  }
+                  try {
+                    const result = await api.editMessage(editTarget.id, body);
+                    setMessages((current) => current.map((item) => (item.id === result.message.id ? result.message : item)));
+                    setEditTarget(null);
+                    showToast("已修改");
+                  } catch (error) {
+                    showToast(error instanceof Error ? error.message : "改不动");
+                  }
+                }}
+              >
+                保存
               </button>
             </div>
           </div>

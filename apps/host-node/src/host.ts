@@ -1051,6 +1051,12 @@ export class HostService extends EventEmitter {
   /** 手机上的空间：一条 space 帧处理所有读写。 */
   private async onSpace(op: string, payload: Record<string, unknown>): Promise<void> {
     log(this.paths, "space op=" + op);
+    if (op === "message.edit") {
+      const id = typeof payload.id === "string" ? payload.id : "";
+      const body = typeof payload.text === "string" ? payload.text : "";
+      if (id && body.trim()) this.editMessage(id, body);
+      return;
+    }
     if (op === "message.undo") {
       const raw = payload.ids;
       const ids = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
@@ -1379,6 +1385,22 @@ export class HostService extends EventEmitter {
     const timer = setTimeout(() => this.undoBuffer.delete(message.id), 10_000);
     timer.unref?.();
     this.undoBuffer.set(message.id, { message, timer });
+  }
+
+  /** 编辑自己发的文字消息：改库、改内存、推给对端。 */
+  editMessage(id: string, text: string): WhaleMessage | null {
+    const body = text.trim();
+    if (!body) return null;
+    const target = this.messages.find((m) => m.id === id);
+    const payload = target?.payload;
+    const kind = payload ? (payload as { type?: string }).type : undefined;
+    if (payload && kind !== "text" && !(payload as { text?: string }).text) return null;
+    const updated = this.store.updateText(id, body);
+    if (!updated) return null;
+    this.messages = this.messages.map((m) => (m.id === id ? updated : m));
+    this.publish("message-edit", updated);
+    this.send({ type: "msg", message: updated });
+    return updated;
   }
 
   /** 撤销删除：把消息写回库里，并让它重新出现在对端的消息流里。 */

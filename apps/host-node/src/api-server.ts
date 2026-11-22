@@ -500,6 +500,20 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       return;
     }
 
+    // 编辑消息正文
+    if (request.method === "POST" && route === "/messages/edit") {
+      const body = JSON.parse((await readBody(request)).toString("utf8")) as { id?: unknown; text?: unknown };
+      const id = typeof body.id === "string" ? body.id : "";
+      const text = typeof body.text === "string" ? body.text : "";
+      const updated = id && text.trim() ? this.host.editMessage(id, text) : null;
+      if (!updated) {
+        this.json(response, 400, { error: "改不了这条消息" });
+        return;
+      }
+      this.json(response, 200, { message: updated });
+      return;
+    }
+
     // 撤销删除：10 秒内的删除可以从缓冲区里捡回来
     if (request.method === "POST" && route === "/messages/undo-delete") {
       const body = JSON.parse((await readBody(request)).toString("utf8")) as { ids?: unknown };

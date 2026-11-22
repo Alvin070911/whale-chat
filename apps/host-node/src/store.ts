@@ -96,6 +96,13 @@ function int(row: Row, key: string): number {
   return 0;
 }
 
+function nullableInt(row: Row, key: string): number | undefined {
+  const value = row[key];
+  if (typeof value === "number" && value > 0) return value;
+  if (typeof value === "bigint" && value > 0) return Number(value);
+  return undefined;
+}
+
 /** SQLite 存储：消息、会话、配对设备、媒体索引。表结构与 Flutter 版一致。 */
 export class MessageStore {
   private constructor(
@@ -145,6 +152,11 @@ export class MessageStore {
     `);
     try {
       db.exec("ALTER TABLE messages ADD COLUMN sender_id TEXT");
+    } catch {
+      // 已经有了
+    }
+    try {
+      db.exec("ALTER TABLE messages ADD COLUMN edited_at INTEGER");
     } catch {
       // 已经有了
     }
@@ -518,8 +530,8 @@ CREATE TABLE IF NOT EXISTS moment_comments (
   insert(message: WhaleMessage): void {
     this.db
       .prepare(
-        "INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning, sender_id) " +
-          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO messages(id, chat_id, sender, ts, seq, type, payload, reply_to, status, reasoning, sender_id, edited_at) " +
+          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         message.id,
@@ -533,7 +545,22 @@ CREATE TABLE IF NOT EXISTS moment_comments (
         message.status,
         message.reasoning ?? null,
         message.senderId ?? null,
+        message.editedAt ?? null,
       );
+  }
+
+  /** 编辑一条消息的正文：只改文本，时间戳和顺序都不动。 */
+  updateText(id: string, body: string): WhaleMessage | null {
+    const row = this.db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as Row | undefined;
+    if (!row) return null;
+    const payload = JSON.parse(text(row, "payload")) as Record<string, unknown>;
+    payload.text = body;
+    const editedAt = Date.now();
+    this.db
+      .prepare("UPDATE messages SET payload = ?, edited_at = ? WHERE id = ?")
+      .run(JSON.stringify(payload), editedAt, id);
+    const current = rowToMessage(row);
+    return { ...current, payload: { ...current.payload, text: body } as typeof current.payload, editedAt };
   }
 
   recent(limit = 200): WhaleMessage[] {
@@ -885,6 +912,7 @@ function rowToMessage(row: Row): WhaleMessage {
     status: text(row, "status") || "sent",
     reasoning: nullableText(row, "reasoning"),
     senderId: nullableText(row, "sender_id") ?? undefined,
+    editedAt: nullableInt(row, "edited_at"),
     type: text(row, "type"),
     payload: JSON.parse(text(row, "payload")) as Record<string, unknown>,
   };
