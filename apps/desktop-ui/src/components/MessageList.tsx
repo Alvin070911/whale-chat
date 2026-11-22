@@ -229,6 +229,8 @@ export default function MessageList({
   selected,
   onToggleSelect,
   onSelectStart,
+  focusId,
+  onFocusDone,
   group = false,
   stickerIds = new Set<string>(),
   announce = "",
@@ -252,6 +254,10 @@ export default function MessageList({
   onToggleSelect?: (id: string, shift: boolean) => void;
   /** 长按气泡：直接进多选并选中这条 */
   onSelectStart?: (id: string) => void;
+  /** 从搜索结果点进来后要高亮定位的那条消息 */
+  focusId?: string | null;
+  /** 高亮播完通知外面清状态 */
+  onFocusDone?: () => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
   /** 群公告：显示在消息流最上面 */
@@ -399,6 +405,39 @@ export default function MessageList({
   let lastDay = "";
   let lastSender = "";
   let lastTs = 0;
+
+  // 搜索结果点进来：目标可能在窗口化之外，先把它放出来，再滚过去闪一下
+  useEffect(() => {
+    if (!focusId) return;
+    const index = messages.findIndex((item) => item.id === focusId);
+    if (index < 0) {
+      onFocusDone?.();
+      return;
+    }
+    const missing = messages.length - index;
+    if (missing > windowSize) setWindowSize(missing + 20);
+    let raf = 0;
+    let timer = 0;
+    const tryScroll = (attempt: number) => {
+      const node = scroller.containerRef.current?.querySelector<HTMLElement>('[data-mid="' + focusId + '"]');
+      if (node) {
+        node.scrollIntoView({ block: "center", behavior: "smooth" });
+        node.classList.add("focus-flash");
+        timer = window.setTimeout(() => {
+          node.classList.remove("focus-flash");
+          onFocusDone?.();
+        }, 1800);
+        return;
+      }
+      if (attempt < 12) raf = window.requestAnimationFrame(() => tryScroll(attempt + 1));
+      else onFocusDone?.();
+    };
+    raf = window.requestAnimationFrame(() => tryScroll(0));
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [focusId, messages, windowSize, scroller, onFocusDone]);
 
   // 窗口化：一次只渲染最近 windowSize 条，用户往上滚到顶再往前放一批。
   // 几百条以上的会话不至于一次性铺满 DOM。

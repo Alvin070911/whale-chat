@@ -138,6 +138,8 @@ export default function App() {
   const lastPickedRef = useRef<string | null>(null);
   /** 导出聊天记录的小菜单 */
   const [exportOpen, setExportOpen] = useState(false);
+  /** 从搜索结果点进来时要定位并闪一下的那条消息 */
+  const [focusId, setFocusId] = useState<string | null>(null);
   /** 自绘确认框（原生 confirm 在 Electron 里不一定弹） */
   const [confirmAsk, setConfirmAsk] = useState<{
     title: string;
@@ -824,6 +826,8 @@ export default function App() {
               </div>
             )}
             <MessageList
+              focusId={focusId}
+              onFocusDone={() => setFocusId(null)}
               selecting={selecting}
               selected={selectedIds}
               onSelectStart={(id) => {
@@ -1401,9 +1405,11 @@ export default function App() {
                   <button
                     key={message.id}
                     className="search-item"
-                    onClick={() => {
+                    onClick={async () => {
                       setSearchQuery("");
-                      void selectChat(message.chatId);
+                      // 先切会话把消息载进来，再定位，不然列表里还找不到这条
+                      if (message.chatId !== activeRef.current) await selectChat(message.chatId);
+                      setFocusId(message.id);
                     }}
                   >
                     <div className="who">{message.sender === "mobile" ? "手机" : message.sender === "dsh" ? "AI" : "电脑"}</div>

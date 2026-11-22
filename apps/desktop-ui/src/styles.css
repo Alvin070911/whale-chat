@@ -2986,6 +2986,20 @@ button:not(:disabled):active {
 }
 .select-bar .btn { padding: 5px 12px; font-size: 12px; }
 
+/* 搜索结果定位到某条消息时闪一下 */
+.msg-row.focus-flash .bubble-wrap {
+  animation: focus-flash 1.8s ease;
+  border-radius: 12px;
+}
+@keyframes focus-flash {
+  0%, 45% {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
+  }
+}
+
 /* 留言板：回复/删除与引用块 */
 .space-comment.note { display: block; }
 .note-head {
