@@ -223,6 +223,7 @@ export default function MessageList({
   typing,
   failed = [],
   onDelete,
+  onReply,
   onRetry,
   group = false,
   stickerIds = new Set<string>(),
@@ -238,6 +239,7 @@ export default function MessageList({
   typing: boolean;
   failed?: { id: string; chatId: string; text: string }[];
   onDelete: (id: string) => void;
+  onReply?: (message: WhaleMessage) => void;
   onRetry?: (item: { id: string; chatId: string; text: string }) => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
@@ -495,7 +497,14 @@ export default function MessageList({
                     </div>
                   )}
                   {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
-                  <div className="bubble-wrap" style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "100%" }}>
+                  <div
+                    className="bubble-wrap"
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      onReply?.(message);
+                    }}
+                    title="右键引用这条消息"
+                    style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "100%" }}>
                     {kind === "image" || kind === "video" || kind === "sticker" ? (
                       <div className="media-plain">{bubbleInner(message, setPreview, stickerIds)}</div>
                     ) : (

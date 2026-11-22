@@ -65,6 +65,8 @@ export default function Composer({
   onToast,
   onSendFailed,
   members = [],
+  replyTo,
+  onCancelReply,
 }: {
   chatId: string;
   /** 群聊成员：输入 @ 时给联想 */
@@ -73,6 +75,9 @@ export default function Composer({
   onSent: (from?: { x: number; y: number } | null) => void;
   onToast: (text: string) => void;
   onSendFailed?: (text: string) => void;
+  /** 正在引用的消息 */
+  replyTo?: { id: string; who: string; text: string } | null;
+  onCancelReply?: () => void;
 }) {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -420,7 +425,8 @@ export default function Composer({
       }
       if (value) {
         try {
-          await api.send(value, chatId);
+          await api.send(value, chatId, replyTo?.id);
+          onCancelReply?.();
         } catch (error) {
           onSendFailed?.(value);
           throw error;
@@ -636,6 +642,16 @@ export default function Composer({
             <MicIcon size={17} />
             {recording && <span className="voice-ripple" />}
           </button>
+          {replyTo && (
+            <div className="reply-bar">
+              <span className="reply-bar-text">
+                回复 {replyTo.who}：{replyTo.text.slice(0, 40)}
+              </span>
+              <button className="icon-btn" onClick={() => onCancelReply?.()} title="取消引用">
+                ×
+              </button>
+            </div>
+          )}
           <textarea
             ref={areaRef}
             rows={1}

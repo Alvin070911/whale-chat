@@ -128,6 +128,7 @@ export default function App() {
   const pendingFly = useRef<{ x: number; y: number } | null>(null);
   const shrunkRef = useRef<Set<string>>(new Set());
   const reducedMotion = useReducedMotion();
+  const [replyTo, setReplyTo] = useState<{ id: string; who: string; text: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const composerMembers = useMemo(() => {
     const list = [
@@ -720,6 +721,7 @@ export default function App() {
               </div>
             )}
             <MessageList
+            onReply={(item) => setReplyTo({ id: item.id, who: item.sender === "pc" ? "我" : item.sender === "dsh" ? "大肥鱼" : "手机", text: item.payload?.text ?? "[非文本]" })}
               chatId={active}
               deco={deco}
               avatars={avatars}
