@@ -42,6 +42,8 @@ export interface SpaceNote {
   author: string;
   text: string;
   createdAt: number;
+  /** 回复的是哪条留言（可选） */
+  replyTo?: string;
 }
 
 export interface MediaRecord {
@@ -144,7 +146,8 @@ export class MessageStore {
       // 已经有了
     }
     try {
-      try { db.exec("ALTER TABLE conversations ADD COLUMN announce TEXT NOT NULL DEFAULT ''"); } catch { /* 已有 */ }
+      try { db.exec("ALTER TABLE guestbook ADD COLUMN reply_to TEXT"); } catch { /* 已有 */ }
+    try { db.exec("ALTER TABLE conversations ADD COLUMN announce TEXT NOT NULL DEFAULT ''"); } catch { /* 已有 */ }
     db.exec("ALTER TABLE conversations ADD COLUMN members TEXT NOT NULL DEFAULT '[]'");
     } catch {
       // 老库已经有这一列
@@ -766,21 +769,25 @@ CREATE TABLE IF NOT EXISTS moment_comments (
     const rows = this.db
       .prepare("SELECT * FROM guestbook ORDER BY created_at DESC LIMIT ?")
       .all(limit) as Row[];
-    return rows.map((row) => ({
-      id: text(row, "id"),
-      author: text(row, "author"),
-      text: text(row, "text"),
-      createdAt: int(row, "created_at"),
-    }));
+    return rows.map((row) => {
+      const replyTo = text(row, "reply_to");
+      return {
+        id: text(row, "id"),
+        author: text(row, "author"),
+        text: text(row, "text"),
+        createdAt: int(row, "created_at"),
+        ...(replyTo ? { replyTo } : {}),
+      };
+    });
   }
 
-  addGuestbookNote(author: string, text: string): SpaceNote {
+  addGuestbookNote(author: string, text: string, replyTo?: string): SpaceNote {
     const id = "g_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1e4).toString(36);
     const createdAt = Date.now();
     this.db
-      .prepare("INSERT INTO guestbook(id, author, text, created_at) VALUES(?, ?, ?, ?)")
-      .run(id, author, text, createdAt);
-    return { id, author, text, createdAt };
+      .prepare("INSERT INTO guestbook(id, author, text, created_at, reply_to) VALUES(?, ?, ?, ?, ?)")
+      .run(id, author, text, createdAt, replyTo ?? null);
+    return { id, author, text, createdAt, ...(replyTo ? { replyTo } : {}) };
   }
 
   deleteGuestbookNote(id: string): void {

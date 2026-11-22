@@ -2986,3 +2986,57 @@ button:not(:disabled):active {
 }
 .select-bar .btn { padding: 5px 12px; font-size: 12px; }
 
+/* 留言板：回复/删除与引用块 */
+.space-comment.note { display: block; }
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.note-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.space-comment.note:hover .note-actions { opacity: 1; }
+.note-link {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 0;
+}
+.note-link:hover { color: var(--accent); }
+.note-link.danger:hover { color: var(--danger, #e5484d); }
+.note-quote {
+  margin: 2px 0 4px;
+  padding: 3px 8px;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-body { font-size: 12.5px; line-height: 1.6; }
+.note-reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 5px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.note-reply-bar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+

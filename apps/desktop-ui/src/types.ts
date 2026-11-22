@@ -145,6 +145,7 @@ export interface SpaceNote {
   author: string;
   text: string;
   createdAt: number;
+  replyTo?: string;
 }
 
 export interface HostEvent {

@@ -1021,7 +1021,8 @@ if (request.method === "GET" && route.startsWith("/media/")) {
         return;
       }
       const author = body.author === "dsh" ? "dsh" : "pc";
-      const note = this.host.store.addGuestbookNote(author, text);
+      const replyTo = typeof body.replyTo === "string" && body.replyTo ? body.replyTo : undefined;
+      const note = this.host.store.addGuestbookNote(author, text, replyTo);
       this.json(response, 200, { note });
       return;
     }

@@ -88,7 +88,8 @@ export interface SpaceDeps {
           reply({ photos: deps.store.listPhotos("") });
           return;
         case "note.add": {
-          const note = deps.store.addGuestbookNote("pc", text(payload.text));
+          const replyTo = text(payload.replyTo) || undefined;
+          const note = deps.store.addGuestbookNote("pc", text(payload.text), replyTo);
           reply({ note });
           return;
         }

@@ -233,8 +233,11 @@ export const api = {
     request<{ photo: SpacePhoto }>("/photos", { method: "POST", body: JSON.stringify({ mediaId, caption, album }) }),
   deletePhoto: (id: string) => request(`/photos?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
   guestbook: () => request<{ notes: SpaceNote[] }>("/guestbook"),
-  addGuestbook: (text: string, author = "pc") =>
-    request<{ note: SpaceNote }>("/guestbook", { method: "POST", body: JSON.stringify({ text, author }) }),
+  addGuestbook: (text: string, author = "pc", replyTo?: string) =>
+    request<{ note: SpaceNote }>("/guestbook", {
+      method: "POST",
+      body: JSON.stringify({ text, author, ...(replyTo ? { replyTo } : {}) }),
+    }),
   deleteGuestbook: (id: string) => request(`/guestbook?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
   deco: () =>
     request<{

@@ -33,8 +33,10 @@ export default function SpaceHome({
   const [composerTab, setComposerTab] = useState<"emoji" | "sticker">("emoji");
   const [stickerList, setStickerList] = useState<{ id: string; name: string; mediaId: string }[]>([]);
   const [photoList, setPhotoList] = useState<{ id: string; mediaId: string; caption: string }[]>([]);
-  const [noteList, setNoteList] = useState<{ id: string; author: string; text: string; createdAt: number }[]>([]);
+  const [noteList, setNoteList] = useState<{ id: string; author: string; text: string; createdAt: number; replyTo?: string }[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
+  /** 正在回复哪条留言（null = 发新留言） */
+  const [noteReply, setNoteReply] = useState<{ id: string; author: string; text: string } | null>(null);
   const [visits, setVisits] = useState<{ visitor: string; at: number }[]>([]);
   const [query, setQuery] = useState("");
 
@@ -63,8 +65,21 @@ export default function SpaceHome({
   useEffect(() => {
     api.stickers().then(setStickerList).catch(() => undefined);
     api.photos().then((r) => setPhotoList(r.photos ?? [])).catch(() => undefined);
-    api.guestbook().then((r) => setNoteList(r.notes ?? [])).catch(() => undefined);
   }, []);
+
+  // 进留言板就重新拉一次，别拿着打开页面时的旧列表
+  const loadNotes = useCallback(async () => {
+    try {
+      const result = await api.guestbook();
+      setNoteList(result.notes ?? []);
+    } catch {
+      // 拉不到先空着
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotes();
+  }, [loadNotes, nav]);
 
   const stickerIds = useMemo(() => new Set(stickerList.map((item) => item.mediaId)), [stickerList]);
 
@@ -314,25 +329,67 @@ export default function SpaceHome({
           {nav === "guestbook" && (
             <div className="space-card">
               <div className="space-card-text" style={{ marginBottom: 8 }}>留言板</div>
-              {filteredNotes.map((note) => (
-                <div className="space-comment" key={note.id}>
-                  <strong>{note.author === "dsh" ? "大肥鱼" : "我"}</strong>：{note.text}
+              {filteredNotes.length === 0 && <div className="empty-hint">还没有留言</div>}
+              {filteredNotes.map((note) => {
+                const source = note.replyTo ? noteList.find((item) => item.id === note.replyTo) : null;
+                return (
+                  <div className="space-comment note" key={note.id}>
+                    <div className="note-head">
+                      <strong>{note.author === "dsh" ? "大肥鱼" : "我"}</strong>
+                      <span className="note-actions">
+                        <button className="note-link" onClick={() => setNoteReply({ id: note.id, author: note.author, text: note.text })}>
+                          回复
+                        </button>
+                        {note.author !== "dsh" && (
+                          <button
+                            className="note-link danger"
+                            onClick={async () => {
+                              await api.deleteGuestbook(note.id);
+                              const r = await api.guestbook();
+                              setNoteList(r.notes ?? []);
+                              if (noteReply?.id === note.id) setNoteReply(null);
+                              onToast("留言已删除");
+                            }}
+                          >
+                            删除
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                    {source && (
+                      <div className="note-quote">
+                        回复 {source.author === "dsh" ? "大肥鱼" : "我"}：{source.text.slice(0, 40)}
+                      </div>
+                    )}
+                    <div className="note-body">{note.text}</div>
+                  </div>
+                );
+              })}
+              {noteReply && (
+                <div className="note-reply-bar">
+                  <span>回复 {noteReply.author === "dsh" ? "大肥鱼" : "我"}：{noteReply.text.slice(0, 30)}</span>
+                  <button className="note-link" onClick={() => setNoteReply(null)}>取消</button>
                 </div>
-              ))}
+              )}
               <div className="space-comment-row">
-                <input value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder="留个言…" />
+                <input
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  placeholder={noteReply ? "回复点什么…" : "留个言…"}
+                />
                 <button
                   className="btn primary"
                   onClick={async () => {
                     const text = noteDraft.trim();
                     if (!text) return;
-                    await api.addGuestbook(text);
+                    await api.addGuestbook(text, "pc", noteReply?.id);
                     setNoteDraft("");
+                    setNoteReply(null);
                     const r = await api.guestbook();
                     setNoteList(r.notes ?? []);
                   }}
                 >
-                  留言
+                  {noteReply ? "回复" : "留言"}
                 </button>
               </div>
             </div>

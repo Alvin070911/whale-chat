@@ -71,6 +71,8 @@ private data class FeedItem(
     val at: Long,
     val likes: List<String>,
     val comments: List<Triple<String, String, String>>,
+    /** 留言回复的是哪条（可选） */
+    val replyTo: String? = null,
 )
 
 private fun parseItems(payload: JsonObject?): Triple<List<FeedItem>, List<String>, List<FeedItem>> {
@@ -118,6 +120,7 @@ private fun parseItems(payload: JsonObject?): Triple<List<FeedItem>, List<String
             at = obj["createdAt"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
             likes = emptyList(),
             comments = emptyList(),
+            replyTo = obj["replyTo"]?.jsonPrimitive?.contentOrNull,
         )
     }
     return Triple(moments, photos, notes)
@@ -665,35 +668,98 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
             }
 
             "guestbook" -> Column {
+                // 正在回复哪条留言（null = 发新留言）
+                var noteReply by remember { mutableStateOf<FeedItem?>(null) }
+                noteReply?.let { target ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(10.dp)).background(colors.surface2)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "回复 " + (if (target.author == "dsh") "大肥鱼" else "我") + "：" + target.text.take(24),
+                            fontSize = 11.sp,
+                            color = colors.muted,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        Text(
+                            "取消",
+                            fontSize = 11.sp,
+                            color = colors.accent,
+                            modifier = Modifier.clickable { noteReply = null }.padding(start = 8.dp),
+                        )
+                    }
+                }
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = noteDraft,
                         onValueChange = { noteDraft = it },
-                        placeholder = { Text("写点什么…", fontSize = 12.5.sp) },
+                        placeholder = { Text(if (noteReply == null) "写点什么…" else "回复点什么…", fontSize = 12.5.sp) },
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = {
                         if (noteDraft.isNotBlank()) {
-                            client.sendSpace("note.add", buildJsonObject { put("text", JsonPrimitive(noteDraft)) })
+                            client.sendSpace("note.add", buildJsonObject {
+                                put("text", JsonPrimitive(noteDraft))
+                                noteReply?.let { put("replyTo", JsonPrimitive(it.id)) }
+                            })
                             noteDraft = ""
+                            noteReply = null
                         }
-                    }) { Text("留言", fontSize = 12.sp) }
+                    }) { Text(if (noteReply == null) "留言" else "回复", fontSize = 12.sp) }
                 }
                 // 留言多的时候别一次铺满，先给 20 条，点一次多 20 条
                 var noteLimit by remember { mutableStateOf(20) }
                 val allNotes = parsed.third
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(allNotes.take(noteLimit)) { note ->
+                        val source = note.replyTo?.let { id -> allNotes.firstOrNull { it.id == id } }
                         Column(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                                 .clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(12.dp),
                         ) {
+                            source?.let {
+                                Text(
+                                    "回复 " + (if (it.author == "dsh") "大肥鱼" else "我") + "：" + it.text.take(30),
+                                    fontSize = 11.sp,
+                                    color = colors.accent,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
                             Text(note.text, fontSize = 13.sp, color = colors.text)
-                            Text(
-                                (if (note.author == "dsh") "大肥鱼" else "我") + " · " + timeAgo(note.at),
-                                fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 4.dp),
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    (if (note.author == "dsh") "大肥鱼" else "我") + " · " + timeAgo(note.at),
+                                    fontSize = 11.sp,
+                                    color = colors.muted,
+                                    modifier = Modifier.weight(1f).padding(top = 4.dp),
+                                )
+                                Text(
+                                    "回复",
+                                    fontSize = 11.sp,
+                                    color = colors.accent,
+                                    modifier = Modifier
+                                        .clickable { noteReply = note; noteDraft = "" }
+                                        .padding(start = 10.dp, top = 4.dp),
+                                )
+                                if (note.author != "dsh") {
+                                    Text(
+                                        "删除",
+                                        fontSize = 11.sp,
+                                        color = colors.muted,
+                                        modifier = Modifier
+                                            .clickable {
+                                                client.sendSpace("note.delete", buildJsonObject { put("id", JsonPrimitive(note.id)) })
+                                                if (noteReply?.id == note.id) noteReply = null
+                                            }
+                                            .padding(start = 10.dp, top = 4.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                     if (allNotes.size > noteLimit) {
