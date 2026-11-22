@@ -46,7 +46,9 @@ export function duration(ms: number | undefined): string {
 export function previewText(message: { type: string; payload: Record<string, unknown> } | { type: string; payload: any } | undefined): string {
   if (!message) return "还没有消息";
   const payload = message.payload ?? {};
-  switch (message.type) {
+  // 主机发过来的消息把 type 塞在 payload 里，老数据才有顶层 type，两种都要认
+  const kind = (message as { type?: string }).type ?? (payload as { type?: string }).type ?? "text";
+  switch (kind) {
     case "text":
       return String(payload.text ?? "");
     case "image":

@@ -816,6 +816,8 @@ export default function App() {
             <Composer
               members={composerMembers}
               chatId={active}
+              replyTo={replyTo}
+              onCancelReply={() => setReplyTo(null)}
               onSent={(from) => {
                 if (reducedMotion || !from) return;
                 pendingFly.current = from;

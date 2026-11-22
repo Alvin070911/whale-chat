@@ -626,6 +626,16 @@ export default function Composer({
             </div>
           </div>
         )}
+        {replyTo && (
+          <div className="reply-bar">
+            <span className="reply-bar-text">
+              回复 {replyTo.who}：{replyTo.text.slice(0, 40)}
+            </span>
+            <button className="icon-btn" onClick={() => onCancelReply?.()} title="取消引用">
+              ×
+            </button>
+          </div>
+        )}
         <div className="composer-row">
           <button className="icon-btn" title="表情和更多" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
             <span style={{ fontSize: 16, lineHeight: 1 }}>🙂</span>
@@ -642,16 +652,6 @@ export default function Composer({
             <MicIcon size={17} />
             {recording && <span className="voice-ripple" />}
           </button>
-          {replyTo && (
-            <div className="reply-bar">
-              <span className="reply-bar-text">
-                回复 {replyTo.who}：{replyTo.text.slice(0, 40)}
-              </span>
-              <button className="icon-btn" onClick={() => onCancelReply?.()} title="取消引用">
-                ×
-              </button>
-            </div>
-          )}
           <textarea
             ref={areaRef}
             rows={1}
