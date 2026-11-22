@@ -1,13 +1,46 @@
 import WebSocket from 'ws';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { WhaleIdentity, deriveSessionSecret, SecureChannel } from '@whale/protocol';
 
 const API = process.env.WHALE_API || 'http://127.0.0.1:47802';
+
+/** 改状态的接口要带主机生成的令牌；可以从环境变量给，也可以直接读主机的 api-token 文件 */
+function readToken() {
+  if (process.env.WHALE_TOKEN) return process.env.WHALE_TOKEN.trim();
+  const candidates = [];
+  if (process.env.APPDATA) candidates.push(join(process.env.APPDATA, 'WhaleChat', 'api-token'));
+  if (process.env.XDG_CONFIG_HOME) candidates.push(join(process.env.XDG_CONFIG_HOME, 'WhaleChat', 'api-token'));
+  candidates.push(join(homedir(), '.config', 'WhaleChat', 'api-token'));
+  for (const file of candidates) {
+    try {
+      const value = readFileSync(file, 'utf8').trim();
+      if (value) return value;
+    } catch {
+      // 换个位置再试
+    }
+  }
+  return '';
+}
+
+const TOKEN = readToken();
+const auth = TOKEN ? { 'x-whale-token': TOKEN } : {};
 const steps = [];
 const ok = (name, detail = '') => { steps.push({ name, ok: true }); console.log('  ✓ ' + name + (detail ? ' — ' + detail : '')); };
 const fail = (name, detail = '') => { steps.push({ name, ok: false }); console.log('  ✗ ' + name + (detail ? ' — ' + detail : '')); };
-const json = async (path, init) => (await fetch(API + path, init)).json();
-const post = (path, body) => json(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-const patch = (path, body) => json(path, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+const json = async (path, init) => {
+  const response = await fetch(API + path, init);
+  return response.json();
+};
+const send = (method, path, body) =>
+  json(path, {
+    method,
+    headers: { 'content-type': 'application/json', ...auth },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const post = (path, body) => send('POST', path, body ?? {});
+const patch = (path, body) => send('PATCH', path, body ?? {});
 
 async function pairDevice(name) {
   const begin = await post('/pair/begin');
@@ -86,7 +119,7 @@ async function main() {
       liked.moments?.find((m) => m.id === moment.id)?.likes?.includes('pc') ? ok('点赞') : fail('点赞没生效');
       const commented = await post('/moments/comment', { id: moment.id, text: '冒烟评论' });
       commented.moments?.find((m) => m.id === moment.id)?.comments?.length ? ok('评论') : fail('评论没生效');
-      await json('/moments?id=' + encodeURIComponent(moment.id), { method: 'DELETE' });
+      await send('DELETE', '/moments?id=' + encodeURIComponent(moment.id));
       const list = await json('/moments');
       list.moments.some((m) => m.id === moment.id) ? fail('删除说说没生效') : ok('删说说');
     }
@@ -103,7 +136,7 @@ async function main() {
       updated.conversation?.members?.includes(device.deviceId) && !updated.conversation.members.includes('dsh')
         ? ok('改群成员')
         : fail('改群成员没生效', JSON.stringify(updated.conversation?.members));
-      await json('/conversations?id=' + encodeURIComponent(group.id), { method: 'DELETE' });
+      await send('DELETE', '/conversations?id=' + encodeURIComponent(group.id));
     }
   }
 
@@ -399,7 +432,11 @@ async function main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
       'base64',
     );
-    const uploadRes = await fetch(API + '/upload?name=avatar.png&mime=image/png', { method: 'POST', body: pngBytes });
+    const uploadRes = await fetch(API + '/upload?name=avatar.png&mime=image/png', {
+    method: 'POST',
+    headers: auth,
+    body: pngBytes,
+  });
     const uploaded = await uploadRes.json();
     const avatarOk = !!uploaded?.id;
     if (avatarOk) {
