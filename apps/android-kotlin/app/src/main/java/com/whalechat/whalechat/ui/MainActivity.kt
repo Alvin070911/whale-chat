@@ -1282,6 +1282,30 @@ private fun readImage(context: android.content.Context, uri: android.net.Uri): P
         null
     }
 
+/** 发送前把图片压到最长边 1600px、JPEG 85%，省流量也省主机磁盘。 */
+private fun compressForSend(context: Context, uri: Uri): ByteArray? = try {
+    val source = android.graphics.BitmapFactory.decodeStream(context.contentResolver.openInputStream(uri)) ?: return null
+    val maxSide = 1600
+    val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
+    val target = if (scale < 1f) {
+        android.graphics.Bitmap.createScaledBitmap(
+            source,
+            (source.width * scale).toInt().coerceAtLeast(1),
+            (source.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
+    } else {
+        source
+    }
+    val out = java.io.ByteArrayOutputStream()
+    target.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+    if (target !== source) target.recycle()
+    source.recycle()
+    out.toByteArray()
+} catch (error: Exception) {
+    null
+}
+
 @Composable
 private fun DecoPicker(client: WhaleClient) {
     val catalog by client.decoCatalog.collectAsState()
@@ -1604,7 +1628,15 @@ private fun sendPicked(context: Context, client: WhaleClient, uri: Uri, kind: St
         }
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return
         when (kind) {
-            "image" -> client.sendImage(bytes, name, mime)
+            "image" -> {
+                // 先压再发：大图动辄 5~10MB，压到最长边 1600px 通常只剩 10%
+                val compressed = compressForSend(context, uri)
+                if (compressed != null && compressed.isNotEmpty()) {
+                    client.sendImage(compressed, "photo.jpg", "image/jpeg")
+                } else {
+                    client.sendImage(bytes, name, mime)
+                }
+            }
             else -> client.sendFile(bytes, name, mime)
         }
     } catch (error: Exception) {
