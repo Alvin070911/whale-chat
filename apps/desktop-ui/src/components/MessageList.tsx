@@ -497,6 +497,18 @@ export default function MessageList({
                     </div>
                   )}
                   {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
+                  {message.replyTo
+                    ? (() => {
+                        const source = messages.find((item) => item.id === message.replyTo);
+                        if (!source) return null;
+                        return (
+                          <div className="quote-inline">
+                            <strong>{source.sender === "pc" ? "我" : source.sender === "dsh" ? "大肥鱼" : "手机"}</strong>
+                            ：{(source.payload?.text ?? "[非文本]").slice(0, 40)}
+                          </div>
+                        );
+                      })()
+                    : null}
                   <div
                     className="bubble-wrap"
                     onContextMenu={(event) => {
