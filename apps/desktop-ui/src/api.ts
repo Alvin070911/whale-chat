@@ -124,6 +124,11 @@ export const api = {
   health: () => request<Health>("/health"),
   history: (chatId: string, limit = 400) =>
     request<{ messages: WhaleMessage[] }>("/history?chatId=" + encodeURIComponent(chatId) + "&limit=" + limit),
+  batchDelete: (ids: string[]) =>
+    request<{ removed: number }>("/messages/batch-delete", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
   send: (text: string, chatId: string, replyTo?: string) =>
     request<{ message: WhaleMessage }>("/send", {
       method: "POST",
