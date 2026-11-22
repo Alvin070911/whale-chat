@@ -176,6 +176,38 @@ export class HostService extends EventEmitter {
     this.catalog = loadCatalog(this.decoDir);
     this.loadCustomDeco();
     this.loadPrefs();
+    this.runStartupChecks();
+  }
+
+  /** 数据库自检 + 定期备份：静默丢数据是最难被发现的故障，启动时先兜一层。 */
+  private dbIntegrity = "unknown";
+  private lastBackup: { file: string; bytes: number; at: number } | null = null;
+
+  private runStartupChecks(): void {
+    this.dbIntegrity = this.store.integrityCheck();
+    if (this.dbIntegrity !== "ok") {
+      log(this.paths, "数据库自检没通过：" + this.dbIntegrity);
+    }
+    const dir = path.join(this.paths.root, "backups");
+    const backup = this.store.backupTo(dir);
+    if (backup) {
+      this.lastBackup = { ...backup, at: Date.now() };
+      log(this.paths, "已备份数据库 " + path.basename(backup.file) + "（" + Math.round(backup.bytes / 1024) + " KB）");
+    } else {
+      const existing = this.store.listBackups(dir);
+      if (existing[0]) this.lastBackup = { ...existing[0] };
+    }
+  }
+
+  /** 给 /health 和控制面板看的数据健康状况 */
+  dataHealth(): { integrity: string; lastBackupAt: number | null; lastBackupFile: string | null; backups: number } {
+    const backups = this.store.listBackups(path.join(this.paths.root, "backups")).length;
+    return {
+      integrity: this.dbIntegrity,
+      lastBackupAt: this.lastBackup?.at ?? null,
+      lastBackupFile: this.lastBackup?.file ?? null,
+      backups,
+    };
   }
 
   // ---------------- 装扮 ----------------
@@ -1488,6 +1520,8 @@ export class HostService extends EventEmitter {
       mediaPort: this.mediaPort,
       apiPort: this.apiPort,
       dataDir: this.paths.root,
+      // 数据安全：自检结果 + 最近一次备份，设置页会显示
+      db: this.dataHealth(),
     };
   }
 

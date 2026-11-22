@@ -963,6 +963,25 @@ export default function SettingsDialog({
                 <input readOnly value={health?.dataDir ?? ""} style={{ fontSize: 11.5, color: "var(--muted)" }} />
               </div>
 
+              <div className="field">
+                <label>数据安全</label>
+                <div className="hint" style={{ textAlign: "left", marginTop: 2, lineHeight: 1.8 }}>
+                  <div>
+                    数据库自检：
+                    <span style={{ color: health?.db?.integrity === "ok" ? "var(--accent)" : "var(--danger)" }}>
+                      {health?.db?.integrity ?? "未知"}
+                    </span>
+                    ，已有备份 {health?.db?.backups ?? 0} 份
+                  </div>
+                  <div>
+                    最近备份：
+                    {health?.db?.lastBackupAt
+                      ? new Date(health.db.lastBackupAt).toLocaleString("zh-CN")
+                      : "还没有（启动时自动备份，保留 7 份）"}
+                  </div>
+                </div>
+              </div>
+
               <div className="row between" style={{ marginTop: 4 }}>
                 <div>
                   <div style={{ fontSize: 13 }}>手机发不出图片/语音</div>

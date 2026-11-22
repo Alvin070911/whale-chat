@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import {
   MessageStatus, WhaleMessage, messageFromJson, messageToJson, toMessageStatus,
 } from "@whale/protocol";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
 export interface Peer {
@@ -98,7 +98,10 @@ function int(row: Row, key: string): number {
 
 /** SQLite 存储：消息、会话、配对设备、媒体索引。表结构与 Flutter 版一致。 */
 export class MessageStore {
-  private constructor(private readonly db: DatabaseSync) {}
+  private constructor(
+    private readonly db: DatabaseSync,
+    private readonly dbPath: string,
+  ) {}
 
   static open(dbPath: string): MessageStore {
     mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -255,7 +258,65 @@ CREATE TABLE IF NOT EXISTS moment_comments (
         updated_at INTEGER NOT NULL
       );
     `);
-    return new MessageStore(db);
+    return new MessageStore(db, dbPath);
+  }
+
+  /** 完整性自检：返回 "ok" 或 SQLite 给出的原因。 */
+  integrityCheck(): string {
+    try {
+      const rows = this.db.prepare("PRAGMA integrity_check").all() as Row[];
+      const first = rows[0];
+      return first ? text(first, "integrity_check") || "unknown" : "unknown";
+    } catch (error) {
+      return "error: " + (error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** 目录里已有的备份，按时间从新到旧。 */
+  listBackups(dir: string): { file: string; at: number; bytes: number }[] {
+    if (!existsSync(dir)) return [];
+    try {
+      return readdirSync(dir)
+        .filter((name) => name.endsWith(".db"))
+        .map((name) => {
+          const file = path.join(dir, name);
+          const info = statSync(file);
+          return { file, at: info.mtimeMs, bytes: info.size };
+        })
+        .sort((a, b) => b.at - a.at);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * 备份数据库到 dir，保留最近 keep 份。
+   * 刚备份过（默认 6 小时内）就跳过，免得每次启动都写一份。
+   */
+  backupTo(dir: string, keep = 7, minGapMs = 6 * 3600_000): { file: string; bytes: number } | null {
+    try {
+      const existing = this.listBackups(dir);
+      if (existing[0] && Date.now() - existing[0].at < minGapMs) return null;
+      mkdirSync(dir, { recursive: true });
+      // 先合并 WAL，保证复制出来的文件是完整的
+      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      const now = new Date();
+      const stamp =
+        now.getFullYear().toString() +
+        String(now.getMonth() + 1).padStart(2, "0") +
+        String(now.getDate()).padStart(2, "0") +
+        "-" +
+        String(now.getHours()).padStart(2, "0") +
+        String(now.getMinutes()).padStart(2, "0") +
+        String(now.getSeconds()).padStart(2, "0");
+      const target = path.join(dir, "whalechat-" + stamp + ".db");
+      copyFileSync(this.dbPath, target);
+      const bytes = statSync(target).size;
+      for (const old of this.listBackups(dir).slice(keep)) rmSync(old.file, { force: true });
+      return { file: target, bytes };
+    } catch {
+      return null;
+    }
   }
 
   close(): void {

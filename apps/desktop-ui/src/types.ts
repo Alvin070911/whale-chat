@@ -64,6 +64,13 @@ export interface Health {
   wsPort: number;
   mediaPort: number;
   apiPort: number;
+  /** 数据安全：自检结果与最近一次备份 */
+  db?: {
+    integrity: string;
+    lastBackupAt: number | null;
+    lastBackupFile: string | null;
+    backups: number;
+  };
 }
 
 export interface PairingState {
