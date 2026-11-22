@@ -639,6 +639,8 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                             done += 1
                             uploading = uris.size - done
                         }
+                        // 传完主动要一次快照，相册才会立刻出现新图
+                        client.sendSpace("list")
                         if (failed > 0) client.reportError(failed.toString() + " 张照片没传上去")
                     }
                 }
@@ -661,6 +663,7 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                                 .addHeader("Authorization", client.authHeader() ?: "")
                                 .build(),
                             contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.padding(3.dp).aspectRatio(1f).clip(RoundedCornerShape(10.dp)),
                         )
                     }
@@ -706,6 +709,8 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                                 put("text", JsonPrimitive(noteDraft))
                                 noteReply?.let { put("replyTo", JsonPrimitive(it.id)) }
                             })
+                            // 主机不会主动回推快照，自己再要一次，列表才看得到新留言
+                            client.sendSpace("list")
                             noteDraft = ""
                             noteReply = null
                         }
@@ -754,6 +759,7 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                                         modifier = Modifier
                                             .clickable {
                                                 client.sendSpace("note.delete", buildJsonObject { put("id", JsonPrimitive(note.id)) })
+                                                client.sendSpace("list")
                                                 if (noteReply?.id == note.id) noteReply = null
                                             }
                                             .padding(start = 10.dp, top = 4.dp),
