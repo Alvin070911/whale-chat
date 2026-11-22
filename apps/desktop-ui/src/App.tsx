@@ -255,6 +255,7 @@ export default function App() {
     if (shot === "space") setTab("moments");
     if (shot === "persona") setPersonaOpen(true);
     if (shot === "select") setSelecting(true);
+    if (shot === "ai") { setTab("settings"); setShotTab("ai"); }
   }, []);
 
   useEffect(() => {
@@ -432,12 +433,13 @@ export default function App() {
       try {
         const result = await api.search(searchQuery.trim());
         setSearchResults(result.messages);
-      } catch {
+      } catch (error) {
         setSearchResults([]);
+        showToast("搜索失败：" + (error instanceof Error ? error.message : String(error)));
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, showToast]);
 
   const conversation = useMemo(
     () => conversations.find((item) => item.id === active) ?? null,
