@@ -292,7 +292,8 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
                 setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 setPrompt("对准电脑上的配对二维码")
                 setBeepEnabled(false)
-                setOrientationLocked(false)
+                // 锁定为当前屏幕方向：手机竖着拿，扫码界面就是竖屏
+                setOrientationLocked(true)
             }
             scanner.launch(options)
         }
