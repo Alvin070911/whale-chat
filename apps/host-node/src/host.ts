@@ -1051,6 +1051,12 @@ export class HostService extends EventEmitter {
   /** 手机上的空间：一条 space 帧处理所有读写。 */
   private async onSpace(op: string, payload: Record<string, unknown>): Promise<void> {
     log(this.paths, "space op=" + op);
+    if (op === "message.undo") {
+      const raw = payload.ids;
+      const ids = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+      this.undoDelete(ids);
+      return;
+    }
     if (op === "conversation.create") {
       const kind = payload.kind === "group" ? "group" : "ai";
       await this.createConversation(String(payload.title ?? ""), String(payload.role ?? ""), kind);
@@ -1364,10 +1370,43 @@ export class HostService extends EventEmitter {
     this.send({ type: "typing", chatId, typing });
   }
 
+  /** 刚删掉的消息留 10 秒，够点一次「撤销」 */
+  private undoBuffer = new Map<string, { message: WhaleMessage; timer: ReturnType<typeof setTimeout> }>();
+
+  private rememberForUndo(message: WhaleMessage): void {
+    const existing = this.undoBuffer.get(message.id);
+    if (existing) clearTimeout(existing.timer);
+    const timer = setTimeout(() => this.undoBuffer.delete(message.id), 10_000);
+    timer.unref?.();
+    this.undoBuffer.set(message.id, { message, timer });
+  }
+
+  /** 撤销删除：把消息写回库里，并让它重新出现在对端的消息流里。 */
+  undoDelete(ids: string[]): { restored: number } {
+    const restored: string[] = [];
+    for (const id of ids) {
+      const entry = this.undoBuffer.get(id);
+      if (!entry) continue;
+      clearTimeout(entry.timer);
+      this.undoBuffer.delete(id);
+      this.store.insert(entry.message);
+      this.store.forgetDeletion(id);
+      this.send({ type: "msg", message: entry.message });
+      restored.push(id);
+    }
+    if (restored.length > 0) {
+      this.messages = this.store.recent(500);
+      this.publish("messages-restored", { ids: restored });
+      void this.pushConversations();
+    }
+    return { restored: restored.length };
+  }
+
   deleteMessage(id: string): void {
     const target = this.messages.find((m) => m.id === id);
     this.store.delete(id);
     this.store.recordDeletion(id);
+    if (target) this.rememberForUndo(target);
     this.messages = this.messages.filter((m) => m.id !== id);
     this.publish("message-delete", { id });
     // 就算本机已经没有这条（比如手机上还留着上次的副本），也要把 delete 帧发过去，

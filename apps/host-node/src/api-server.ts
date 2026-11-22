@@ -499,6 +499,15 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       this.json(response, 200, { removed });
       return;
     }
+
+    // 撤销删除：10 秒内的删除可以从缓冲区里捡回来
+    if (request.method === "POST" && route === "/messages/undo-delete") {
+      const body = JSON.parse((await readBody(request)).toString("utf8")) as { ids?: unknown };
+      const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === "string") : [];
+      this.json(response, 200, this.host.undoDelete(ids));
+      return;
+    }
+
     if (request.method === "GET" && route === "/messages") {
       const after = clampInt(url.searchParams.get("after"), 0, 0, Number.MAX_SAFE_INTEGER);
       const from = url.searchParams.get("from");

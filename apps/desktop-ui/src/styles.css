@@ -2986,6 +2986,13 @@ button:not(:disabled):active {
 }
 .select-bar .btn { padding: 5px 12px; font-size: 12px; }
 
+/* 删除后的撤销条：和「已选 N 条」同一条位置，点得到 */
+.undo-bar {
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+}
+.undo-bar .btn { padding: 5px 12px; font-size: 12px; }
+
 /* 搜索结果定位到某条消息时闪一下 */
 .msg-row.focus-flash .bubble-wrap {
   animation: focus-flash 1.8s ease;

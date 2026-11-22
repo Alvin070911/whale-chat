@@ -407,6 +407,14 @@ internal fun ChatScreen(
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // 刚删掉的一批：10 秒内可以撤销
+    var undoIds by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(undoIds) {
+        if (undoIds.isNotEmpty()) {
+            delay(10_000)
+            undoIds = emptySet()
+        }
+    }
     // 下拉刷新：拉一下跟电脑端对一次历史
     var refreshing by remember { mutableStateOf(false) }
     val refreshContext = LocalContext.current
@@ -722,6 +730,50 @@ internal fun ChatScreen(
             }
         }
 
+        // 删除后的撤销条
+        if (!selecting && undoIds.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "已删除 " + undoIds.size + " 条消息",
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.muted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "撤销",
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.accent,
+                    modifier = Modifier
+                        .clickable {
+                            val ids = undoIds.toList()
+                            undoIds = emptySet()
+                            client.sendSpace("message.undo", kotlinx.serialization.json.buildJsonObject {
+                                put(
+                                    "ids",
+                                    kotlinx.serialization.json.JsonArray(
+                                        ids.map { kotlinx.serialization.json.JsonPrimitive(it) },
+                                    ),
+                                )
+                            })
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Text(
+                    "关闭",
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.muted,
+                    modifier = Modifier
+                        .clickable { undoIds = emptySet() }
+                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                )
+            }
+        }
+
         // 多选操作条
         if (selecting) {
             Row(
@@ -770,7 +822,9 @@ internal fun ChatScreen(
                 text = { Text("删除选中的 " + selectedIds.size + " 条消息？电脑端和手机端都会删掉。", fontSize = 13.sp) },
                 confirmButton = {
                     TextButton(onClick = {
-                        client.deleteMessages(selectedIds)
+                        val ids = selectedIds
+                        client.deleteMessages(ids)
+                        undoIds = ids.toSet()
                         selectedIds = emptySet()
                         selecting = false
                         confirmDelete = false

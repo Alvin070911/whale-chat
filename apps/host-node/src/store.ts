@@ -342,6 +342,13 @@ CREATE TABLE IF NOT EXISTS moment_comments (
     this.setMeta("deleted_ids", JSON.stringify(next));
   }
 
+  /** 撤销删除时要把墓碑也撤掉，不然对端重连还会被删一次。 */
+  forgetDeletion(id: string): void {
+    const current = this.deletedMessageIds();
+    if (!current.includes(id)) return;
+    this.setMeta("deleted_ids", JSON.stringify(current.filter((item) => item !== id)));
+  }
+
   deletedMessageIds(): string[] {
     const raw = this.getMeta("deleted_ids");
     if (!raw) return [];

@@ -188,10 +188,20 @@ export default function App() {
   const activeRef = useRef("chat");
   const toastTimer = useRef<number | null>(null);
 
+  /** 刚删掉一批消息：10 秒内可以在消息列表下方点「撤销」 */
+  const [recentDelete, setRecentDelete] = useState<{ ids: string[]; text: string } | null>(null);
+  const recentDeleteTimer = useRef<number | null>(null);
+
   const showToast = useCallback((text: string) => {
     setToast(text);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const showUndoBar = useCallback((ids: string[], text: string) => {
+    setRecentDelete({ ids, text });
+    if (recentDeleteTimer.current) window.clearTimeout(recentDeleteTimer.current);
+    recentDeleteTimer.current = window.setTimeout(() => setRecentDelete(null), 10_000);
   }, []);
 
   const applySnapshot = useCallback((snapshot: State) => {
@@ -523,7 +533,7 @@ export default function App() {
       setSelectedIds(new Set());
       setSelecting(false);
       api.state().then(applySnapshot).catch(() => undefined);
-      showToast("已删除 " + (result.removed ?? ids.length) + " 条消息");
+      showUndoBar(ids, "已删除 " + (result.removed ?? ids.length) + " 条消息");
     } catch (cause) {
       showToast(cause instanceof Error ? cause.message : "批量删除失败");
     }
@@ -562,6 +572,7 @@ export default function App() {
       await api.deleteMessage(id);
       setMessages((current) => current.filter((item) => item.id !== id));
       api.state().then(applySnapshot).catch(() => undefined);
+      showUndoBar([id], "已删除这条消息");
     } catch (cause) {
       showToast(cause instanceof Error ? cause.message : "删除失败");
     }
@@ -877,6 +888,31 @@ export default function App() {
               }}
             />
 
+            {!selecting && recentDelete && (
+              <div className="select-bar undo-bar">
+                <span className="select-count">{recentDelete.text}</span>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    const ids = recentDelete.ids;
+                    setRecentDelete(null);
+                    void api
+                      .undoDelete(ids)
+                      .then(async (restored) => {
+                        await loadChat(activeRef.current);
+                        api.state().then(applySnapshot).catch(() => undefined);
+                        showToast(restored.restored > 0 ? "已撤销，消息回来了" : "撤销失败：太晚了");
+                      })
+                      .catch((error) => showToast(error instanceof Error ? error.message : "撤销失败"));
+                  }}
+                >
+                  撤销
+                </button>
+                <button className="btn" onClick={() => setRecentDelete(null)}>
+                  关闭
+                </button>
+              </div>
+            )}
             {selecting && (
               <div className="select-bar">
                 <span className="select-count">
