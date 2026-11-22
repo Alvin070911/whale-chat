@@ -607,24 +607,48 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
             }
 
             "album" -> Column {
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                    if (uri == null) return@rememberLauncherForActivityResult
+                // 一次可以挑多张：逐张压缩后上传，全部传完再一起刷新列表
+                var uploading by remember { mutableStateOf(0) }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+                    if (uris.isNullOrEmpty()) return@rememberLauncherForActivityResult
                     scope.launch {
-                        try {
-                            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                            val bytes = withContext(Dispatchers.IO) {
-                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            } ?: return@launch
-                            val mediaId = client.upload(bytes, "photo-" + System.currentTimeMillis() + ".jpg", mime)
-                            client.sendSpace("photo.add", buildJsonObject { put("mediaId", JsonPrimitive(mediaId)) })
-                        } catch (error: Exception) {
-                            client.reportError("上传照片失败：" + (error.message ?: ""))
+                        uploading = uris.size
+                        var done = 0
+                        var failed = 0
+                        for (uri in uris) {
+                            try {
+                                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                                val bytes = withContext(Dispatchers.IO) {
+                                    compressForSend(context, uri)
+                                        ?: context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                }
+                                if (bytes != null) {
+                                    val mediaId = client.upload(
+                                        bytes,
+                                        "photo-" + System.currentTimeMillis() + "-" + done + ".jpg",
+                                        if (mime == "image/png") "image/jpeg" else mime,
+                                    )
+                                    client.sendSpace("photo.add", buildJsonObject { put("mediaId", JsonPrimitive(mediaId)) })
+                                }
+                            } catch (error: Exception) {
+                                failed += 1
+                            }
+                            done += 1
+                            uploading = uris.size - done
                         }
+                        if (failed > 0) client.reportError(failed.toString() + " 张照片没传上去")
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(parsed.second.size.toString() + " 张照片", fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1f))
-                    Button(onClick = { picker.launch("image/*") }) { Text("添加照片", fontSize = 12.sp) }
+                    Text(
+                        if (uploading > 0) "正在上传 " + uploading + " 张…" else parsed.second.size.toString() + " 张照片",
+                        fontSize = 12.sp,
+                        color = colors.muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = { picker.launch("image/*") }, enabled = uploading == 0) {
+                        Text(if (uploading > 0) "上传中…" else "添加照片", fontSize = 12.sp)
+                    }
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).padding(12.dp)) {
                     items(parsed.second) { mediaId ->
@@ -656,8 +680,11 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                         }
                     }) { Text("留言", fontSize = 12.sp) }
                 }
+                // 留言多的时候别一次铺满，先给 20 条，点一次多 20 条
+                var noteLimit by remember { mutableStateOf(20) }
+                val allNotes = parsed.third
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(parsed.third) { note ->
+                    items(allNotes.take(noteLimit)) { note ->
                         Column(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                                 .clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(12.dp),
@@ -667,6 +694,21 @@ fun SpacePage(kind: String, client: WhaleClient, onClose: () -> Unit) {
                                 (if (note.author == "dsh") "大肥鱼" else "我") + " · " + timeAgo(note.at),
                                 fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 4.dp),
                             )
+                        }
+                    }
+                    if (allNotes.size > noteLimit) {
+                        item {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
+                                Text(
+                                    "还有 " + (allNotes.size - noteLimit) + " 条，点这里看更早的",
+                                    fontSize = 12.sp,
+                                    color = colors.accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { noteLimit += 20 }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                 }

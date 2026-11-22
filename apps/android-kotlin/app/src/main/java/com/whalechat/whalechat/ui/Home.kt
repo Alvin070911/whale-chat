@@ -52,6 +52,9 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     // 深链 whale://shot/space|contacts|mine|chat 直接切到对应 tab
     val shot by Whale.shotPage.collectAsState()
+    var openChatId by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf<String?>(null) }
+    var detailId by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(shot) {
         val target = when (shot) {
             "chat" -> 0
@@ -63,11 +66,13 @@ fun HomeScreen(client: WhaleClient, onUnpaired: () -> Unit) {
         if (target != null) {
             tab = target
             Whale.shotPage.value = null
+        } else if (shot == "album" || shot == "guestbook" || shot == "notify") {
+            // 截图辅助：直接落进空间里的二级页
+            tab = 2
+            page = shot
+            Whale.shotPage.value = null
         }
     }
-    var openChatId by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf<String?>(null) }
-    var detailId by remember { mutableStateOf<String?>(null) }
 
     val chat = openChatId
     androidx.activity.compose.BackHandler(enabled = chat != null || page != null || detailId != null) {

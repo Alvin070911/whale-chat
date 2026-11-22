@@ -1354,7 +1354,7 @@ private fun readImage(context: android.content.Context, uri: android.net.Uri): P
     }
 
 /** 发送前把图片压到最长边 1600px、JPEG 85%，省流量也省主机磁盘。 */
-private fun compressForSend(context: Context, uri: Uri): ByteArray? = try {
+internal fun compressForSend(context: Context, uri: Uri): ByteArray? = try {
     val source = android.graphics.BitmapFactory.decodeStream(context.contentResolver.openInputStream(uri)) ?: return null
     val maxSide = 1600
     val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))

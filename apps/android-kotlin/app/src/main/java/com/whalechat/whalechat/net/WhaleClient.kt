@@ -542,6 +542,8 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
                 val cursor = frame.long("cursor") ?: 0L
                 if (cursor > maxSeq) send(Wire.syncRequest(maxSeq))
                 requestDeco()
+                // 断线重连后空间那一屏不会自动再问一次，会让「正在加载动态…」一直挂着
+                sendSpace("list")
             }
 
             "deco" -> {
