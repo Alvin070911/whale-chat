@@ -124,8 +124,11 @@ export const api = {
   health: () => request<Health>("/health"),
   history: (chatId: string, limit = 400) =>
     request<{ messages: WhaleMessage[] }>("/history?chatId=" + encodeURIComponent(chatId) + "&limit=" + limit),
-  send: (text: string, chatId: string) =>
-    request<{ message: WhaleMessage }>("/send", { method: "POST", body: JSON.stringify({ text, chatId }) }),
+  send: (text: string, chatId: string, replyTo?: string) =>
+    request<{ message: WhaleMessage }>("/send", {
+      method: "POST",
+      body: JSON.stringify({ text, chatId, ...(replyTo ? { replyTo } : {}) }),
+    }),
   reply: (chatId: string, text: string, reasoning?: string) =>
     request<{ message: WhaleMessage }>("/reply", {
       method: "POST",

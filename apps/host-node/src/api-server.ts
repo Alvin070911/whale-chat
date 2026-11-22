@@ -509,7 +509,8 @@ if (request.method === "GET" && route.startsWith("/media/")) {
         return;
       }
       const chatId = typeof body.chatId === "string" ? body.chatId : undefined;
-      const message = await this.host.sendText(text, { chatId });
+      const replyTo = typeof body.replyTo === "string" && body.replyTo ? body.replyTo : undefined;
+      const message = await this.host.sendText(text, { chatId, replyTo });
       this.json(response, 200, { message });
       return;
     }
