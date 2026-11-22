@@ -17,7 +17,8 @@ import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
-import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
+import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, DownloadIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
+import { chatToImage, chatToMarkdown } from "./export";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
 
@@ -135,6 +136,8 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   /** Shift 连选的锚点：上一次点过的那条 */
   const lastPickedRef = useRef<string | null>(null);
+  /** 导出聊天记录的小菜单 */
+  const [exportOpen, setExportOpen] = useState(false);
   /** 自绘确认框（原生 confirm 在 Electron 里不一定弹） */
   const [confirmAsk, setConfirmAsk] = useState<{
     title: string;
@@ -524,6 +527,34 @@ export default function App() {
     }
   };
 
+  const exportMarkdown = async () => {
+    try {
+      const text = chatToMarkdown(conversation, messages);
+      const data = new TextEncoder().encode(text);
+      const saved = await window.whale?.saveFile({
+        name: (conversation?.title ?? "聊天") + "-聊天记录.md",
+        data,
+      });
+      showToast(saved ? "已导出 Markdown" : "已取消");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "导出失败");
+    }
+  };
+
+  const exportImage = async () => {
+    try {
+      showToast("正在画长图…");
+      const data = await chatToImage(conversation, messages);
+      const saved = await window.whale?.saveFile({
+        name: (conversation?.title ?? "聊天") + "-聊天记录.png",
+        data,
+      });
+      showToast(saved ? "已导出长图" : "已取消");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "导出长图失败");
+    }
+  };
+
   const deleteMessage = async (id: string) => {
     try {
       await api.deleteMessage(id);
@@ -724,6 +755,9 @@ export default function App() {
                   }}
                 >
                   <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: 0 }}>☑</span>
+                </button>
+                <button className="icon-btn" title="导出聊天记录" onClick={() => setExportOpen(true)}>
+                  <DownloadIcon size={17} />
                 </button>
                 <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
                 <button className="icon-btn" title="设置" onClick={() => setTab("settings")}><SettingsIcon size={17} /></button>
@@ -1397,6 +1431,46 @@ export default function App() {
               </button>
               <button className="btn danger" onClick={confirmAsk.onOk}>
                 {confirmAsk.okText ?? "确定"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {exportOpen && (
+        <div className="backdrop" onClick={() => setExportOpen(false)}>
+          <div className="dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <div className="dialog-title">导出聊天记录</div>
+            </div>
+            <div className="dialog-body">
+              <div style={{ fontSize: 13, lineHeight: 1.7, marginBottom: 12 }}>
+                「{conversation?.title ?? "聊天"}」共 {messages.length} 条，导出后自己选存哪儿。
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void exportMarkdown();
+                  }}
+                >
+                  导出 Markdown
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void exportImage();
+                  }}
+                >
+                  导出长图（PNG）
+                </button>
+              </div>
+            </div>
+            <div className="dialog-foot">
+              <button className="btn" onClick={() => setExportOpen(false)}>
+                取消
               </button>
             </div>
           </div>
