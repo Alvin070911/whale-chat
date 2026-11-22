@@ -561,20 +561,6 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       return;
     }
 
-    if (request.method === "POST" && route === "/call") {
-      const body = await this.body(request);
-      this.host.sendCallFrame({
-        type: "call",
-        callId: String(body.callId ?? ""),
-        signal: body.signal as "offer" | "answer" | "ice" | "bye",
-        media: String(body.media ?? "audio"),
-        sdp: typeof body.sdp === "string" ? body.sdp : undefined,
-        candidate: typeof body.candidate === "string" ? body.candidate : undefined,
-      });
-      this.json(response, 200, { ok: true });
-      return;
-    }
-
     if (request.method === "GET" && route === "/search") {
       const query = url.searchParams.get("q") ?? "";
       this.json(response, 200, { messages: this.host.search(query) });
@@ -827,20 +813,6 @@ if (request.method === "GET" && route.startsWith("/media/")) {
     if (request.method === "POST" && route === "/typing") {
       const body = await this.body(request);
       this.host.sendTyping(Boolean(body.typing));
-      this.json(response, 200, { ok: true });
-      return;
-    }
-
-    if (request.method === "POST" && route === "/call") {
-      const body = await this.body(request);
-      this.host.sendCallFrame({
-        type: "call",
-        callId: String(body.callId ?? ""),
-        signal: body.signal as "offer" | "answer" | "ice" | "bye",
-        media: String(body.media ?? "audio"),
-        sdp: typeof body.sdp === "string" ? body.sdp : undefined,
-        candidate: typeof body.candidate === "string" ? body.candidate : undefined,
-      });
       this.json(response, 200, { ok: true });
       return;
     }

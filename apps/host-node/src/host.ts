@@ -9,7 +9,6 @@ import path from "node:path";
 import {
   AckFrame,
   Json,
-  CallFrame,
   ConversationInfo,
   HelloFrame,
   MessagePayload,
@@ -1008,10 +1007,6 @@ export class HostService extends EventEmitter {
         await this.pushConversations();
         return;
       }
-      case "call":
-        this.emit("event", { type: "call", data: frame });
-        this.publish("call");
-        return;
       default:
         log(this.paths, "主机不认识这个帧: " + frame.type);
     }
@@ -1326,10 +1321,6 @@ export class HostService extends EventEmitter {
     }
     this.unread = 0;
     this.publish("read");
-  }
-
-  sendCallFrame(frame: CallFrame): void {
-    this.send(frame);
   }
 
   sendTyping(typing: boolean, chatId = this.activeChatId): void {

@@ -202,9 +202,6 @@ export const api = {
   prefs: () => request<{ prefs: Prefs }>("/prefs"),
   savePrefs: (patch: Prefs) =>
     request<{ prefs: Prefs }>("/prefs", { method: "PUT", body: JSON.stringify(patch) }),
-  call: (body: { callId: string; signal: string; media: string; sdp?: string; candidate?: string }) =>
-    request("/call", { method: "POST", body: JSON.stringify(body) }),
-
   // ---- 空间 ----
   recordVisit: (visitor = "pc") =>
     request<{ visits: { visitor: string; at: number }[] }>("/space/visit", {
