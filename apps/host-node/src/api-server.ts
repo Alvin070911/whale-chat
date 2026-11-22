@@ -483,6 +483,21 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       return;
     }
 
+    if (request.method === "POST" && route === "/messages/batch-delete") {
+      const body = JSON.parse((await readBody(request)).toString("utf8")) as { ids?: unknown };
+      const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === "string") : [];
+      let removed = 0;
+      for (const id of ids) {
+        try {
+          this.host.store.deleteMessage(id);
+          removed += 1;
+        } catch {
+          // 单条失败不影响其它
+        }
+      }
+      this.json(response, 200, { removed });
+      return;
+    }
     if (request.method === "GET" && route === "/messages") {
       const after = clampInt(url.searchParams.get("after"), 0, 0, Number.MAX_SAFE_INTEGER);
       const from = url.searchParams.get("from");
