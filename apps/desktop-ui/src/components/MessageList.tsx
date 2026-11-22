@@ -228,6 +228,7 @@ export default function MessageList({
   selecting = false,
   selected,
   onToggleSelect,
+  onSelectStart,
   group = false,
   stickerIds = new Set<string>(),
   announce = "",
@@ -247,7 +248,10 @@ export default function MessageList({
   /** 多选删除模式：点击气泡变勾选，不再打开预览 */
   selecting?: boolean;
   selected?: Set<string>;
-  onToggleSelect?: (id: string) => void;
+  /** 点一下勾选/取消；shift 为 true 时表示要连选一段 */
+  onToggleSelect?: (id: string, shift: boolean) => void;
+  /** 长按气泡：直接进多选并选中这条 */
+  onSelectStart?: (id: string) => void;
   /** 群聊：非连续消息上方显示发送者名字 */
   group?: boolean;
   /** 群公告：显示在消息流最上面 */
@@ -328,6 +332,18 @@ export default function MessageList({
   }, [scroller, messages.length]);
 
   // 5. 新消息滑入：只在「已经在看这个会话」时给新到的消息加一次入场
+  // 长按：按住 480ms 且没怎么移动就算长按，进多选
+  const longPressTimer = useRef<number | null>(null);
+  const longPressOrigin = useRef<{ x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+  const cancelLongPress = () => {
+    if (longPressTimer.current) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+    longPressOrigin.current = null;
+  };
+
   const [windowSize, setWindowSize] = useState(120);
   const seenRef = useRef<Set<string>>(new Set());
   const chatKeyRef = useRef<string | undefined>(undefined);
@@ -472,7 +488,7 @@ export default function MessageList({
                     type="button"
                     className={"sel-box" + (picked ? " on" : "")}
                     title={picked ? "取消选择" : "选择这条"}
-                    onClick={() => onToggleSelect?.(message.id)}
+                    onClick={(event) => onToggleSelect?.(message.id, event.shiftKey)}
                   >
                     {picked ? "✓" : ""}
                   </button>
@@ -531,19 +547,43 @@ export default function MessageList({
                     : null}
                   <div
                     className="bubble-wrap"
-                    onClickCapture={
-                      selecting
-                        ? (event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            onToggleSelect?.(message.id);
-                          }
-                        : undefined
-                    }
+                    onPointerDown={(event) => {
+                      if (selecting || event.button !== 0) return;
+                      longPressed.current = false;
+                      cancelLongPress();
+                      longPressOrigin.current = { x: event.clientX, y: event.clientY };
+                      longPressTimer.current = window.setTimeout(() => {
+                        longPressTimer.current = null;
+                        longPressed.current = true;
+                        onSelectStart?.(message.id);
+                      }, 480);
+                    }}
+                    onPointerMove={(event) => {
+                      const origin = longPressOrigin.current;
+                      if (!origin || !longPressTimer.current) return;
+                      if (Math.abs(event.clientX - origin.x) > 8 || Math.abs(event.clientY - origin.y) > 8) {
+                        cancelLongPress();
+                      }
+                    }}
+                    onPointerUp={cancelLongPress}
+                    onPointerLeave={cancelLongPress}
+                    onClickCapture={(event) => {
+                      // 长按刚进多选：这一下 click 是长按的尾巴，别再切回去
+                      if (longPressed.current) {
+                        longPressed.current = false;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        return;
+                      }
+                      if (!selecting) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onToggleSelect?.(message.id, event.shiftKey);
+                    }}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       if (selecting) {
-                        onToggleSelect?.(message.id);
+                        onToggleSelect?.(message.id, event.shiftKey);
                         return;
                       }
                       onReply?.(message);

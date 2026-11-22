@@ -133,6 +133,15 @@ export default function App() {
   /** 多选删除：进模式后点气泡勾选，底部条一次删掉 */
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  /** Shift 连选的锚点：上一次点过的那条 */
+  const lastPickedRef = useRef<string | null>(null);
+  /** 自绘确认框（原生 confirm 在 Electron 里不一定弹） */
+  const [confirmAsk, setConfirmAsk] = useState<{
+    title: string;
+    text: string;
+    okText?: string;
+    onOk: () => void;
+  } | null>(null);
   const composerMembers = useMemo(() => {
     const list = [
       { id: "pc", label: "电脑" },
@@ -474,9 +483,35 @@ export default function App() {
     };
   }, [selectChat]);
 
+  // 多选模式下按 Esc 退出
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelecting(false);
+        setSelectedIds(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting]);
+
   const batchDelete = async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
+    // 自绘确认框：Electron 里的原生 confirm 在部分会话里根本不弹，点了像没反应
+    setConfirmAsk({
+      title: "删除消息",
+      text: "删除选中的 " + ids.length + " 条消息？删掉之后聊天记录里就没有了。",
+      okText: "删除",
+      onOk: () => {
+        setConfirmAsk(null);
+        void runBatchDelete(ids);
+      },
+    });
+  };
+
+  const runBatchDelete = async (ids: string[]) => {
     try {
       const result = await api.batchDelete(ids);
       setMessages((current) => current.filter((item) => !selectedIds.has(item.id)));
@@ -757,11 +792,28 @@ export default function App() {
             <MessageList
               selecting={selecting}
               selected={selectedIds}
-              onToggleSelect={(id) =>
+              onSelectStart={(id) => {
+                setSelecting(true);
+                setSelectedIds(new Set([id]));
+                lastPickedRef.current = id;
+              }}
+              onToggleSelect={(id, shift) =>
                 setSelectedIds((current) => {
                   const next = new Set(current);
+                  const anchor = lastPickedRef.current;
+                  if (shift && anchor && anchor !== id) {
+                    const from = messages.findIndex((item) => item.id === anchor);
+                    const to = messages.findIndex((item) => item.id === id);
+                    if (from >= 0 && to >= 0) {
+                      const start = Math.min(from, to);
+                      const end = Math.max(from, to);
+                      for (let index = start; index <= end; index += 1) next.add(messages[index].id);
+                      return next;
+                    }
+                  }
                   if (next.has(id)) next.delete(id);
                   else next.add(id);
+                  lastPickedRef.current = id;
                   return next;
                 })
               }
@@ -789,7 +841,9 @@ export default function App() {
 
             {selecting && (
               <div className="select-bar">
-                <span className="select-count">已选 {selectedIds.size} 条</span>
+                <span className="select-count">
+                  已选 {selectedIds.size} 条 · Shift 点选连选一段，Esc 退出
+                </span>
                 <button
                   className="btn"
                   onClick={() =>
@@ -1323,6 +1377,27 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmAsk && (
+        <div className="backdrop" onClick={() => setConfirmAsk(null)}>
+          <div className="dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <div className="dialog-title">{confirmAsk.title}</div>
+            </div>
+            <div className="dialog-body">
+              <div style={{ fontSize: 13, lineHeight: 1.7 }}>{confirmAsk.text}</div>
+            </div>
+            <div className="dialog-foot">
+              <button className="btn" onClick={() => setConfirmAsk(null)}>
+                取消
+              </button>
+              <button className="btn danger" onClick={confirmAsk.onOk}>
+                {confirmAsk.okText ?? "确定"}
+              </button>
             </div>
           </div>
         </div>
