@@ -403,6 +403,10 @@ internal fun ChatScreen(
     var showTheme by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var emojiOpen by remember { mutableStateOf(false) }
+    // 长按进多选：选一批一次删掉
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
     // 下拉刷新：拉一下跟电脑端对一次历史
     var refreshing by remember { mutableStateOf(false) }
     val refreshContext = LocalContext.current
@@ -718,6 +722,66 @@ internal fun ChatScreen(
             }
         }
 
+        // 多选操作条
+        if (selecting) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "已选 " + selectedIds.size + " 条",
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.muted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "全选",
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.accent,
+                    modifier = Modifier
+                        .clickable { selectedIds = messages.map { it.id }.toSet() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Text(
+                    "删除",
+                    fontSize = 12.sp,
+                    color = if (selectedIds.isEmpty()) WhaleColors.current.muted else WhaleColors.current.danger,
+                    modifier = Modifier
+                        .clickable(enabled = selectedIds.isNotEmpty()) { confirmDelete = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Text(
+                    "取消",
+                    fontSize = 12.sp,
+                    color = WhaleColors.current.muted,
+                    modifier = Modifier
+                        .clickable { selecting = false; selectedIds = emptySet() }
+                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                )
+            }
+        }
+
+        if (confirmDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text("删除消息", fontSize = 16.sp) },
+                text = { Text("删除选中的 " + selectedIds.size + " 条消息？电脑端和手机端都会删掉。", fontSize = 13.sp) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        client.deleteMessages(selectedIds)
+                        selectedIds = emptySet()
+                        selecting = false
+                        confirmDelete = false
+                    }) { Text("删除", color = WhaleColors.current.danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text("取消") }
+                },
+            )
+        }
+
         // 断线提示：别让人以为消息就是全部了
         if (status != ClientStatus.Connected) {
             Row(
@@ -791,6 +855,15 @@ internal fun ChatScreen(
                     context = context,
                     client = client,
                     message = message,
+                    selecting = selecting,
+                    selected = selectedIds.contains(message.id),
+                    onStartSelect = {
+                        selecting = true
+                        selectedIds = setOf(message.id)
+                    },
+                    onToggleSelect = {
+                        selectedIds = if (selectedIds.contains(message.id)) selectedIds - message.id else selectedIds + message.id
+                    },
                     group = groupChat,
                     doc = decoState?.forSender(message.senderId, message.sender, client.prefs.deviceId),
                     photoUrl = avatarUrlFor(decoState, message, client),
@@ -1809,6 +1882,12 @@ private fun MessageRow(
     hidden: Boolean = false,
     /** 发送者设了自定义头像时的图片地址 */
     photoUrl: String? = null,
+    /** 多选模式：整条变可点，点一下切勾选 */
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    /** 长按进多选并选中这条 */
+    onStartSelect: (() -> Unit)? = null,
+    onToggleSelect: (() -> Unit)? = null,
 ) {
     val mine = message.sender == "mobile"
     if (message.type == "system") {
@@ -1836,11 +1915,30 @@ private fun MessageRow(
     val density = LocalDensity.current
     val enterPx = with(density) { Motion.SLIDE_DP.dp.toPx() }
 
+    val selectSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) WhaleColors.current.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .then(
+                if (onStartSelect != null || onToggleSelect != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = selectSource,
+                        indication = null,
+                        onClick = { if (selecting) onToggleSelect?.invoke() },
+                        onLongClick = { if (!selecting) onStartSelect?.invoke() },
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .graphicsLayer {
-                alpha = if (hidden) 0f else enter.value
+                alpha = when {
+                    hidden -> 0f
+                    selecting && !selected -> 0.5f * enter.value
+                    else -> enter.value
+                }
                 translationY = (1f - enter.value) * enterPx
             },
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,

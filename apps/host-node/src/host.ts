@@ -970,6 +970,10 @@ export class HostService extends EventEmitter {
       case "ack":
         this.onAck(frame, socket);
         return;
+      case "delete":
+        // 手机删掉一条：主机也跟着删，并广播给其它端
+        this.deleteMessage(frame.messageId);
+        return;
       case "typing":
         this.peerTyping = frame.typing;
         this.publish("typing");

@@ -868,6 +868,16 @@ class WhaleClient(val context: Context, val prefs: AppPrefs, val store: MessageS
         _messages.value = _messages.value.filterNot { it.id == id }
     }
 
+    /** 多选删除：先告诉主机，再清本机；主机不回推的话下次同步还会把它拉回来 */
+    fun deleteMessages(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val drop = ids.toSet()
+        val chatId = activeChatId
+        if (connected) drop.forEach { send(Wire.delete(it, chatId)) }
+        drop.forEach { store.delete(it) }
+        _messages.value = _messages.value.filterNot { it.id in drop }
+    }
+
     fun clearError() {
         _error.value = null
     }

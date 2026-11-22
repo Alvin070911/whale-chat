@@ -106,6 +106,16 @@ object Wire {
             },
         ).toString()
 
+    /** 让主机把这条也删掉（否则下次同步又会被拉回来） */
+    fun delete(messageId: String, chatId: String): String =
+        frame(
+            "delete",
+            buildJsonObject {
+                put("messageId", JsonPrimitive(messageId))
+                put("chatId", JsonPrimitive(chatId))
+            },
+        ).toString()
+
     fun typing(chatId: String, typing: Boolean): String =
         frame(
             "typing",
