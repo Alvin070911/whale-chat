@@ -1159,16 +1159,6 @@ if (request.method === "GET" && route.startsWith("/media/")) {
         mimeType,
       } as MessagePayload;
     }
-    if (kind === "sticker") {
-      return {
-        type: "sticker",
-        mediaId,
-        name: typeof body.name === "string" ? body.name : "",
-        stickerId: mediaId,
-        size,
-        mimeType,
-      } as MessagePayload;
-    }
     if (kind === "video") {
       return { type: "video", mediaId, durationMs, size, mimeType };
     }

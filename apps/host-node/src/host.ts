@@ -1257,11 +1257,14 @@ export class HostService extends EventEmitter {
     payload: MessagePayload,
     options: { replyTo?: string; sender?: string; senderId?: string; chatId?: string; reasoning?: string } = {},
   ): Promise<WhaleMessage> {
+    // sender 只认 pc / mobile / dsh：写错或漏写一律当电脑发的（AI 的消息必须显式传 dsh）
+    const sender =
+      options.sender === "dsh" || options.sender === "mobile" ? options.sender : "pc";
     const message: WhaleMessage = {
       id: newMessageId(),
       chatId: options.chatId ?? this.activeChatId,
-      sender: options.sender ?? "pc",
-      senderId: options.senderId ?? options.sender ?? "pc",
+      sender,
+      senderId: options.senderId ?? sender,
       ts: Date.now(),
       seq: ++this.maxSeq,
       replyTo: options.replyTo,

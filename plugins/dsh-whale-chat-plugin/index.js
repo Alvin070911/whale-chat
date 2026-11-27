@@ -13,6 +13,11 @@
 export const name = 'whale-chat';
 export const inject = ['sessionController'];
 
+/** 给测试用：表情包请求体要带 sender: 'dsh'，缺了会被记成电脑发的。 */
+export function stickerBody(mediaId, name, chatId) {
+  return { mediaId, kind: 'sticker', chatId, name, size: 0, sender: 'dsh' };
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 没配 persona 时用这个；配了 cordis.patch.yml 里的 persona 就覆盖它。 */
@@ -770,7 +775,7 @@ function start(ctx, config = {}) {
       await json('/send-media', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mediaId: hit.mediaId, kind: 'sticker', chatId, name: hit.name, size: 0 }),
+        body: JSON.stringify(stickerBody(hit.mediaId, hit.name, chatId)),
       });
       return true;
     } catch (error) {
