@@ -21,6 +21,7 @@ import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, DownloadIcon, PencilIco
 import { chatToImage, chatToMarkdown } from "./export";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
+import { ConfirmHost } from "./confirm";
 
 /** 把命中的关键词包成高亮片段。 */
 function highlight(text: string, query: string): React.ReactNode {
@@ -182,6 +183,18 @@ export default function App() {
     }
   });
   const [stickerIds, setStickerIds] = useState<Set<string>>(new Set());
+  /** 表情包增删后 +1，输入框面板会跟着重拉 */
+  const [stickerVersion, setStickerVersion] = useState(0);
+  const handleStickersChanged = useCallback(() => {
+    setStickerVersion((value) => value + 1);
+    // 只加不减：删掉的表情包，历史消息还要照常按表情包渲染
+    api
+      .stickers()
+      .then((list) =>
+        setStickerIds((current) => new Set([...current, ...list.map((item) => item.mediaId)])),
+      )
+      .catch(() => undefined);
+  }, []);
   useEffect(() => {
     api
       .stickers()
@@ -960,6 +973,8 @@ export default function App() {
             <Composer
               members={composerMembers}
               chatId={active}
+              stickerVersion={stickerVersion}
+              onStickersChanged={handleStickersChanged}
               replyTo={replyTo}
               onCancelReply={() => setReplyTo(null)}
               onSent={(from) => {
@@ -1131,6 +1146,7 @@ export default function App() {
             onPrefs={setPrefs}
             onToast={showToast}
             onEditPersona={() => setPersonaOpen(true)}
+            onStickersChanged={handleStickersChanged}
           />
         )}
 
@@ -1661,6 +1677,8 @@ export default function App() {
         />
       )}
       {pairing && !dialog && health?.phoneOnline ? null : null}
+      <ConfirmHost />
+
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

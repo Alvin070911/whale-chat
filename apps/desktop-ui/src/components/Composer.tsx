@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { IncomingFile } from "../types";
 import { encodeSticker, looksAnimated, STICKER_MIME } from "../sticker/format";
+import { askConfirm } from "../confirm";
 import { api, mediaUrl } from "../api";
 import { StickerView } from "../sticker/StickerView";
 import { compressVideo } from "../media/compress";
@@ -67,6 +68,8 @@ export default function Composer({
   members = [],
   replyTo,
   onCancelReply,
+  stickerVersion = 0,
+  onStickersChanged,
 }: {
   chatId: string;
   /** 群聊成员：输入 @ 时给联想 */
@@ -78,6 +81,10 @@ export default function Composer({
   /** 正在引用的消息 */
   replyTo?: { id: string; who: string; text: string } | null;
   onCancelReply?: () => void;
+  /** 表情包列表变了（外面加/删过）就换个数，面板会重新拉 */
+  stickerVersion?: number;
+  /** 面板里自己加了/删了，通知外面刷新 */
+  onStickersChanged?: () => void;
 }) {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -151,7 +158,7 @@ export default function Composer({
     return () => {
       cancelled = true;
     };
-  }, [panelOpen]);
+  }, [panelOpen, stickerVersion]);
   const sendRef = useRef<HTMLButtonElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -339,8 +346,8 @@ export default function Composer({
     if (item.kind !== "video" || item.size <= LIMIT) return item;
     const megabytes = (item.size / 1048576).toFixed(0);
     const seconds = item.durationMs ? Math.round(item.durationMs / 1000) : 0;
-    const agree = window.confirm(
-      `这个视频 ${megabytes} MB${seconds ? "（" + seconds + " 秒）" : ""}，发送前压缩吗？\n\n` +
+    const agree = await askConfirm(
+      `这个视频 ${megabytes} MB${seconds ? "（" + seconds + " 秒）" : ""}，发送前压缩吗？` +
         "确定 = 压缩后发送" +
         (seconds ? `（大约要 ${seconds} 秒，缩到 1280 宽、体积小很多）` : "（缩到 1280 宽，体积小很多）") +
         "\n取消 = 原图发送",
@@ -589,15 +596,17 @@ export default function Composer({
                   <button
                     key={item.id}
                     title={item.name + "（右键删除）"}
-                    onContextMenu={(event) => {
+                    onContextMenu={async (event) => {
                       event.preventDefault();
-                      if (!window.confirm("删除表情包「" + item.name + "」？")) return;
-                      api
-                        .removeSticker(item.id)
-                        .then(() => api.stickers())
-                        .then((list) => setStickers(list))
-                        .then(() => onToast("已删除：" + item.name))
-                        .catch((error) => onToast("删除失败：" + (error instanceof Error ? error.message : String(error))));
+                      if (!(await askConfirm("删除表情包「" + item.name + "」？", "删除"))) return;
+                      try {
+                        await api.removeSticker(item.id);
+                        setStickers(await api.stickers());
+                        onToast("已删除：" + item.name);
+                        onStickersChanged?.();
+                      } catch (error) {
+                        onToast("删除失败：" + (error instanceof Error ? error.message : String(error)));
+                      }
                     }}
                     onClick={async () => {
                       try {

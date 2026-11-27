@@ -18,6 +18,19 @@ export function stickerBody(mediaId, name, chatId) {
   return { mediaId, kind: 'sticker', chatId, name, size: 0, sender: 'dsh' };
 }
 
+/**
+ * 表情包列表变了就在这一轮补一句提示。
+ * 会话人格只在建会话时拼一次，之后加/删表情包 AI 是不知道的，得每轮比一下。
+ */
+export function stickerUpdateHint(previous, names) {
+  if (!Array.isArray(names)) return '';
+  const signature = names.join('、');
+  if (previous === null || previous === undefined) return '';
+  if (previous === signature) return '';
+  if (names.length === 0) return '【表情包更新】主人把表情包都删了，这一轮不要再发 [表情:名字]。';
+  return '【表情包更新】现在只能用这些：' + signature + '（删掉的不能再发，新加的可以发）';
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 没配 persona 时用这个；配了 cordis.patch.yml 里的 persona 就覆盖它。 */
@@ -311,6 +324,8 @@ function start(ctx, config = {}) {
   const seqs = new Map(); // chatId -> 已处理到的 seq
   const seen = new Map(); // messageId -> 处理时间，防重复
   const turns = new Map(); // sessionId -> { text, done }
+  /** 上一次告诉 AI 的表情包签名（名字用、连起来），用来判断加/删 */
+  let lastStickerSignature = null;
   let running = false;
 
   /** 所有打主机的请求都要带令牌。 */
@@ -742,6 +757,18 @@ function start(ctx, config = {}) {
     return null;
   }
 
+  /** 只取名字：每轮比对用，顺带让「删除后 AI 还在发」这种情况不再出现。 */
+  async function fetchStickerNames() {
+    try {
+      const response = await apiFetch(api + '/stickers');
+      if (!response.ok) return null;
+      const data = await response.json();
+      return (data.stickers ?? []).map((item) => item.name).filter(Boolean);
+    } catch {
+      return null;
+    }
+  }
+
   /** 表情包：按名字发给 AI，让它知道有哪些、怎么发。 */
   async function stickerPrompt() {
     try {
@@ -806,6 +833,11 @@ function start(ctx, config = {}) {
     // 新建会话时才拼人格；已经在聊的会话保持原样
     const basePersona = created ? (await fetchPersona()) || config.persona || DEFAULT_PERSONA : '';
     const persona = created ? basePersona + (await stickerPrompt()) : '';
+    // 表情包改过（加/删）就在这一轮告诉 AI，不然它还在按建会话时的老列表发
+    const names = await fetchStickerNames();
+    const signature = names ? names.join('、') : null;
+    const stickerHint = created ? '' : stickerUpdateHint(lastStickerSignature, names);
+    if (signature !== null) lastStickerSignature = signature;
     const sessionId = await ensureSession(chat);
     const bucket = { text: '', done: false };
     turns.set(sessionId, bucket);
@@ -818,7 +850,11 @@ function start(ctx, config = {}) {
           content: [
             {
               type: 'text',
-              text: created ? persona + '\n\n主人说：\n' + content : content,
+              text: created
+                ? persona + '\n\n主人说：\n' + content
+                : stickerHint
+                  ? stickerHint + '\n\n主人说：\n' + content
+                  : content,
             },
           ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

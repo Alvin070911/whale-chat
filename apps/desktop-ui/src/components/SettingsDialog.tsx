@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { api, getApiBase, mediaUrl , fetchWithToken } from "../api";
+import { askConfirm } from "../confirm";
 import type { Health, Prefs } from "../types";
 import { SettingsIcon } from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
@@ -149,6 +150,7 @@ export default function SettingsDialog({
   onEditPersona,
   onPrefs,
   onToast,
+  onStickersChanged,
   inline = false,
 }: {
   health: Health | null;
@@ -157,6 +159,8 @@ export default function SettingsDialog({
   onEditPersona?: () => void;
   onPrefs: (prefs: Prefs) => void;
   onToast: (text: string) => void;
+  /** 表情包加删后通知外面：输入框面板和消息渲染都跟着刷新 */
+  onStickersChanged?: () => void;
   /** 作为整页使用时不套弹窗外壳 */
   inline?: boolean;
   initialTab?: Tab;
@@ -269,7 +273,7 @@ export default function SettingsDialog({
 
   /** 删掉一个自定义装饰（内置的不能删）。 */
   const removeCustom = async (id: string) => {
-    if (!window.confirm("删除这个自定义装饰？（已经选了它的会话会回到默认样式）")) return;
+    if (!(await askConfirm("删除这个自定义装饰？（已经选了它的会话会回到默认样式）", "删除"))) return;
     try {
       const response = await fetchWithToken(getApiBase() + "/deco/custom?id=" + encodeURIComponent(id), { method: "DELETE" });
       if (!response.ok) throw new Error(await response.text());
@@ -600,6 +604,7 @@ export default function SettingsDialog({
                         if (!created.ok) throw new Error(await created.text());
                         onToast("表情包已添加：" + name);
                         void loadStickers();
+                        onStickersChanged?.();
                       } catch (error) {
                         onToast("添加失败：" + (error instanceof Error ? error.message : String(error)));
                       }
@@ -618,9 +623,10 @@ export default function SettingsDialog({
                     title="右键删除"
                     onContextMenu={async (event) => {
                       event.preventDefault();
-                      if (!window.confirm("删除表情包「" + item.name + "」？")) return;
+                      if (!(await askConfirm("删除表情包「" + item.name + "」？", "删除"))) return;
                       await fetchWithToken(getApiBase() + "/stickers?id=" + encodeURIComponent(item.id), { method: "DELETE" });
                       void loadStickers();
+                      onStickersChanged?.();
                     }}
                     onClick={() => undefined}
                   >
@@ -1071,7 +1077,7 @@ export default function SettingsDialog({
                     input.onchange = async () => {
                       const file = input.files?.[0];
                       if (!file) return;
-                      if (!window.confirm("导入 " + file.name + "？已存在的消息会自动跳过。")) return;
+                      if (!(await askConfirm("导入 " + file.name + "？已存在的消息会自动跳过。", "导入"))) return;
                       try {
                         const response = await fetchWithToken(getApiBase() + "/import", {
                           method: "POST",
@@ -1123,7 +1129,7 @@ export default function SettingsDialog({
                   className="btn"
                   disabled={!storage || storage.orphanCount === 0}
                   onClick={async () => {
-                    if (!window.confirm("清掉没有被任何消息引用的媒体文件？删除后聊天里的图片/视频会变成占位。")) return;
+                    if (!(await askConfirm("清掉没有被任何消息引用的媒体文件？删除后聊天里的图片/视频会变成占位。", "清理"))) return;
                     try {
                       const result = await api.cleanStorage();
                       onToast(`清掉 ${result.removed} 个，释放 ${(result.freedBytes / 1048576).toFixed(1)} MB`);
