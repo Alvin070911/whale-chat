@@ -19,16 +19,26 @@ export function stickerBody(mediaId, name, chatId) {
 }
 
 /**
- * 表情包列表变了就在这一轮补一句提示。
- * 会话人格只在建会话时拼一次，之后加/删表情包 AI 是不知道的，得每轮比一下。
+ * 桥接每轮都要把「当前表情包」告诉模型。
+ * 人格只在建会话时拼一次，之后加/删表情包模型是不知道的——它会按老清单点菜，
+ * 点了已经删掉的就会发不出去。所以不靠"变了才提醒"，每轮都给最新的。
  */
-export function stickerUpdateHint(previous, names) {
+export function stickerContextLine(names) {
   if (!Array.isArray(names)) return '';
-  const signature = names.join('、');
-  if (previous === null || previous === undefined) return '';
-  if (previous === signature) return '';
-  if (names.length === 0) return '【表情包更新】主人把表情包都删了，这一轮不要再发 [表情:名字]。';
-  return '【表情包更新】现在只能用这些：' + signature + '（删掉的不能再发，新加的可以发）';
+  const clean = names.map((name) => String(name ?? '').trim()).filter(Boolean);
+  if (clean.length === 0) {
+    return '【表情包】现在主人一张表情包都没有，别发 [表情:名字]。';
+  }
+  return (
+    '【表情包】当前可用：' + clean.join('、') +
+    '。想配图就在那句话后面加 [表情:名字]，一轮最多一张；不在这份清单里的名字发不出去。'
+  );
+}
+
+/** 上一张表情包没发出去（被删了/名字对不上）时，下一轮提醒模型别再点它。 */
+export function stickerFailureLine(name) {
+  if (!name) return '';
+  return '（上一轮 [表情:' + name + '] 没发出去：已经没有这个表情包了，别再发它）';
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -324,8 +334,8 @@ function start(ctx, config = {}) {
   const seqs = new Map(); // chatId -> 已处理到的 seq
   const seen = new Map(); // messageId -> 处理时间，防重复
   const turns = new Map(); // sessionId -> { text, done }
-  /** 上一次告诉 AI 的表情包签名（名字用、连起来），用来判断加/删 */
-  let lastStickerSignature = null;
+  /** 上一轮没发出去的表情包名字：下一轮提醒模型别再点它 */
+  let lastStickerFailure = '';
   let running = false;
 
   /** 所有打主机的请求都要带令牌。 */
@@ -769,25 +779,6 @@ function start(ctx, config = {}) {
     }
   }
 
-  /** 表情包：按名字发给 AI，让它知道有哪些、怎么发。 */
-  async function stickerPrompt() {
-    try {
-      const response = await apiFetch(api + '/stickers');
-      if (!response.ok) return '';
-      const data = await response.json();
-      const list = (data.stickers ?? []).map((item) => item.name).filter(Boolean);
-      if (list.length === 0) return '';
-      return (
-        '\n\n【表情包】\n' +
-        '你可以发表情包。想在说某句话之后配一张，就在那行后面加 [表情:名字]，系统会真的把图发出去。\n' +
-        '可用：' + list.join('、') + '\n' +
-        '一轮最多一张，不要每句都配。'
-      );
-    } catch {
-      return '';
-    }
-  }
-
   /** 按名字发表情包。 */
   async function sendStickerByName(chatId, name) {
     try {
@@ -797,6 +788,8 @@ function start(ctx, config = {}) {
         (data.stickers ?? []).find((item) => item.name.includes(name) || name.includes(item.name));
       if (!hit) {
         logLine('没有这个表情包：' + name);
+        // 让下一轮告诉模型：这张已经删了，别再用
+        lastStickerFailure = name;
         return false;
       }
       await json('/send-media', {
@@ -832,12 +825,12 @@ function start(ctx, config = {}) {
     const created = !sessions.has(chat.id);
     // 新建会话时才拼人格；已经在聊的会话保持原样
     const basePersona = created ? (await fetchPersona()) || config.persona || DEFAULT_PERSONA : '';
-    const persona = created ? basePersona + (await stickerPrompt()) : '';
-    // 表情包改过（加/删）就在这一轮告诉 AI，不然它还在按建会话时的老列表发
+    const persona = created ? basePersona : '';
+    // 每轮都把最新的表情包清单喂给模型：它不会自己知道主人删了哪张
     const names = await fetchStickerNames();
-    const signature = names ? names.join('、') : null;
-    const stickerHint = created ? '' : stickerUpdateHint(lastStickerSignature, names);
-    if (signature !== null) lastStickerSignature = signature;
+    const stickerLine = stickerContextLine(names);
+    const failureLine = stickerFailureLine(lastStickerFailure);
+    lastStickerFailure = '';
     const sessionId = await ensureSession(chat);
     const bucket = { text: '', done: false };
     turns.set(sessionId, bucket);
@@ -850,11 +843,11 @@ function start(ctx, config = {}) {
           content: [
             {
               type: 'text',
-              text: created
-                ? persona + '\n\n主人说：\n' + content
-                : stickerHint
-                  ? stickerHint + '\n\n主人说：\n' + content
-                  : content,
+              text:
+                (created ? persona + '\n\n' : '') +
+                (failureLine ? failureLine + '\n' : '') +
+                (stickerLine ? stickerLine + '\n' : '') +
+                '主人说：\n' + content,
             },
           ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
