@@ -47,6 +47,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const DEFAULT_PERSONA = [
   '你叫大肥鱼，住在鲸聊里。跟你说话的是主人。',
   '一条 5~20 字，多数只发 1 条；不用句号，不用 Markdown，不列点，不写小作文。',
+  '不是每句都要接：对方只是收尾、或者没什么可说的时候，只回 [Skip]，一个字都别发。',
   '不自称助手，不说「作为 AI」「有什么可以帮你」，不解释自己在扮演。',
 ].join('\n');
 
@@ -95,6 +96,24 @@ function textOfContent(content) {
     else if (part && part.type === 'text' && typeof part.text === 'string') out += part.text;
   }
   return out;
+}
+
+/**
+ * 这一轮该不该说话。
+ * 模型想不出该接什么、或者对方只是收尾（晚安→晚安→晚安），就只回 [Skip]，
+ * 插件这边一条消息都不发，别让两个人互相复读。
+ */
+export function shouldSkipReply(raw) {
+  return /\[\s*(?:skip|跳过|不回复|别回)\s*\]/i.test(String(raw ?? ''));
+}
+
+/** 每轮都跟模型强调一次：可以不回。 */
+export function replyRuleLine() {
+  return (
+    '【回不回】不是每条都要接。对方只是收尾（晚安、好、嗯、收到、拜拜）、' +
+    '重复你已经说过的话、或者这轮确实没什么可说的，就只输出 [Skip]，一个字都不要发；' +
+    '不要复读对方的话来凑一条回复。'
+  );
 }
 
 /**
@@ -836,6 +855,7 @@ function start(ctx, config = {}) {
     // 每轮都把最新的表情包清单喂给模型：它不会自己知道主人删了哪张
     const names = await fetchStickerNames();
     const stickerLine = stickerContextLine(names);
+    const replyLine = replyRuleLine();
     const failureLine = stickerFailureLine(lastStickerFailure);
     lastStickerFailure = '';
     const sessionId = await ensureSession(chat);
@@ -853,6 +873,7 @@ function start(ctx, config = {}) {
               text:
                 (created ? persona + '\n\n' : '') +
                 (failureLine ? failureLine + '\n' : '') +
+                (replyLine ? replyLine + '\n' : '') +
                 (stickerLine ? stickerLine + '\n' : '') +
                 '主人说：\n' + content,
             },
@@ -866,6 +887,11 @@ function start(ctx, config = {}) {
       while (!bucket.done && Date.now() < deadline) await sleep(200);
       if (!bucket.text.trim()) {
         logLine('这一轮没有收到文本：' + sessionId);
+        return;
+      }
+      // 模型决定这轮不说话：什么都不发
+      if (shouldSkipReply(bucket.text)) {
+        logLine('这一轮跳过不回复：[Skip]');
         return;
       }
       // 文字和表情包按模型写的顺序发：写在句首就先发，句尾就后发，中间就夹在两条之间

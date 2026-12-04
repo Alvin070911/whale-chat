@@ -58,3 +58,29 @@ describe("表情包位置", () => {
     ]);
   });
 });
+import { shouldSkipReply, replyRuleLine } from "../index.js";
+
+describe("该不该说话", () => {
+  it("只回 [Skip] 就什么都不发", () => {
+    expect(shouldSkipReply("[Skip]")).toBe(true);
+    expect(shouldSkipReply("[skip]")).toBe(true);
+    expect(shouldSkipReply("  [ SKIP ]  \n")).toBe(true);
+    expect(shouldSkipReply("[跳过]")).toBe(true);
+  });
+
+  it("带着文字写 [Skip] 也算跳过", () => {
+    expect(shouldSkipReply("晚安[Skip]")).toBe(true);
+  });
+
+  it("普通回复不跳过", () => {
+    expect(shouldSkipReply("晚安")).toBe(false);
+    expect(shouldSkipReply("跳过")).toBe(false);
+    expect(shouldSkipReply("[表情:乃依]")).toBe(false);
+  });
+
+  it("每轮都提醒模型可以不回", () => {
+    const line = replyRuleLine();
+    expect(line).toContain("[Skip]");
+    expect(line).toContain("晚安");
+  });
+});
