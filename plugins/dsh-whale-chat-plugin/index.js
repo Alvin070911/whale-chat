@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const DEFAULT_PERSONA = [
   '你叫大肥鱼，住在鲸聊里。跟你说话的是主人。',
   '一条 5~20 字，多数只发 1 条；不用句号，不用 Markdown，不列点，不写小作文。',
-  '不是每句都要接：对方只是收尾、或者没什么可说的时候，只回 [Skip]，一个字都别发。',
+  '收尾只回一次：对方第一次说晚安就回一句，再说同样的话就别接；没什么可说时只回 [Skip]。',
   '不自称助手，不说「作为 AI」「有什么可以帮你」，不解释自己在扮演。',
 ].join('\n');
 
@@ -107,13 +107,26 @@ export function shouldSkipReply(raw) {
   return /\[\s*(?:skip|跳过|不回复|别回)\s*\]/i.test(String(raw ?? ''));
 }
 
-/** 每轮都跟模型强调一次：可以不回。 */
+/** 每轮都跟模型强调一次：什么时候该回、什么时候别回。 */
 export function replyRuleLine() {
   return (
-    '【回不回】不是每条都要接。对方只是收尾（晚安、好、嗯、收到、拜拜）、' +
-    '重复你已经说过的话、或者这轮确实没什么可说的，就只输出 [Skip]，一个字都不要发；' +
-    '不要复读对方的话来凑一条回复。'
+    '【回不回】对方第一次说晚安/拜拜这类收尾，要回一句，短的就行；' +
+    '他又把同样的话说一遍，就别再接了；' +
+    '这轮确实没什么可说、或者你只会重复对方的话，就只输出 [Skip]，一个字都不要发。'
   );
+}
+
+/**
+ * 收尾语归一化：只有「整句就是一句告别」才算，晚安啦、今天真累晚安 都不算。
+ * 用来判断对方是不是在重复同一句收尾——第一次要回，第二次不用回。
+ */
+export function closingKey(raw) {
+  const text = String(raw ?? '')
+    .trim()
+    .replace(/[\s~～。.!！?？,，、…]+/g, '');
+  return /^(晚安|早安|午安|拜拜|再见|88|好梦|睡了|去睡了|我睡了|下线了|明天见)$/.test(text)
+    ? text
+    : '';
 }
 
 /**
@@ -362,6 +375,8 @@ function start(ctx, config = {}) {
   const turns = new Map(); // sessionId -> { text, done }
   /** 上一轮没发出去的表情包名字：下一轮提醒模型别再点它 */
   let lastStickerFailure = '';
+  /** 每个会话上一次已经回过的收尾语（晚安/拜拜…），用来屏蔽来回复读 */
+  const lastClosing = new Map();
   let running = false;
 
   /** 所有打主机的请求都要带令牌。 */
@@ -847,6 +862,22 @@ function start(ctx, config = {}) {
     const content = message?.payload?.text;
     if (!content) return;
     if (await handleCommand(chat.id, content)) return;
+
+    // 对方重复同一句收尾：上一句已经回过，这次不再回（晚安→晚安→晚安 的循环断在这里）
+    // 只认 6 小时内的重复，隔天再说一次晚安照样要回
+    const closing = closingKey(content);
+    const previousClosing = lastClosing.get(chat.id);
+    if (
+      closing &&
+      previousClosing &&
+      previousClosing.key === closing &&
+      Date.now() - previousClosing.at < 6 * 60 * 60 * 1000
+    ) {
+      logLine('对方重复收尾（' + closing + '），这一轮不回');
+      return;
+    }
+    if (closing) lastClosing.set(chat.id, { key: closing, at: Date.now() });
+    else lastClosing.delete(chat.id);
 
     const created = !sessions.has(chat.id);
     // 新建会话时才拼人格；已经在聊的会话保持原样

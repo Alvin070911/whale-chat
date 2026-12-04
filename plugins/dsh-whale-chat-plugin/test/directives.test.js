@@ -84,3 +84,22 @@ describe("该不该说话", () => {
     expect(line).toContain("晚安");
   });
 });
+import { closingKey } from "../index.js";
+
+describe("收尾重复", () => {
+  it("整句就是一句告别才算", () => {
+    expect(closingKey("晚安")).toBe("晚安");
+    expect(closingKey(" 晚安～ ")).toBe("晚安");
+    expect(closingKey("晚安。")).toBe("晚安");
+    expect(closingKey("拜拜")).toBe("拜拜");
+    expect(closingKey("明天见")).toBe("明天见");
+    expect(closingKey("我睡了")).toBe("我睡了");
+  });
+
+  it("还带着别的话就不算收尾", () => {
+    expect(closingKey("晚安啦今天真累")).toBe("");
+    expect(closingKey("今天真累 晚安")).toBe("");
+    expect(closingKey("好的")).toBe("");
+    expect(closingKey("在吗")).toBe("");
+  });
+});
