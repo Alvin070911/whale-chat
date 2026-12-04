@@ -97,30 +97,35 @@ function textOfContent(content) {
   return out;
 }
 
-/** 从正文里摘出 [说:…] / [图:…] / [表情:…]，返回清理后的文字。 */
-function extractDirectives(raw) {
-  const voice = [];
-  const image = [];
-  const stickers = [];
-  const text = String(raw ?? '')
-    .replace(/\[(?:说|语音)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
-      voice.push(inner.trim());
-      return '';
-    })
-    .replace(/\[(?:图|画)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
-      image.push(inner.trim());
-      return '';
-    })
-    .replace(/\[(?:表情|表情包|sticker)[:：]\s*([^\]]+)\]/g, (_all, inner) => {
-      stickers.push(inner.trim());
-      return '';
-    })
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return { text, voice, image, stickers };
+/**
+ * 按标记出现的位置把回复拆成有序的段：文字段和表情包段。
+ * 模型把 [表情:x] 写在句首就先发表情，写在句尾就后发，夹在中间就夹在两条文字中间。
+ */
+export function planOutgoing(raw) {
+  const source = String(raw ?? '');
+  const voiceRe = /\[(?:说|语音)[:：]\s*([^\]]+)\]/g;
+  const imageRe = /\[(?:图|画)[:：]\s*([^\]]+)\]/g;
+  const stickerRe = /\[(?:表情|表情包|sticker)[:：]\s*([^\]]+)\]/g;
+
+  const voice = [...source.matchAll(voiceRe)].map((m) => m[1].trim()).filter(Boolean);
+  const image = [...source.matchAll(imageRe)].map((m) => m[1].trim()).filter(Boolean);
+  const rest = source.replace(voiceRe, ' ').replace(imageRe, ' ');
+
+  const parts = [];
+  let cursor = 0;
+  for (const match of rest.matchAll(stickerRe)) {
+    const before = rest.slice(cursor, match.index).trim();
+    if (before) parts.push({ kind: 'text', text: before });
+    const name = (match[1] ?? '').trim();
+    if (name) parts.push({ kind: 'sticker', name });
+    cursor = match.index + match[0].length;
+  }
+  const tail = rest.slice(cursor).trim();
+  if (tail) parts.push({ kind: 'text', text: tail });
+  return { parts, voice, image };
 }
 
+/** 从正文里摘出 [说:…] / [图:…] / [表情:…]，返回清理后的文字。 */
 /**
  * 发送格式：对齐《NapCat 拟人化》里那套「用具体杀死抽象」的做法。
  *
@@ -152,8 +157,10 @@ export function formatOutgoing(raw, options = {}) {
   text = text.replace(/\[[^\]\n]{1,12}\]/g, ' ');
   text = text.replace(/\s+$/gm, '');
 
+  // 一条里出现空格就说明是两句：空格两边各自成一条气泡，别让空格留在气泡中间
   const rows = text
     .split(/\r?\n/)
+    .flatMap((line) => line.trim().split(/\s+/))
     .map((line) => line.trim())
     .filter(Boolean);
 
@@ -190,8 +197,8 @@ export function formatOutgoing(raw, options = {}) {
 
   if (cleaned.length === 0) return [];
   if (cleaned.length <= maxBubbles) return cleaned.slice(0, maxBubbles);
-  // 超了就把尾部并成一条，别把话截断
-  return [...cleaned.slice(0, maxBubbles - 1), cleaned.slice(maxBubbles - 1).join(' ')];
+  // 超了就把尾部并成一条，别把话截断；并的时候不加空格（气泡里不留空格）
+  return [...cleaned.slice(0, maxBubbles - 1), cleaned.slice(maxBubbles - 1).join('')];
 }
 
 /** 兼容老调用：抹掉 markdown 后按行拆。 */
@@ -861,12 +868,9 @@ function start(ctx, config = {}) {
         logLine('这一轮没有收到文本：' + sessionId);
         return;
       }
-      const parsed = extractDirectives(bucket.text);
-      // 表情包：一轮最多一张
-      if (parsed.stickers.length > 0) {
-        await sendStickerByName(chat.id, parsed.stickers[0]);
-      }
-      for (const line of parsed.voice) {
+      // 文字和表情包按模型写的顺序发：写在句首就先发，句尾就后发，中间就夹在两条之间
+      const plan = planOutgoing(bucket.text);
+      for (const line of plan.voice) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');
           const { join } = process.getBuiltinModule('node:path');
@@ -899,7 +903,7 @@ function start(ctx, config = {}) {
           logLine('发语音失败：' + String(error));
         }
       }
-      for (const line of parsed.image) {
+      for (const line of plan.image) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');
           const { join } = process.getBuiltinModule('node:path');
@@ -910,7 +914,18 @@ function start(ctx, config = {}) {
           logLine('发图失败：' + String(error));
         }
       }
-      if (parsed.text) await reply(chat.id, parsed.text);
+      // 文字段和表情包段交替发；段与段之间留一点打字时间
+      let sentAny = false;
+      for (const part of plan.parts) {
+        if (part.kind === 'sticker') {
+          await sendStickerByName(chat.id, part.name);
+          sentAny = true;
+          continue;
+        }
+        if (sentAny) await sleep(280 + Math.random() * 520);
+        await reply(chat.id, part.text);
+        sentAny = true;
+      }
     } finally {
       turns.delete(sessionId);
     }

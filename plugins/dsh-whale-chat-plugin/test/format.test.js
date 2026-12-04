@@ -17,7 +17,18 @@ describe("发送格式（对齐《NapCat 拟人化》的硬规则）", () => {
   it("按行拆条，一轮不超过 maxBubbles", () => {
     const result = formatOutgoing("一\n二\n三\n四", { maxBubbles: 3 });
     expect(result.length).toBe(3);
-    expect(result[2]).toBe("三 四");
+    // 并条也不留空格
+    expect(result[2]).toBe("三四");
+  });
+
+  it("一条里有空格就分成两条气泡", () => {
+    expect(formatOutgoing("前半句 后半句", { maxBubbles: 4 })).toEqual(["前半句", "后半句"]);
+  });
+
+  it("气泡中间不留空格", () => {
+    for (const bubble of formatOutgoing("a b c d e", { maxBubbles: 2 })) {
+      expect(bubble.includes(" ")).toBe(false);
+    }
   });
 
   it("太长的行在句读处切开", () => {
