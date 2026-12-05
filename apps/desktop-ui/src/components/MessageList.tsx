@@ -3,7 +3,7 @@ import type { WhaleMessage } from "../types";
 import { getApiBase, mediaUrl } from "../api";
 import { StickerView } from "../sticker/StickerView";
 import { bytes, dayLabel, duration, hourMinute } from "../format";
-import { ChevronRight, DownloadIcon, LaptopIcon, PauseIcon, PencilIcon, PlayIcon, SmartphoneIcon, TrashIcon, WhaleLogo } from "../Icons";
+import { CheckIcon, ChevronRight, DoubleCheckIcon, DownloadIcon, FileIcon, LaptopIcon, PauseIcon, PencilIcon, PlayIcon, SmartphoneIcon, SparkIcon, TrashIcon, WhaleLogo } from "../Icons";
 import { useSpringScroller } from "../spring";
 import { EASE, MOTION, isReduced, useReducedMotion } from "../motion";
 import { avatarCoreSize, avatarMaskRadius, type DecorationDoc } from "../deco/model";
@@ -25,7 +25,9 @@ function Reasoning({ text }: { text: string }) {
   return (
     <div className={"reasoning" + (open ? " open" : "")}>
       <button className="reasoning-head" onClick={() => setOpen(!open)}>
-        <span>🧠 思考过程</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+          <SparkIcon size={13} />思考过程
+        </span>
         <span style={{ opacity: 0.6, marginLeft: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {open ? "" : reasoningTitle(text)}
         </span>
@@ -112,7 +114,9 @@ function FileCard({ message }: { message: WhaleMessage }) {
   const payload = message.payload;
   return (
     <div className="file-card">
-      <div className="file-icon">📄</div>
+      <div className="file-icon">
+        <FileIcon size={18} />
+      </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="file-name">{payload.name ?? "文件"}</div>
         <div className="file-size">{bytes(payload.size)}</div>
@@ -134,7 +138,7 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void, st
   const kind = kindOf(message);
   if (kind === "sticker") {
     const mediaId = (payload as { mediaId?: string }).mediaId;
-    if (!mediaId) return <span style={{ fontSize: 34 }}>🐳</span>;
+    if (!mediaId) return <WhaleLogo size={34} />;
     return <StickerView mediaId={mediaId} />;
   }
   if (kind === "image") {
@@ -201,20 +205,34 @@ function renderMentions(text: string): React.ReactNode {
   return parts;
 }
 
-function statusMark(message: WhaleMessage): string {
+function statusMark(message: WhaleMessage) {
+  const mark = { display: "inline-flex", alignItems: "center", gap: 3, verticalAlign: "-2px" } as const;
   switch (message.status) {
     case "sending":
-      return "···";
+      return <span>···</span>;
     case "sent":
-      return "✓";
+      return (
+        <span style={mark} title="已发送">
+          <CheckIcon size={11} />
+        </span>
+      );
     case "delivered":
-      return "✓✓";
+      return (
+        <span style={mark} title="已送达">
+          <DoubleCheckIcon size={13} />
+        </span>
+      );
     case "read":
-      return "✓✓ 已读";
+      return (
+        <span style={mark} title="已读">
+          <DoubleCheckIcon size={13} />
+          已读
+        </span>
+      );
     case "failed":
-      return "!";
+      return <span>!</span>;
     default:
-      return "";
+      return null;
   }
 }
 
@@ -535,7 +553,7 @@ export default function MessageList({
                     title={picked ? "取消选择" : "选择这条"}
                     onClick={(event) => onToggleSelect?.(message.id, event.shiftKey)}
                   >
-                    {picked ? "✓" : ""}
+                    {picked ? <CheckIcon size={13} /> : null}
                   </button>
                 )}
                 <FramedAvatar doc={doc} size={32} base={base}>
@@ -682,7 +700,9 @@ export default function MessageList({
         })}
         {failed.map((item) => (
           <div className="msg-row mine" key={item.id}>
-            <div className="avatar" style={{ width: 32, height: 32, borderRadius: 11, fontSize: 14 }}>💻</div>
+            <div className="avatar" style={{ width: 32, height: 32, borderRadius: 11 }}>
+              <LaptopIcon size={16} />
+            </div>
             <div className="msg-col">
               <div className="bubble" style={{ opacity: 0.65 }}>{item.text}</div>
               <div className="msg-meta" style={{ opacity: 1 }}>

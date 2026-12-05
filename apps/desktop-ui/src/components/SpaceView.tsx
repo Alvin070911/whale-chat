@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, mediaUrl } from "../api";
 import type { Prefs, SpaceMoment, SpaceNote, SpacePhoto } from "../types";
-import { CloseIcon, PaperclipIcon, PlusIcon, TrashIcon, UserIcon, WhaleLogo } from "../Icons";
+import { CloseIcon, HeartIcon, PaperclipIcon, PlusIcon, TrashIcon, UserIcon, WhaleLogo } from "../Icons";
 
 type Tab = "moments" | "album" | "guestbook" | "dress";
 type FeedKind = "moment" | "photo" | "note";
@@ -264,7 +264,7 @@ export default function SpaceView({
                         setMoments(result.moments);
                       }}
                     >
-                      {moment.likes.includes("pc") ? "♥" : "♡"} {moment.likes.length || ""}
+                      <HeartIcon size={13} filled={moment.likes.includes("pc")} /> {moment.likes.length || ""}
                     </button>
                     <span className="moment-count">
                       {moment.comments.length ? moment.comments.length + " 条评论" : ""}

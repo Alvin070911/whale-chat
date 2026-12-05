@@ -49,7 +49,7 @@ fun StickerBubble(client: WhaleClient, message: ChatMessage, context: android.co
             modifier = Modifier.size(Whale.prefs.stickerSize.dp),
         )
     } else {
-        androidx.compose.material3.Text("🐳", fontSize = 28.sp)
+        WhaleIcon(size = 40.dp, color = WhaleColors.current.text)
     }
 }
 

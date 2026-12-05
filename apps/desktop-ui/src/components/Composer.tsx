@@ -6,7 +6,7 @@ import { api, mediaUrl } from "../api";
 import { StickerView } from "../sticker/StickerView";
 import { compressVideo } from "../media/compress";
 import { bytes } from "../format";
-import { CloseIcon, MicIcon, PaperclipIcon, SendIcon } from "../Icons";
+import { CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, SmileIcon, VideoIcon } from "../Icons";
 
 interface PendingAttachment extends IncomingFile {
   localId: string;
@@ -482,7 +482,15 @@ export default function Composer({
                 {item.kind === "image" && item.previewUrl ? (
                   <img className="attachment-thumb" src={item.previewUrl} alt="" />
                 ) : (
-                  <span className="attachment-thumb">{item.kind === "video" ? "🎬" : item.kind === "voice" ? "🎤" : "📄"}</span>
+                  <span className="attachment-thumb">
+                    {item.kind === "video" ? (
+                      <VideoIcon size={15} />
+                    ) : item.kind === "voice" ? (
+                      <MicIcon size={15} />
+                    ) : (
+                      <FileIcon size={15} />
+                    )}
+                  </span>
                 )}
                 <span className="attachment-name" title={item.name}>{item.name}</span>
                 <span style={{ color: "var(--muted)" }}>{bytes(item.size)}</span>
@@ -647,7 +655,7 @@ export default function Composer({
         )}
         <div className="composer-row">
           <button className="icon-btn" title="表情和更多" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
-            <span style={{ fontSize: 16, lineHeight: 1 }}>🙂</span>
+            <SmileIcon size={17} />
           </button>
           <button className="icon-btn" title="添加文件（拖进来也行）" onClick={() => void addFromDialog()}>
             <PaperclipIcon size={17} />

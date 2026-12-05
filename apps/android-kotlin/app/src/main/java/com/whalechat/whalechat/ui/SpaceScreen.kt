@@ -411,28 +411,40 @@ fun SpaceFeed(
                             heartScale.animateTo(1f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
                         }
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                (if (item.likes.contains("pc")) "♥ " else "♡ ") +
-                                    (if (item.likes.isEmpty()) "赞" else item.likes.size.toString()),
-                                fontSize = 13.sp,
-                                color = if (item.likes.contains("pc")) colors.accent else colors.muted,
+                            val liked = item.likes.contains("pc")
+                            val accent = if (liked) colors.accent else colors.muted
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .graphicsLayer { scaleX = heartScale.value; scaleY = heartScale.value }
                                     .clickable {
-                                    client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(item.id)) })
-                                },
-                            )
+                                        client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(item.id)) })
+                                    },
+                            ) {
+                                WhaleHeart(size = 14.dp, color = accent, filled = liked)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (item.likes.isEmpty()) "赞" else item.likes.size.toString(),
+                                    fontSize = 13.sp,
+                                    color = accent,
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
-                            Text(
-                                "💬 " + (if (item.comments.isEmpty()) "评论" else item.comments.size.toString()),
-                                fontSize = 11.5.sp,
-                                color = colors.muted,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable { commentFor = if (commentFor == item.id) "" else item.id; commentText = "" }
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
-
+                            ) {
+                                ChatIcon(size = 13.dp, color = colors.muted)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (item.comments.isEmpty()) "评论" else item.comments.size.toString(),
+                                    fontSize = 11.5.sp,
+                                    color = colors.muted,
+                                )
+                            }
                         }
                         item.comments.forEach { (commentId, author, text) ->
                             Row(
@@ -1151,14 +1163,21 @@ fun SpaceMomentDetail(client: WhaleClient, momentId: String, onClose: () -> Unit
                     }
                 }
                 Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        (if (moment.likes.contains("pc")) "♥ " else "♡ ") + (if (moment.likes.isEmpty()) "" else moment.likes.size.toString()),
-                        fontSize = 14.sp,
-                        color = if (moment.likes.contains("pc")) colors.accent else colors.muted,
+                    val liked = moment.likes.contains("pc")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable {
                             client.sendSpace("moment.like", buildJsonObject { put("id", JsonPrimitive(moment.id)) })
                         },
-                    )
+                    ) {
+                        WhaleHeart(size = 16.dp, color = if (liked) colors.accent else colors.muted, filled = liked)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (moment.likes.isEmpty()) "赞" else moment.likes.size.toString(),
+                            fontSize = 14.sp,
+                            color = if (liked) colors.accent else colors.muted,
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     Text(moment.comments.size.toString() + " 条评论", fontSize = 12.sp, color = colors.muted)
                 }

@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { api, getApiBase, mediaUrl , fetchWithToken } from "../api";
 import { askConfirm } from "../confirm";
 import type { Health, Prefs } from "../types";
-import { SettingsIcon } from "../Icons";
+import { LaptopIcon, SettingsIcon, WhaleLogo } from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
 import { cropSquareJpeg } from "../deco/avatar";
 
@@ -460,7 +460,9 @@ export default function SettingsDialog({
                       {avatars[owner] ? (
                         <img src={mediaUrl(avatars[owner])} alt="" />
                       ) : (
-                        <span className="avatar-fallback">{owner === "dsh" ? "🐳" : "💻"}</span>
+                        <span className="avatar-fallback">
+                          {owner === "dsh" ? <WhaleLogo size={28} /> : <LaptopIcon size={24} />}
+                        </span>
                       )}
                     </div>
                     <div className="avatar-name">{label}</div>

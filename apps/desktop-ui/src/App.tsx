@@ -17,7 +17,7 @@ import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
-import { ChatIcon, ChevronLeft, CloseIcon, ContactsIcon, DownloadIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
+import { ChatIcon, CheckAllIcon, ChevronLeft, CloseIcon, ContactsIcon, DownloadIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
 import { chatToImage, chatToMarkdown } from "./export";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
@@ -791,7 +791,7 @@ export default function App() {
                     setSelectedIds(new Set());
                   }}
                 >
-                  <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: 0 }}>☑</span>
+                  <CheckAllIcon size={17} />
                 </button>
                 <button className="icon-btn" title="导出聊天记录" onClick={() => setExportOpen(true)}>
                   <DownloadIcon size={17} />

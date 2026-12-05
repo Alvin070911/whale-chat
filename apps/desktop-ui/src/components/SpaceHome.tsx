@@ -2,7 +2,25 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { api, mediaUrl } from "../api";
 import { StickerView } from "../sticker/StickerView";
 import type { SpaceMoment } from "../types";
-import { PaperclipIcon, SearchIcon, ImageIcon, ContactsIcon, SettingsIcon, TrashIcon } from "../Icons";
+import {
+  CameraIcon,
+  ChartIcon,
+  ChatIcon,
+  ContactsIcon,
+  EyeIcon,
+  HomeIcon,
+  ImageIcon,
+  NoteIcon,
+  PaperclipIcon,
+  SearchIcon,
+  SettingsIcon,
+  SmileIcon,
+  StarIcon,
+  ThumbUpIcon,
+  TrashIcon,
+  WalkIcon,
+  WhaleLogo,
+} from "../Icons";
 
 /**
  * 空间主页（模仿 QQ 空间那套）：
@@ -162,11 +180,11 @@ export default function SpaceHome({
   };
 
   const navItems = [
-    { id: "home", label: "个人主页", icon: "🏠" },
-    { id: "moments", label: "我的说说", icon: "📝" },
-    { id: "album", label: "我的相册", icon: "📷" },
-    { id: "guestbook", label: "留言板", icon: "💬" },
-    { id: "profile", label: "个人档", icon: "⭐" },
+    { id: "home", label: "个人主页", icon: <HomeIcon size={15} /> },
+    { id: "moments", label: "我的说说", icon: <NoteIcon size={15} /> },
+    { id: "album", label: "我的相册", icon: <CameraIcon size={15} /> },
+    { id: "guestbook", label: "留言板", icon: <ChatIcon size={15} /> },
+    { id: "profile", label: "个人档", icon: <StarIcon size={15} /> },
   ];
 
   return (
@@ -191,7 +209,9 @@ export default function SpaceHome({
       <div className="space-cover">
         <div className="space-cover-img" />
         <div className="space-profile">
-          <div className="space-avatar">🐋</div>
+          <div className="space-avatar">
+            <WhaleLogo size={42} />
+          </div>
           <div>
             <div className="space-nickname">大肥鱼</div>
             <div className="space-sign">住在鲸聊里的鲸鱼，说话短、口语，像熟人不助理手</div>
@@ -207,15 +227,19 @@ export default function SpaceHome({
               className={"space-nav-item" + (nav === item.id ? " on" : "")}
               onClick={() => setNav(item.id)}
             >
-              <span>{item.icon}</span>
+              <span className="space-nav-icon">{item.icon}</span>
               {item.label}
             </button>
           ))}
           <div className="space-visitors">
-            <div className="space-visitors-title">📊 空间概况</div>
+            <div className="space-visitors-title">
+              <ChartIcon size={12} /> 空间概况
+            </div>
             <div className="space-visitors-count">{stats.today} 条 · 今天</div>
             <div className="space-visitors-sub">共 {stats.total} 条动态</div>
-            <div className="space-visitors-title" style={{ marginTop: 10 }}>👣 最近访客</div>
+            <div className="space-visitors-title" style={{ marginTop: 10 }}>
+              <WalkIcon size={12} /> 最近访客
+            </div>
             {visits.length === 0 && <div className="space-visitors-sub">还没有访客</div>}
             {visits.map((visit) => (
               <div className="space-visitors-sub" key={visit.visitor}>
@@ -223,7 +247,9 @@ export default function SpaceHome({
                 {new Date(visit.at).toLocaleTimeString().slice(0, 5)}
               </div>
             ))}
-            <div className="space-visitors-title" style={{ marginTop: 10 }}>👀 最近互动</div>
+            <div className="space-visitors-title" style={{ marginTop: 10 }}>
+              <EyeIcon size={12} /> 最近互动
+            </div>
             {recentActors.length === 0 && <div className="space-visitors-sub">还没有人互动</div>}
             {recentActors.map(([who, count]) => (
               <div className="space-visitors-sub" key={who}>
@@ -236,7 +262,7 @@ export default function SpaceHome({
               className={"space-nav-item" + (nav === "settings" ? " on" : "")}
               onClick={() => setNav("settings")}
             >
-              <span>⚙️</span>
+              <SettingsIcon size={15} />
               空间设置
             </button>
           </div>
@@ -308,7 +334,7 @@ export default function SpaceHome({
                   <PaperclipIcon size={14} /> 图片
                 </button>
                 <button className="btn" onClick={() => setStickerOpen((value) => !value)}>
-                  🙂 表情
+                  <SmileIcon size={14} /> 表情
                 </button>
               </div>
               <button className="btn primary" disabled={busy} onClick={() => void publish()}>
@@ -398,7 +424,9 @@ export default function SpaceHome({
           {nav === "profile" && (
             <div className="space-card">
               <div className="space-card-head">
-                <div className="space-card-avatar">🐋</div>
+                <div className="space-card-avatar">
+                  <WhaleLogo size={20} />
+                </div>
                 <div>
                   <div className="space-card-name">大肥鱼</div>
                   <div className="space-card-time">鲸聊号 whale_local</div>
@@ -450,7 +478,9 @@ export default function SpaceHome({
             )}
             <article className="space-card">
               <header className="space-card-head">
-                <div className="space-card-avatar">{moment.author === "dsh" ? "🐋" : "我"}</div>
+                <div className="space-card-avatar">
+                  {moment.author === "dsh" ? <WhaleLogo size={20} /> : "我"}
+                </div>
                 <div>
                   <div className="space-card-name">{moment.author === "dsh" ? "大肥鱼" : "我"}</div>
                   <div className="space-card-time">{new Date(moment.createdAt).toLocaleString()}</div>
@@ -494,10 +524,10 @@ export default function SpaceHome({
                     setMoments(result.moments);
                   }}
                 >
-                  👍 {moment.likes.length || ""}
+                  <ThumbUpIcon size={12} /> {moment.likes.length || ""}
                 </button>
                 <button className="space-action" onClick={() => setCommentFor(commentFor === moment.id ? "" : moment.id)}>
-                  💬 {moment.comments.length || ""}
+                  <ChatIcon size={12} /> {moment.comments.length || ""}
                 </button>
               </div>
 

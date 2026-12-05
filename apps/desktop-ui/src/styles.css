@@ -3067,3 +3067,33 @@ button:not(:disabled):active {
 .note-reply-bar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 
+
+/* ---------------- 功能图标：自绘 SVG 取代 emoji ---------------- */
+.space-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  color: var(--muted);
+}
+.space-nav-item.on .space-nav-icon { color: inherit; }
+.space-visitors-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.space-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.avatar-fallback,
+.sticker-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sel-box {
+  display: grid;
+  place-items: center;
+}

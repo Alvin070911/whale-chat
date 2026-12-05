@@ -280,7 +280,7 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
                 .background(Brush.linearGradient(listOf(WhaleColors.current.accent, WhaleColors.current.teal))),
             contentAlignment = Alignment.Center,
         ) {
-            Text("🐋", fontSize = 30.sp)
+            WhaleIcon(size = 34.dp, color = Color.White)
         }
         Spacer(Modifier.height(14.dp))
         Text("鲸聊", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = WhaleColors.current.text)
@@ -630,12 +630,13 @@ internal fun ChatScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "←",
-                            fontSize = 20.sp,
-                            color = WhaleColors.current.text,
-                            modifier = Modifier.clickable { infoOpen = false }.padding(end = 12.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clickable { infoOpen = false }
+                                .padding(end = 12.dp),
+                        ) {
+                            ChevronLeftIcon(size = 20.dp, color = WhaleColors.current.text)
+                        }
                         Text(if (isGroup) "群聊信息" else "聊天信息", fontSize = 16.sp, color = WhaleColors.current.text)
                     }
                     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -1068,14 +1069,15 @@ internal fun ChatScreen(
         var personaOpen by remember { mutableStateOf(false) }
         if (attachOpen) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-                val items = listOf(
-                    Triple("相册", "▣") { imagePicker.launch("image/*") },
-                    Triple("拍摄", "◎") { videoPicker.launch("video/*") },
-                    Triple("文件", "▤") { filePicker.launch("*/*") },
-                    Triple("表情包", "🙂") { stickerOpen = true },
-                    Triple("人设", "✎") { personaOpen = true },
-                    Triple("@提及", "@") { input = input + "@" },
-                    Triple("清空", "✕") { input = "" },
+                val iconColor = WhaleColors.current.text
+                val items: List<Triple<String, @Composable () -> Unit, () -> Unit>> = listOf(
+                    Triple("相册", { AlbumIcon(20.dp, iconColor) }) { imagePicker.launch("image/*") },
+                    Triple("拍摄", { CameraIcon(20.dp, iconColor) }) { videoPicker.launch("video/*") },
+                    Triple("文件", { FileIcon(20.dp, iconColor) }) { filePicker.launch("*/*") },
+                    Triple("表情包", { SmileIcon(20.dp, iconColor) }) { stickerOpen = true },
+                    Triple("人设", { PencilIcon(20.dp, iconColor) }) { personaOpen = true },
+                    Triple("@提及", { Text("@", fontSize = 17.sp, color = iconColor) }) { input = input + "@" },
+                    Triple("清空", { CloseIcon(18.dp, iconColor) }) { input = "" },
                 )
                 items.chunked(4).forEach { rowItems ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1089,7 +1091,7 @@ internal fun ChatScreen(
                                     .clickable { attachOpen = false; action() }
                                     .padding(vertical = 12.dp),
                             ) {
-                                Text(icon, fontSize = 18.sp, color = WhaleColors.current.text)
+                                icon()
                                 Spacer(Modifier.height(4.dp))
                                 Text(label, fontSize = 11.sp, color = WhaleColors.current.muted)
                             }
@@ -1305,14 +1307,14 @@ internal fun ChatScreen(
                 shape = RoundedCornerShape(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(
-                "🙂",
-                fontSize = 18.sp,
+            Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { emojiOpen = !emojiOpen }
                     .padding(horizontal = 5.dp, vertical = 2.dp),
-            )
+            ) {
+                SmileIcon(size = 22.dp, color = WhaleColors.current.muted)
+            }
             Icon(
                 painter = painterResource(R.drawable.ic_plus),
                 contentDescription = "更多",
@@ -1793,7 +1795,11 @@ private fun AvatarPickerChip(
                         .background(WhaleColors.current.panel),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (label == "大肥鱼") "🐳" else "💬", fontSize = 16.sp)
+                    if (label == "大肥鱼") {
+                        WhaleIcon(size = 18.dp, color = WhaleColors.current.text)
+                    } else {
+                        ChatIcon(size = 17.dp, color = WhaleColors.current.text)
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -1966,7 +1972,11 @@ private fun RowAvatar(
                 .background(if (ai) WhaleColors.current.ai else WhaleColors.current.surface2),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (ai) "🐳" else "💬", fontSize = 14.sp)
+            if (ai) {
+                WhaleIcon(size = core * 0.52f, color = Color.White)
+            } else {
+                ChatIcon(size = core * 0.5f, color = WhaleColors.current.text)
+            }
         }
         }
         PendantOverlay(
@@ -2101,11 +2111,13 @@ private fun MessageRow(
                 }
                 if (mine) {
                     Spacer(Modifier.width(4.dp))
-                    Text(
-                        statusGlyph(message.status),
-                        fontSize = 9.sp,
-                        color = if (message.status == "failed") WhaleColors.current.danger else WhaleColors.current.muted,
-                    )
+                    val statusColor =
+                        if (message.status == "failed") WhaleColors.current.danger else WhaleColors.current.muted
+                    if (message.status == "sent" || message.status == "delivered" || message.status == "read") {
+                        MessageStatusGlyph(message.status, statusColor)
+                    } else {
+                        Text(statusGlyph(message.status), fontSize = 9.sp, color = statusColor)
+                    }
                 }
                 if (mine && message.status == "failed") {
                     Spacer(Modifier.width(6.dp))
@@ -2283,7 +2295,9 @@ private fun ReasoningBox(text: String) {
                 modifier = Modifier.clickable { open = !open },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("🧠 思考过程", fontSize = 11.sp, color = WhaleColors.current.muted)
+                SparkIcon(size = 12.dp, color = WhaleColors.current.muted)
+                Spacer(Modifier.width(5.dp))
+                Text("思考过程", fontSize = 11.sp, color = WhaleColors.current.muted)
                 Spacer(Modifier.weight(1f))
                 Text(if (open) "▾" else "▸", fontSize = 11.sp, color = WhaleColors.current.muted)
             }
@@ -2346,7 +2360,11 @@ private fun FileBubble(
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (message.type == "video") "🎬" else "📄", fontSize = 22.sp)
+        if (message.type == "video") {
+            VideoIcon(size = 24.dp, color = WhaleColors.current.text)
+        } else {
+            FileIcon(size = 24.dp, color = WhaleColors.current.text)
+        }
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
@@ -2505,10 +2523,9 @@ private fun openFile(context: Context, file: File, mime: String) {
     }
 }
 
+/** 只有文字类状态还用字符；已发送/已送达/已读走 WhaleGlyphs 里的手绘图标。 */
 private fun statusGlyph(status: String): String = when (status) {
     "sending" -> "···"
-    "sent" -> "✓"
-    "delivered", "read" -> "✓✓"
     "failed" -> "发送失败"
     else -> ""
 }

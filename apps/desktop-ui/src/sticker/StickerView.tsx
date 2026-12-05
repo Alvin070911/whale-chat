@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { mediaUrl, tokenHeaders } from "../api";
 import { decodeSticker, STICKER_MIME } from "./format";
+import { WhaleLogo } from "../Icons";
 
 /**
  * 画一个表情包。
@@ -55,7 +56,12 @@ export function StickerView({ mediaId, size }: { mediaId: string; size?: number 
     };
   }, [mediaId]);
 
-  if (failed) return <span className="sticker-fallback">🐳</span>;
+  if (failed)
+    return (
+      <span className="sticker-fallback">
+        <WhaleLogo size={34} />
+      </span>
+    );
   if (!src) return <span className="sticker-placeholder" />;
   // 不传 size 就按原始比例显示（只加最大尺寸约束）
   return <img className="sticker-img" src={src} alt="表情包" style={size ? { width: size, height: size } : undefined} />;
