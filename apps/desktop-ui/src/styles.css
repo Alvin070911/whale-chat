@@ -1232,14 +1232,14 @@ html[data-theme="light"] .reasoning-head {
 
 /* ---------- 弹簧动效（阻尼比 1） ---------- */
 
-@keyframes bubble-in {
+@keyframes msg-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.96);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -1259,9 +1259,10 @@ html[data-theme="light"] .reasoning-head {
   to { opacity: 1; backdrop-filter: blur(8px); }
 }
 
-.msg-row,
-.msg-row.system {
-  animation: bubble-in 460ms var(--ease-spring) both;
+.msg-row.slide-in {
+  animation: msg-in 260ms var(--ease-enter) both;
+  /* 一轮来好几条时逐条错开，别糊成一片 */
+  animation-delay: var(--enter-delay, 0ms);
 }
 
 .dialog {
@@ -1293,9 +1294,14 @@ button:not(:disabled):active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .msg-row,
+  .msg-row.slide-in,
   .dialog,
-  .backdrop {
+  .backdrop,
+  .composer-panel,
+  .dot-typing i,
+  .conv-badge,
+  .rail-badge,
+  .badge {
     animation: none;
   }
   .messages-inner {
@@ -3096,4 +3102,107 @@ button:not(:disabled):active {
 .sel-box {
   display: grid;
   place-items: center;
+}
+
+
+/* ---------------- 动效：统一缓动 token + 新元素入场 ---------------- */
+/* 之前 var(--ease-spring) 这些变量根本没定义，等于所有弹簧动画都没生效 */
+:root {
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --ease-spring-soft: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-snappy: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --ease-spring-bouncy: cubic-bezier(0.34, 1.85, 0.4, 1);
+}
+
+/* 表情面板：从输入框方向长出来 */
+@keyframes panel-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.composer-panel {
+  transform-origin: 50% 100%;
+  animation: panel-in 200ms var(--ease-enter) both;
+}
+
+/* 正在输入：三点错峰跳，比一起闪更活 */
+@keyframes dot-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.dot-typing i {
+  animation: dot-bounce 1.15s ease-in-out infinite;
+}
+.dot-typing i:nth-child(1) { animation-delay: 0s; }
+.dot-typing i:nth-child(2) { animation-delay: 0.14s; }
+.dot-typing i:nth-child(3) { animation-delay: 0.28s; }
+
+/* 未读角标：出现时弹一下，不常驻脉动（会烦） */
+@keyframes badge-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  62% { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.conv-badge,
+.rail-badge,
+.badge {
+  animation: badge-pop 240ms var(--ease-spring-soft) both;
+}
+
+/* 消息工具条：悬停时轻轻上浮，不要突兀地闪出来 */
+.msg-meta {
+  transition: opacity 140ms ease, transform 140ms var(--ease-out);
+}
+.msg-row:hover .msg-meta {
+  transform: translateY(-1px);
+}
+
+/* 会话列表 hover：轻微右移 */
+.conv {
+  transition: transform 160ms var(--ease-out), background 140ms ease;
+}
+.conv:hover {
+  transform: translateX(2px);
+}
+
+/* 图片/贴纸加载完成时淡入，避免忽然跳出 */
+.msg-bubble img,
+.bubble img {
+  animation: img-in 220ms ease both;
+}
+@keyframes img-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+
+/* ---------------- 动效：卡片与列表的轻微悬浮 ---------------- */
+.space-card {
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 200ms ease,
+    box-shadow 200ms var(--ease-out);
+}
+.space-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+}
+
+.space-nav-item {
+  transition: background 140ms ease, transform 160ms var(--ease-out), border-color 140ms ease;
+}
+.space-nav-item:hover {
+  transform: translateX(2px);
+}
+
+/* 减少动效时不位移，只保留颜色变化 */
+@media (prefers-reduced-motion: reduce) {
+  .conv:hover,
+  .space-card:hover,
+  .space-nav-item:hover {
+    transform: none;
+  }
 }

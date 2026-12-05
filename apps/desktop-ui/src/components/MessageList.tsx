@@ -529,7 +529,8 @@ export default function MessageList({
               </div>
             );
           }
-          const entering = freshIds.includes(message.id) && message.sender !== "pc";
+          const freshIndex = freshIds.indexOf(message.id);
+          const entering = freshIndex >= 0 && message.sender !== "pc";
           const picked = selecting && (selected?.has(message.id) ?? false);
           return (
             <div key={message.id} style={{ display: "contents" }}>
@@ -545,6 +546,11 @@ export default function MessageList({
                   (picked ? " picked" : "")
                 }
                 data-mid={message.id}
+                style={
+                  entering
+                    ? ({ "--enter-delay": Math.min(freshIndex, 5) * 45 + "ms" } as React.CSSProperties)
+                    : undefined
+                }
               >
                 {selecting && (
                   <button

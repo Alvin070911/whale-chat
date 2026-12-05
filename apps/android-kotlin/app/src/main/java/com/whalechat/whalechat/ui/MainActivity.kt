@@ -959,28 +959,32 @@ internal fun ChatScreen(
         ) {
             val groupChat = conversations.firstOrNull { it.id == chatId }?.kind == "group"
             items(shown, key = { it.id }) { message ->
+                // 新消息插进来时别的条目平滑让位，而不是一跳
+                val animated = Modifier.animateItem()
                 val isNew = remember(message.id) { !seenIds.contains(message.id) }
                 SideEffect { seenIds.add(message.id) }
-                MessageRow(
-                    context = context,
-                    client = client,
-                    message = message,
-                    selecting = selecting,
-                    selected = selectedIds.contains(message.id),
-                    onStartSelect = {
-                        selecting = true
-                        selectedIds = setOf(message.id)
-                    },
-                    onToggleSelect = {
-                        selectedIds = if (selectedIds.contains(message.id)) selectedIds - message.id else selectedIds + message.id
-                    },
-                    group = groupChat,
-                    doc = decoState?.forSender(message.senderId, message.sender, client.prefs.deviceId),
-                    photoUrl = avatarUrlFor(decoState, message, client),
-                    reduced = reduced,
-                    animateEnter = isNew,
-                    hidden = flightGhost?.messageId == message.id,
-                )
+                Box(animated) {
+                    MessageRow(
+                        context = context,
+                        client = client,
+                        message = message,
+                        selecting = selecting,
+                        selected = selectedIds.contains(message.id),
+                        onStartSelect = {
+                            selecting = true
+                            selectedIds = setOf(message.id)
+                        },
+                        onToggleSelect = {
+                            selectedIds = if (selectedIds.contains(message.id)) selectedIds - message.id else selectedIds + message.id
+                        },
+                        group = groupChat,
+                        doc = decoState?.forSender(message.senderId, message.sender, client.prefs.deviceId),
+                        photoUrl = avatarUrlFor(decoState, message, client),
+                        reduced = reduced,
+                        animateEnter = isNew,
+                        hidden = flightGhost?.messageId == message.id,
+                    )
+                }
             }
             if (typing) {
                 item {
