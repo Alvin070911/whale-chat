@@ -15,8 +15,8 @@ android {
         applicationId = "com.whalechat.whalechat"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.4.0"
+        versionCode = 3
+        versionName = "0.8.0"
     }
 
     // 正式签名：keystore.properties 存在就用它，否则退回 debug 签名（方便本地调试）
