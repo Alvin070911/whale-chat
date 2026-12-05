@@ -471,7 +471,13 @@ ipcMain.handle("video:compress", (_event, payload: { path: string; maxHeight?: n
   // 新消息系统通知；点通知回到对应会话
   ipcMain.handle("notify:show", (_event, payload: { title: string; body: string; chatId: string }) => {
     if (!Notification.isSupported()) return false;
-    const notification = new Notification({ title: payload.title, body: payload.body, icon: iconPath() ?? undefined });
+    // silent：鲸聊不出任何提示音，只有视觉提醒
+    const notification = new Notification({
+      title: payload.title,
+      body: payload.body,
+      icon: iconPath() ?? undefined,
+      silent: true,
+    });
     notification.on("click", () => {
       win?.show();
       win?.focus();

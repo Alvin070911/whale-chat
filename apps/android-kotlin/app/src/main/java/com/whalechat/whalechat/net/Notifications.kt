@@ -36,16 +36,26 @@ object Notifications {
         return if (from <= to) current in from..to else current >= from || current <= to
     }
 
+    /** 鲸聊不出任何声音：新消息只亮屏、弹通知，不响不震。 */
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        val alreadySilent = existing != null &&
+            existing.importance <= NotificationManager.IMPORTANCE_LOW &&
+            existing.sound == null &&
+            !existing.shouldVibrate()
+        if (alreadySilent) return
+        // 渠道的声音设置建好就改不了，只能删了重建
+        if (existing != null) manager.deleteNotificationChannel(CHANNEL_ID)
         val channel = NotificationChannel(
             CHANNEL_ID,
             "新消息",
-            NotificationManager.IMPORTANCE_DEFAULT,
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "手机收到鲸聊消息时提醒"
-            enableVibration(true)
+            description = "手机收到鲸聊消息时提醒（静音、不震动）"
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
         }
         manager.createNotificationChannel(channel)
     }
