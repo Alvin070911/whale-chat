@@ -10,6 +10,9 @@ declare const __dirname: string;
 
 app.setName("WhaleChat");
 
+// 鲸聊不出任何声音：Chromium 这一层直接静音，页面里就算有音频也放不出来
+app.commandLine.appendSwitch("mute-audio");
+
 const API_PORT = Number(process.env.WHALE_API_PORT ?? 47802);
 const apiBase = "http://127.0.0.1:" + API_PORT;
 const isDev = process.env.WHALE_DEV === "1";
@@ -162,8 +165,11 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // 双保险：就算命令行开关没生效，这个窗口也永远静音
+      autoplayPolicy: "user-gesture-required",
     },
   });
+  win.webContents.setAudioMuted(true);
 
   if (isDev) {
     win.loadURL("http://localhost:5174").catch(() => undefined);
@@ -468,20 +474,9 @@ ipcMain.handle("video:compress", (_event, payload: { path: string; maxHeight?: n
     }
   });
 
-  // 新消息提醒：只闪任务栏，不弹系统通知——系统通知在 Windows 上会带「噔噔」提示音，
-  // 而且系统通知的音效不受 Electron silent 控制（各版本表现不一致），干脆不用。
-  ipcMain.handle("notify:show", (_event, payload: { title: string; body: string; chatId: string }) => {
-    void payload;
-    if (win && !win.isFocused()) {
-      win.flashFrame(true);
-      const stop = () => {
-        win?.flashFrame(false);
-      };
-      win.once("focus", stop);
-      setTimeout(stop, 15000);
-    }
-    return true;
-  });
+  // 新消息提醒：什么都不弹。Windows 的系统通知自带「噔噔」提示音，闪任务栏也可能被系统
+  // 关联提示音，索性全部去掉——未读角标和托盘图标已经能看出来。
+  ipcMain.handle("notify:show", () => true);
 
   ipcMain.handle("update:check", async (_event, feedUrl: string) => {
     try {
