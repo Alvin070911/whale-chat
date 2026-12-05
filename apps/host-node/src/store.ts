@@ -70,6 +70,15 @@ export interface CustomDecoRow {
   createdAt: number;
 }
 
+/** 日记：一天一篇，日期是 YYYY-MM-DD（本地时区）。 */
+export interface DiaryRow {
+  date: string;
+  text: string;
+  mood: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 function parseMembers(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw || "[]");
@@ -270,6 +279,16 @@ CREATE TABLE IF NOT EXISTS moment_comments (
         updated_at INTEGER NOT NULL
       );
     `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS diaries (
+        date TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        mood TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+    db.exec("CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(date);");
     return new MessageStore(db, dbPath);
   }
 
@@ -458,6 +477,51 @@ CREATE TABLE IF NOT EXISTS moment_comments (
 
   removeSticker(id: string): void {
     this.db.prepare("DELETE FROM stickers WHERE id = ?").run(id);
+  }
+
+  /** 日记：一天一篇，按日期倒序取。 */
+  listDiaries(limit = 120): DiaryRow[] {
+    const rows = this.db
+      .prepare("SELECT date, text, mood, created_at, updated_at FROM diaries ORDER BY date DESC LIMIT ?")
+      .all(limit) as { date: string; text: string; mood: string; created_at: number; updated_at: number }[];
+    return rows.map((row) => ({
+      date: row.date,
+      text: row.text,
+      mood: row.mood,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  getDiary(date: string): DiaryRow | null {
+    const row = this.db
+      .prepare("SELECT date, text, mood, created_at, updated_at FROM diaries WHERE date = ?")
+      .get(date) as { date: string; text: string; mood: string; created_at: number; updated_at: number } | undefined;
+    if (!row) return null;
+    return {
+      date: row.date,
+      text: row.text,
+      mood: row.mood,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  saveDiary(date: string, body: string, mood = ""): DiaryRow {
+    const now = Date.now();
+    const existing = this.getDiary(date);
+    this.db
+      .prepare(
+        "INSERT INTO diaries(date, text, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?) " +
+          "ON CONFLICT(date) DO UPDATE SET text = excluded.text, mood = excluded.mood, updated_at = excluded.updated_at",
+      )
+      .run(date, body, mood, existing?.createdAt ?? now, now);
+    return this.getDiary(date) as DiaryRow;
+  }
+
+  removeDiary(date: string): boolean {
+    const info = this.db.prepare("DELETE FROM diaries WHERE date = ?").run(date);
+    return Number(info.changes) > 0;
   }
 
   /** 用户上传的自定义装饰（内置条目之外）。 */

@@ -304,6 +304,28 @@ export class HostService extends EventEmitter {
     return exists;
   }
 
+  /** 日记：AI 每天一篇，桌面「日记」页读，插件写。 */
+  listDiaries(limit = 120) {
+    return this.store.listDiaries(limit);
+  }
+
+  getDiary(date: string) {
+    return this.store.getDiary(date);
+  }
+
+  saveDiary(date: string, body: string, mood = "") {
+    const diary = this.store.saveDiary(date, body, mood);
+    this.publish("diary");
+    log(this.paths, "日记已更新 " + date + "（" + body.length + " 字）");
+    return diary;
+  }
+
+  removeDiary(date: string): boolean {
+    const ok = this.store.removeDiary(date);
+    if (ok) this.publish("diary");
+    return ok;
+  }
+
   /** 行为层旋钮：设置页里的滑块存这儿，插件通过 GET /behavior 读。 */
   behaviorPrefs(): Record<string, number> {
     const ai = (this.prefs.ai ?? {}) as Record<string, unknown>;

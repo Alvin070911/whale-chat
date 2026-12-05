@@ -6,6 +6,7 @@ import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } fr
 import QRCode from "qrcode";
 import SpaceView, { NotifyPanel } from "./components/SpaceView";
 import SpaceHome from "./components/SpaceHome";
+import DiaryPage, { DiaryIndex } from "./components/DiaryPage";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
 import { ChatBackground } from "./deco/ChatBackground";
@@ -56,6 +57,8 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [conversations, setConversations] = useState<ConversationInfo[]>([]);
   const [messages, setMessages] = useState<WhaleMessage[]>([]);
+  /** 日记页：左边点日期，右边定位那一天 */
+  const [diaryDate, setDiaryDate] = useState<string | null>(null);
   const [latest, setLatest] = useState<Record<string, WhaleMessage>>({});
   /** 删消息后合并刷新状态，别一条一个请求 */
   const deleteTimer = useRef<number | null>(null);
@@ -297,6 +300,7 @@ export default function App() {
     if (shot === "deco") { setTab("settings"); setShotTab("deco"); }
     if (shot === "group") void selectChat("group:buERwg");
     if (shot === "space") setTab("moments");
+    if (shot === "diary") setTab("diary");
     if (shot === "persona") setPersonaOpen(true);
     if (shot === "select") setSelecting(true);
     if (shot === "ai") { setTab("settings"); setShotTab("ai"); }
@@ -466,6 +470,9 @@ export default function App() {
           break;
         case "deco":
           void loadDeco();
+          break;
+        case "diary":
+          setRefreshKey((value) => value + 1);
           break;
         case "pairing":
           setPairing((data as unknown as { pairing: PairingState | null }).pairing);
@@ -695,6 +702,8 @@ export default function App() {
               onSelect={setMomentId}
               refreshKey={refreshKey}
             />
+          ) : tab === "diary" ? (
+            <DiaryIndex selected={diaryDate} onSelect={setDiaryDate} refreshKey={refreshKey} />
           ) : (
             <MeEntries
               avatarUrl={avatarUrlOf("pc", avatars)}
@@ -1053,6 +1062,15 @@ export default function App() {
               );
             })()}
           </div>
+        )}
+
+        {tab === "diary" && (
+          <DiaryPage
+            refreshKey={refreshKey}
+            selected={diaryDate}
+            onSelect={setDiaryDate}
+            onToast={showToast}
+          />
         )}
 
         {tab === "moments" && (

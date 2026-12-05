@@ -183,6 +183,13 @@ export const api = {
     }),
   stickers: () =>
     request<{ stickers: { id: string; name: string; mediaId: string }[] }>("/stickers").then((data) => data.stickers ?? []),
+  /** 日记：一天一篇，AI 写，这里只读。 */
+  diaries: (limit = 120) =>
+    request<{ diaries: { date: string; text: string; mood: string; createdAt: number; updatedAt: number }[] }>(
+      "/diaries?limit=" + limit,
+    ).then((data) => data.diaries ?? []),
+  removeDiary: (date: string) =>
+    request<{ ok: boolean }>("/diaries?date=" + encodeURIComponent(date), { method: "DELETE" }),
   storageStats: () => request<{
     mediaCount: number;
     mediaBytes: number;

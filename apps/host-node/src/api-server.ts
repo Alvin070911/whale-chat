@@ -5,6 +5,14 @@ import { MessagePayload, WhaleMessage, messageToJson } from "@whale/protocol";
 import { HostService } from "./host.js";
 import { readBody } from "./media-server.js";
 
+/** 本地日期（YYYY-MM-DD）：日记按天存，用本机时区算。 */
+function localDate(offsetDays = 0): string {
+  const now = new Date();
+  now.setDate(now.getDate() + offsetDays);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+}
+
 /** 47802：只给本机 UI / DSH 插件用的 HTTP API，只绑 127.0.0.1。 */
 export class LocalApiServer {
   private server: Server | null = null;
@@ -270,6 +278,38 @@ export class LocalApiServer {
       if (request.method === "DELETE") {
         const id = url.searchParams.get("id") ?? "";
         this.json(response, 200, { ok: this.host.removeSticker(id) });
+        return;
+      }
+    }
+
+    // ---- 日记（AI 每天一篇；插件写，桌面读） ----
+    if (route === "/diaries") {
+      if (request.method === "GET") {
+        const date = (url.searchParams.get("date") ?? "").trim();
+        if (date) {
+          this.json(response, 200, { diary: this.host.getDiary(date) });
+          return;
+        }
+        const limit = Number(url.searchParams.get("limit") ?? 120) || 120;
+        this.json(response, 200, { diaries: this.host.listDiaries(limit) });
+        return;
+      }
+      if (request.method === "POST") {
+        const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
+        const text = typeof body.text === "string" ? body.text.trim() : "";
+        if (!text) {
+          this.json(response, 400, { error: "text 不能为空" });
+          return;
+        }
+        const requested = typeof body.date === "string" ? body.date.trim() : "";
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : localDate();
+        const mood = typeof body.mood === "string" ? body.mood.trim() : "";
+        this.json(response, 200, { ok: true, diary: this.host.saveDiary(date, text, mood) });
+        return;
+      }
+      if (request.method === "DELETE") {
+        const date = (url.searchParams.get("date") ?? "").trim();
+        this.json(response, 200, { ok: this.host.removeDiary(date) });
         return;
       }
     }

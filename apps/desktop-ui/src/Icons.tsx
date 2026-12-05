@@ -358,3 +358,12 @@ export const ThumbUpIcon = (p: IconProps) => (
     <path d="M6.6 20h9.5a2 2 0 0 0 2-1.7l1.1-5.8a2 2 0 0 0-2-2.4h-3.8l.7-3.3A2.2 2.2 0 0 0 12 4.2l-5.4 6.4" />
   </svg>
 );
+/** 日记本：功能图标，替代 emoji。 */
+export const BookIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M5 4.5h9.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3v-12z" />
+    <path d="M5 16.5a3 3 0 0 1 3-3h9.5" />
+    <path d="M8.5 8h6" />
+    <path d="M8.5 11h4.5" />
+  </svg>
+);

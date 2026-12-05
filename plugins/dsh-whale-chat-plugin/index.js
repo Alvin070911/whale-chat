@@ -98,6 +98,71 @@ function textOfContent(content) {
   return out;
 }
 
+/** 本地日期 YYYY-MM-DD（日记按天存）。 */
+export function localDate(now = new Date(), offsetDays = 0) {
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+  const pad = (value) => String(value).padStart(2, '0');
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+/**
+ * 从一句话里认出提到的是哪几天：今天/昨天/前天/上周三/12月3日/2026-12-03。
+ * 认不出来就返回空数组，不瞎猜。
+ */
+export function diaryDateCandidates(text, now = new Date()) {
+  const source = String(text ?? '');
+  const found = new Set();
+  const add = (offsetDays) => found.add(localDate(now, offsetDays));
+
+  if (/今天|今日|今儿|今早|今晚/.test(source)) add(0);
+  if (/昨天|昨日|昨儿|昨晚/.test(source)) add(-1);
+  if (/大前天/.test(source)) add(-3);
+  else if (/前天|前晚/.test(source)) add(-2);
+
+  const weekMap = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+  const week = source.match(/(上|这|本)?(?:周|星期|礼拜)([一二三四五六日天])/);
+  if (week) {
+    const target = weekMap[week[2]];
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const back = (today.getDay() - target + 7) % 7;
+    const offset = -(back + (week[1] === '上' ? 7 : 0));
+    add(offset);
+  }
+
+  const monthDay = source.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+  if (monthDay) {
+    const month = Number(monthDay[1]);
+    const day = Number(monthDay[2]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const date = new Date(now.getFullYear(), month - 1, day);
+      if (date.getMonth() === month - 1) found.add(localDate(date));
+    }
+  }
+
+  const full = source.match(/(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/);
+  if (full) {
+    const date = new Date(Number(full[1]), Number(full[2]) - 1, Number(full[3]));
+    if (!Number.isNaN(date.getTime())) found.add(localDate(date));
+  }
+
+  return [...found].sort();
+}
+
+/** 日记注入块：把那天的日记原文给模型，提醒它别编。 */
+export function diaryBlock(diaries) {
+  const items = (diaries ?? []).filter((item) => item && item.text);
+  if (items.length === 0) return '';
+  const lines = items.map((item) => {
+    const [year, month, day] = item.date.split('-').map(Number);
+    const label = year + '年' + month + '月' + day + '日';
+    return '【' + label + '的日记】\n' + item.text;
+  });
+  return (
+    lines.join('\n\n') +
+    '\n（这是你自己那天写的日记。对方提到那天的事，就用里面的细节回应，别编造日记里没有的事。）'
+  );
+}
+
 /**
  * 这一轮该不该说话。
  * 模型想不出该接什么、或者对方只是收尾（晚安→晚安→晚安），就只回 [Skip]，
@@ -334,6 +399,11 @@ function start(ctx, config = {}) {
   }
 
   const pollMs = Math.max(500, Number(config.pollMs ?? 2000));
+  /** 每天几点写日记（本地时间） */
+  const diaryHour = Math.min(23, Math.max(0, Number(config.diaryHour ?? 22)));
+  const diaryMinute = Math.min(59, Math.max(0, Number(config.diaryMinute ?? 30)));
+  /** 日记写完之后通知界面刷新用 */
+  let diaryTimer = null;
   // 发言格式：一轮最多几条、单条最多几个字、条与条之间隔多久
   const maxBubbles = Number(config.maxBubbles ?? 3);
   const maxChars = Number(config.maxChars ?? 30);
@@ -845,6 +915,116 @@ function start(ctx, config = {}) {
     }
   }
 
+  /** 读某一天的日记；没有就返回 null。 */
+  async function fetchDiary(date) {
+    try {
+      const response = await apiFetch(api + '/diaries?date=' + encodeURIComponent(date));
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data?.diary ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 写日记：主机按天存，同一天再写会覆盖。 */
+  async function postDiary(date, text) {
+    const body = String(text ?? '').trim();
+    if (!body) return null;
+    try {
+      const response = await apiFetch(api + '/diaries', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ date, text: body, sender: 'dsh' }),
+      });
+      if (!response.ok) {
+        logLine('写日记失败：HTTP ' + response.status);
+        return null;
+      }
+      const data = await response.json();
+      logLine('日记写好了：' + date + '（' + body.length + ' 字）');
+      return data?.diary ?? null;
+    } catch (error) {
+      logLine('写日记失败：' + String(error));
+      return null;
+    }
+  }
+
+  /** 对方提到某天时，把那天的日记捞出来塞进 prompt。 */
+  async function diaryContext(userText) {
+    const dates = diaryDateCandidates(userText);
+    if (dates.length === 0) return '';
+    const found = [];
+    for (const date of dates.slice(0, 3)) {
+      const diary = await fetchDiary(date);
+      if (diary?.text) found.push(diary);
+    }
+    return diaryBlock(found);
+  }
+
+  /** 让模型写今天的日记（只在还没写过时调用）。 */
+  async function writeDiaryNow() {
+    const date = localDate();
+    if (await fetchDiary(date)) return false;
+    const chat = chatMeta.get('ai:default') ?? { id: 'ai:default', kind: 'ai', title: '大肥鱼' };
+    const sessionId = await ensureSession(chat);
+    const bucket = { text: '', done: false };
+    turns.set(sessionId, bucket);
+    try {
+      await ctx.sessionController.prompt(
+        {
+          requestId: 'diary-' + Date.now().toString(36),
+          sessionId,
+          mode: 'queue',
+          content: [
+            {
+              type: 'text',
+              text:
+                '今天要结束了。写一篇今天的日记：第一人称，60~120 字，写今天的心情、做了什么、遇到的事、吃了什么这类日常。\n' +
+                '只写日记正文：不要称呼主人、不要解释、不要写日期、不要加 [日记] 或任何标记。对方看不到这篇日记。',
+            },
+          ],
+          clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
+        new AbortController().signal,
+      );
+      const deadline = Date.now() + turnTimeoutMs;
+      while (!bucket.done && Date.now() < deadline) await sleep(200);
+      const raw = String(bucket.text ?? '').trim();
+      if (!raw) {
+        logLine('日记没写出来：模型没有返回文本');
+        return false;
+      }
+      const cleaned = formatOutgoing(raw, { maxBubbles: 8, maxChars: 200 }).join('\n');
+      return Boolean(await postDiary(date, cleaned));
+    } catch (error) {
+      logLine('写日记失败：' + String(error));
+      return false;
+    } finally {
+      turns.delete(sessionId);
+    }
+  }
+
+  /** 每天到点写一篇；启动时如果已经过点又没写，补一篇。 */
+  function scheduleDiary() {
+    if (diaryTimer) clearTimeout(diaryTimer);
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), diaryHour, diaryMinute, 0, 0);
+    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+    const delay = next.getTime() - now.getTime();
+    diaryTimer = setTimeout(async () => {
+      try {
+        await writeDiaryNow();
+      } catch (error) {
+        logLine('定时写日记失败：' + String(error));
+      } finally {
+        scheduleDiary();
+      }
+    }, delay);
+    if (typeof diaryTimer.unref === 'function') diaryTimer.unref();
+    logLine('下次写日记：' + next.toLocaleString());
+  }
+
   // 主机上存的人格优先：设置页改完马上生效，不用动 yml
   async function fetchPersona() {
     try {
@@ -887,6 +1067,8 @@ function start(ctx, config = {}) {
     const names = await fetchStickerNames();
     const stickerLine = stickerContextLine(names);
     const replyLine = replyRuleLine();
+    // 对方提到某一天，就把那天的日记一起给模型
+    const diaryLine = await diaryContext(content);
     const failureLine = stickerFailureLine(lastStickerFailure);
     lastStickerFailure = '';
     const sessionId = await ensureSession(chat);
@@ -905,6 +1087,7 @@ function start(ctx, config = {}) {
                 (created ? persona + '\n\n' : '') +
                 (failureLine ? failureLine + '\n' : '') +
                 (replyLine ? replyLine + '\n' : '') +
+                (diaryLine ? diaryLine + '\n\n' : '') +
                 (stickerLine ? stickerLine + '\n' : '') +
                 '主人说：\n' + content,
             },
@@ -919,6 +1102,17 @@ function start(ctx, config = {}) {
       if (!bucket.text.trim()) {
         logLine('这一轮没有收到文本：' + sessionId);
         return;
+      }
+      // 模型自己写日记：正文存进日记本，不当聊天消息发出去
+      const diaryAt = bucket.text.indexOf('[日记]');
+      if (diaryAt >= 0) {
+        const body = bucket.text.slice(diaryAt + 4).trim();
+        const before = bucket.text.slice(0, diaryAt).trim();
+        if (body) {
+          await postDiary(localDate(), body);
+          if (before) await reply(chat.id, before);
+          return;
+        }
       }
       // 模型决定这轮不说话：什么都不发
       if (shouldSkipReply(bucket.text)) {
@@ -1219,5 +1413,12 @@ function start(ctx, config = {}) {
 
   void streamLoop();
   void proactiveLoop();
+  // 日记：先补今天的（如果已经过点又没写），再排明天的
+  scheduleDiary();
+  setTimeout(() => {
+    const now = new Date();
+    const passed = now.getHours() > diaryHour || (now.getHours() === diaryHour && now.getMinutes() >= diaryMinute);
+    if (passed) void writeDiaryNow();
+  }, 15000);
   logLine('鲸聊插件已启动，插件端口=' + api + '（SSE /plugin/events）');
 }
