@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync , rmSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -468,22 +468,18 @@ ipcMain.handle("video:compress", (_event, payload: { path: string; maxHeight?: n
     }
   });
 
-  // 新消息系统通知；点通知回到对应会话
+  // 新消息提醒：只闪任务栏，不弹系统通知——系统通知在 Windows 上会带「噔噔」提示音，
+  // 而且系统通知的音效不受 Electron silent 控制（各版本表现不一致），干脆不用。
   ipcMain.handle("notify:show", (_event, payload: { title: string; body: string; chatId: string }) => {
-    if (!Notification.isSupported()) return false;
-    // silent：鲸聊不出任何提示音，只有视觉提醒
-    const notification = new Notification({
-      title: payload.title,
-      body: payload.body,
-      icon: iconPath() ?? undefined,
-      silent: true,
-    });
-    notification.on("click", () => {
-      win?.show();
-      win?.focus();
-      win?.webContents.send("notify:open", payload.chatId);
-    });
-    notification.show();
+    void payload;
+    if (win && !win.isFocused()) {
+      win.flashFrame(true);
+      const stop = () => {
+        win?.flashFrame(false);
+      };
+      win.once("focus", stop);
+      setTimeout(stop, 15000);
+    }
     return true;
   });
 
