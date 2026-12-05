@@ -57,6 +57,8 @@ export default function App() {
   const [conversations, setConversations] = useState<ConversationInfo[]>([]);
   const [messages, setMessages] = useState<WhaleMessage[]>([]);
   const [latest, setLatest] = useState<Record<string, WhaleMessage>>({});
+  /** 删消息后合并刷新状态，别一条一个请求 */
+  const deleteTimer = useRef<number | null>(null);
   const [typing, setTyping] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({});
   const [pairing, setPairing] = useState<PairingState | null>(null);
@@ -426,6 +428,18 @@ export default function App() {
         case "message-delete": {
           const payload = data as unknown as { id: string };
           setMessages((current) => current.filter((item) => item.id !== payload.id));
+          setLatest((current) => {
+            // 删掉的正好是预览那条：先把预览摘掉，稍后整份状态会重新拉一次
+            const stale = Object.keys(current).find((key) => current[key]?.id === payload.id);
+            if (!stale) return current;
+            const copy = { ...current };
+            delete copy[stale];
+            return copy;
+          });
+          if (deleteTimer.current) window.clearTimeout(deleteTimer.current);
+          deleteTimer.current = window.setTimeout(() => {
+            void api.state().then(applySnapshot).catch(() => undefined);
+          }, 260);
           break;
         }
         case "message-edit": {
