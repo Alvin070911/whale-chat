@@ -70,13 +70,43 @@ export interface CustomDecoRow {
   createdAt: number;
 }
 
-/** 日记：一天一篇，日期是 YYYY-MM-DD（本地时区）。 */
+/** 日记里的一个附件（图片 / 表情包 / 文件）。 */
+export interface DiaryMedia {
+  mediaId: string;
+  kind: "image" | "sticker" | "file" | "video";
+  name?: string;
+  size?: number;
+}
+
+/** 日记：两个人各写各的，一天可以有多条。 */
 export interface DiaryRow {
+  id: string;
   date: string;
+  author: "dsh" | "pc" | string;
   text: string;
-  mood: string;
+  media: DiaryMedia[];
   createdAt: number;
-  updatedAt: number;
+}
+
+/** diaries 行 → 对象；media 是 JSON，坏数据当空数组。 */
+function diaryRow(row: { id: string; date: string; author: string; text: string; media: string; created_at: number }): DiaryRow {
+  let media: DiaryMedia[] = [];
+  try {
+    const parsed = JSON.parse(row.media || "[]");
+    if (Array.isArray(parsed)) {
+      media = parsed.filter((item) => item && typeof item.mediaId === "string");
+    }
+  } catch {
+    media = [];
+  }
+  return {
+    id: row.id,
+    date: row.date,
+    author: row.author === "pc" ? "pc" : "dsh",
+    text: row.text,
+    media,
+    createdAt: row.created_at,
+  };
 }
 
 function parseMembers(raw: string): string[] {
@@ -279,13 +309,34 @@ CREATE TABLE IF NOT EXISTS moment_comments (
         updated_at INTEGER NOT NULL
       );
     `);
+    // 老版本一天只能一篇（date 主键）；新版按作者分开写，先把老表迁过来
+    const diaryColumns = (db.prepare("PRAGMA table_info(diaries)").all() as { name: string }[]).map((row) => row.name);
+    if (diaryColumns.length > 0 && !diaryColumns.includes("id")) {
+      db.exec("ALTER TABLE diaries RENAME TO diaries_legacy;");
+      db.exec(`
+        CREATE TABLE diaries (
+          id TEXT PRIMARY KEY,
+          date TEXT NOT NULL,
+          author TEXT NOT NULL DEFAULT 'dsh',
+          text TEXT NOT NULL,
+          media TEXT NOT NULL DEFAULT '[]',
+          created_at INTEGER NOT NULL
+        );
+      `);
+      db.exec(
+        "INSERT INTO diaries(id, date, author, text, media, created_at) " +
+          "SELECT 'diary_' || date, date, 'dsh', text, '[]', created_at FROM diaries_legacy",
+      );
+      db.exec("DROP TABLE diaries_legacy;");
+    }
     db.exec(`
       CREATE TABLE IF NOT EXISTS diaries (
-        date TEXT PRIMARY KEY,
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        author TEXT NOT NULL DEFAULT 'dsh',
         text TEXT NOT NULL,
-        mood TEXT NOT NULL DEFAULT '',
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        media TEXT NOT NULL DEFAULT '[]',
+        created_at INTEGER NOT NULL
       );
     `);
     db.exec("CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(date);");
@@ -479,48 +530,38 @@ CREATE TABLE IF NOT EXISTS moment_comments (
     this.db.prepare("DELETE FROM stickers WHERE id = ?").run(id);
   }
 
-  /** 日记：一天一篇，按日期倒序取。 */
-  listDiaries(limit = 120): DiaryRow[] {
+  /** 日记：按时间倒序取，两个人写的都在里面。 */
+  listDiaries(limit = 200): DiaryRow[] {
     const rows = this.db
-      .prepare("SELECT date, text, mood, created_at, updated_at FROM diaries ORDER BY date DESC LIMIT ?")
-      .all(limit) as { date: string; text: string; mood: string; created_at: number; updated_at: number }[];
-    return rows.map((row) => ({
-      date: row.date,
-      text: row.text,
-      mood: row.mood,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+      .prepare("SELECT id, date, author, text, media, created_at FROM diaries ORDER BY date DESC, created_at DESC LIMIT ?")
+      .all(limit) as { id: string; date: string; author: string; text: string; media: string; created_at: number }[];
+    return rows.map(diaryRow);
   }
 
-  getDiary(date: string): DiaryRow | null {
+  /** 某一天的所有日记（两个人的都算）。 */
+  diariesOfDate(date: string): DiaryRow[] {
+    const rows = this.db
+      .prepare("SELECT id, date, author, text, media, created_at FROM diaries WHERE date = ? ORDER BY created_at ASC")
+      .all(date) as { id: string; date: string; author: string; text: string; media: string; created_at: number }[];
+    return rows.map(diaryRow);
+  }
+
+  getDiary(id: string): DiaryRow | null {
     const row = this.db
-      .prepare("SELECT date, text, mood, created_at, updated_at FROM diaries WHERE date = ?")
-      .get(date) as { date: string; text: string; mood: string; created_at: number; updated_at: number } | undefined;
-    if (!row) return null;
-    return {
-      date: row.date,
-      text: row.text,
-      mood: row.mood,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
+      .prepare("SELECT id, date, author, text, media, created_at FROM diaries WHERE id = ?")
+      .get(id) as { id: string; date: string; author: string; text: string; media: string; created_at: number } | undefined;
+    return row ? diaryRow(row) : null;
   }
 
-  saveDiary(date: string, body: string, mood = ""): DiaryRow {
-    const now = Date.now();
-    const existing = this.getDiary(date);
+  addDiary(row: { id: string; date: string; author: string; text: string; media: DiaryMedia[]; createdAt: number }): DiaryRow {
     this.db
-      .prepare(
-        "INSERT INTO diaries(date, text, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?) " +
-          "ON CONFLICT(date) DO UPDATE SET text = excluded.text, mood = excluded.mood, updated_at = excluded.updated_at",
-      )
-      .run(date, body, mood, existing?.createdAt ?? now, now);
-    return this.getDiary(date) as DiaryRow;
+      .prepare("INSERT INTO diaries(id, date, author, text, media, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(row.id, row.date, row.author, row.text, JSON.stringify(row.media ?? []), row.createdAt);
+    return this.getDiary(row.id) as DiaryRow;
   }
 
-  removeDiary(date: string): boolean {
-    const info = this.db.prepare("DELETE FROM diaries WHERE date = ?").run(date);
+  removeDiary(id: string): boolean {
+    const info = this.db.prepare("DELETE FROM diaries WHERE id = ?").run(id);
     return Number(info.changes) > 0;
   }
 

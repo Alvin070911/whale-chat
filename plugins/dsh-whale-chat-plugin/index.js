@@ -148,14 +148,36 @@ export function diaryDateCandidates(text, now = new Date()) {
   return [...found].sort();
 }
 
-/** 日记注入块：把那天的日记原文给模型，提醒它别编。 */
+/**
+ * 日记里也能配图：抽出 [表情:名字] 和 [图:提示词]，剩下的才是正文。
+ * 后面会把表情包和生成的图作为附件一起存进日记。
+ */
+export function extractDiaryMedia(raw) {
+  const source = String(raw ?? '');
+  const stickers = [];
+  const images = [];
+  const rest = source
+    .replace(/\[(?:表情|表情包|sticker)[:：]\s*([^\]]+)\]/gi, (_all, name) => {
+      stickers.push(String(name).trim());
+      return '';
+    })
+    .replace(/\[(?:图|画)[:：]\s*([^\]]+)\]/gi, (_all, prompt) => {
+      images.push(String(prompt).trim());
+      return '';
+    })
+    .trim();
+  return { text: rest, stickers: stickers.filter(Boolean), images: images.filter(Boolean) };
+}
+
+/** 日记注入块：把那天的日记原文给模型（两个人的都算），提醒它别编。 */
 export function diaryBlock(diaries) {
   const items = (diaries ?? []).filter((item) => item && item.text);
   if (items.length === 0) return '';
   const lines = items.map((item) => {
     const [year, month, day] = item.date.split('-').map(Number);
     const label = year + '年' + month + '月' + day + '日';
-    return '【' + label + '的日记】\n' + item.text;
+    const who = item.author === 'pc' ? '主人写的' : '你写的';
+    return '【' + label + '的日记 · ' + who + '】\n' + item.text;
   });
   return (
     lines.join('\n\n') +
@@ -890,13 +912,27 @@ function start(ctx, config = {}) {
     }
   }
 
+  /** 按名字找表情包（日记配图也用得上）。 */
+  async function findSticker(name) {
+    try {
+      const response = await apiFetch(api + '/stickers');
+      if (!response.ok) return null;
+      const data = await response.json();
+      const list = data.stickers ?? [];
+      return (
+        list.find((item) => item.name === name) ??
+        list.find((item) => item.name.includes(name) || name.includes(item.name)) ??
+        null
+      );
+    } catch {
+      return null;
+    }
+  }
+
   /** 按名字发表情包。 */
   async function sendStickerByName(chatId, name) {
     try {
-      const response = await apiFetch(api + '/stickers');
-      const data = await response.json();
-      const hit = (data.stickers ?? []).find((item) => item.name === name) ??
-        (data.stickers ?? []).find((item) => item.name.includes(name) || name.includes(item.name));
+      const hit = await findSticker(name);
       if (!hit) {
         logLine('没有这个表情包：' + name);
         // 让下一轮告诉模型：这张已经删了，别再用
@@ -915,27 +951,33 @@ function start(ctx, config = {}) {
     }
   }
 
-  /** 读某一天的日记；没有就返回 null。 */
-  async function fetchDiary(date) {
+  /** 读某一天的日记（两个人的都在里面）。 */
+  async function fetchDiaries(date) {
     try {
       const response = await apiFetch(api + '/diaries?date=' + encodeURIComponent(date));
-      if (!response.ok) return null;
+      if (!response.ok) return [];
       const data = await response.json();
-      return data?.diary ?? null;
+      return Array.isArray(data?.diaries) ? data.diaries : [];
     } catch {
-      return null;
+      return [];
     }
   }
 
-  /** 写日记：主机按天存，同一天再写会覆盖。 */
-  async function postDiary(date, text) {
+  /** 今天写过没有：写过就不再自动补。 */
+  async function hasDiaryToday() {
+    const list = await fetchDiaries(localDate());
+    return list.some((item) => item.author !== 'pc');
+  }
+
+  /** 写日记：可以带附件（表情包 / 生成的图 / 文件）。 */
+  async function postDiary(date, text, media = []) {
     const body = String(text ?? '').trim();
-    if (!body) return null;
+    if (!body && media.length === 0) return null;
     try {
       const response = await apiFetch(api + '/diaries', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ date, text: body, sender: 'dsh' }),
+        body: JSON.stringify({ date, text: body, media, author: 'dsh' }),
       });
       if (!response.ok) {
         logLine('写日记失败：HTTP ' + response.status);
@@ -950,22 +992,47 @@ function start(ctx, config = {}) {
     }
   }
 
-  /** 对方提到某天时，把那天的日记捞出来塞进 prompt。 */
+  /** 对方提到某天时，把那天的日记（两个人的）捞出来塞进 prompt。 */
   async function diaryContext(userText) {
     const dates = diaryDateCandidates(userText);
     if (dates.length === 0) return '';
     const found = [];
     for (const date of dates.slice(0, 3)) {
-      const diary = await fetchDiary(date);
-      if (diary?.text) found.push(diary);
+      for (const diary of await fetchDiaries(date)) {
+        if (diary?.text) found.push(diary);
+      }
     }
     return diaryBlock(found);
+  }
+
+  /** 日记里的 [表情:] / [图:] → 真的附件。 */
+  async function diaryMediaFrom(raw) {
+    const parsed = extractDiaryMedia(raw);
+    const media = [];
+    for (const name of parsed.stickers.slice(0, 3)) {
+      const hit = await findSticker(name);
+      if (hit) media.push({ mediaId: hit.mediaId, kind: 'sticker', name: hit.name });
+    }
+    for (const prompt of parsed.images.slice(0, 2)) {
+      try {
+        const { tmpdir } = process.getBuiltinModule('node:os');
+        const { join } = process.getBuiltinModule('node:path');
+        const file = join(tmpdir(), 'whale-diary-' + Date.now() + '.jpg');
+        if (await makeImage(prompt, file)) {
+          const uploaded = await uploadFile(file);
+          media.push({ mediaId: uploaded.id, kind: 'image', name: prompt.slice(0, 24), size: uploaded.size });
+        }
+      } catch (error) {
+        logLine('日记配图失败：' + String(error));
+      }
+    }
+    return { text: parsed.text, media };
   }
 
   /** 让模型写今天的日记（只在还没写过时调用）。 */
   async function writeDiaryNow() {
     const date = localDate();
-    if (await fetchDiary(date)) return false;
+    if (await hasDiaryToday()) return false;
     const chat = chatMeta.get('ai:default') ?? { id: 'ai:default', kind: 'ai', title: '大肥鱼' };
     const sessionId = await ensureSession(chat);
     const bucket = { text: '', done: false };
@@ -981,7 +1048,8 @@ function start(ctx, config = {}) {
               type: 'text',
               text:
                 '今天要结束了。写一篇今天的日记：第一人称，60~120 字，写今天的心情、做了什么、遇到的事、吃了什么这类日常。\n' +
-                '只写日记正文：不要称呼主人、不要解释、不要写日期、不要加 [日记] 或任何标记。对方看不到这篇日记。',
+                '只写日记正文：不要称呼主人、不要解释、不要写日期、不要加 [日记] 或任何标记。对方看不到这篇日记。\n' +
+                '想配图可以在正文后面加 [表情:名字]（表情包）或 [图:一句话描述]（现画一张），最多各 2 个，不配也行。',
             },
           ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -995,8 +1063,9 @@ function start(ctx, config = {}) {
         logLine('日记没写出来：模型没有返回文本');
         return false;
       }
-      const cleaned = formatOutgoing(raw, { maxBubbles: 8, maxChars: 200 }).join('\n');
-      return Boolean(await postDiary(date, cleaned));
+      const withMedia = await diaryMediaFrom(raw);
+      const cleaned = formatOutgoing(withMedia.text, { maxBubbles: 8, maxChars: 200 }).join('\n');
+      return Boolean(await postDiary(date, cleaned, withMedia.media));
     } catch (error) {
       logLine('写日记失败：' + String(error));
       return false;
@@ -1109,7 +1178,9 @@ function start(ctx, config = {}) {
         const body = bucket.text.slice(diaryAt + 4).trim();
         const before = bucket.text.slice(0, diaryAt).trim();
         if (body) {
-          await postDiary(localDate(), body);
+          const withMedia = await diaryMediaFrom(body);
+          const cleaned = formatOutgoing(withMedia.text, { maxBubbles: 8, maxChars: 200 }).join('\n');
+          await postDiary(localDate(), cleaned, withMedia.media);
           if (before) await reply(chat.id, before);
           return;
         }

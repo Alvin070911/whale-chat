@@ -45,7 +45,14 @@ import {
   normalizeSelection,
   resolveDecoDir,
 } from "./deco-catalog.js";
-import type { CustomDecoRow } from "./store.js";
+import type { CustomDecoRow, DiaryMedia } from "./store.js";
+
+/** 本地日期 YYYY-MM-DD（日记按天存）。 */
+function localDate(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+}
 import { loadIdentity } from "./identity.js";
 import { MediaHttpServer } from "./media-server.js";
 import { LocalApiServer } from "./api-server.js";
@@ -304,24 +311,33 @@ export class HostService extends EventEmitter {
     return exists;
   }
 
-  /** 日记：AI 每天一篇，桌面「日记」页读，插件写。 */
-  listDiaries(limit = 120) {
+  /** 日记：两个人各写各的，桌面「日记」页读写，插件也能写。 */
+  listDiaries(limit = 200) {
     return this.store.listDiaries(limit);
   }
 
-  getDiary(date: string) {
-    return this.store.getDiary(date);
+  diariesOfDate(date: string) {
+    return this.store.diariesOfDate(date);
   }
 
-  saveDiary(date: string, body: string, mood = "") {
-    const diary = this.store.saveDiary(date, body, mood);
+  addDiary(input: { date?: string; author?: string; text: string; media?: DiaryMedia[] }) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "") ? (input.date as string) : localDate();
+    const author = input.author === "pc" ? "pc" : "dsh";
+    const diary = this.store.addDiary({
+      id: "d_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+      date,
+      author,
+      text: input.text,
+      media: input.media ?? [],
+      createdAt: Date.now(),
+    });
     this.publish("diary");
-    log(this.paths, "日记已更新 " + date + "（" + body.length + " 字）");
+    log(this.paths, "日记 +1 " + date + " by " + author + "（" + input.text.length + " 字/" + (input.media?.length ?? 0) + " 个附件）");
     return diary;
   }
 
-  removeDiary(date: string): boolean {
-    const ok = this.store.removeDiary(date);
+  removeDiary(id: string): boolean {
+    const ok = this.store.removeDiary(id);
     if (ok) this.publish("diary");
     return ok;
   }

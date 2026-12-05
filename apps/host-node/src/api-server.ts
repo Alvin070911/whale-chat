@@ -282,34 +282,49 @@ export class LocalApiServer {
       }
     }
 
-    // ---- 日记（AI 每天一篇；插件写，桌面读） ----
+    // ---- 日记（两个人各写各的；插件和桌面都能写） ----
     if (route === "/diaries") {
       if (request.method === "GET") {
         const date = (url.searchParams.get("date") ?? "").trim();
-        if (date) {
-          this.json(response, 200, { diary: this.host.getDiary(date) });
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          this.json(response, 200, { diaries: this.host.diariesOfDate(date) });
           return;
         }
-        const limit = Number(url.searchParams.get("limit") ?? 120) || 120;
+        const limit = Number(url.searchParams.get("limit") ?? 200) || 200;
         this.json(response, 200, { diaries: this.host.listDiaries(limit) });
         return;
       }
       if (request.method === "POST") {
         const body = JSON.parse((await readBody(request)).toString("utf8")) as Record<string, unknown>;
         const text = typeof body.text === "string" ? body.text.trim() : "";
-        if (!text) {
-          this.json(response, 400, { error: "text 不能为空" });
+        const media = Array.isArray(body.media)
+          ? (body.media as Record<string, unknown>[])
+              .filter((item) => item && typeof item.mediaId === "string")
+              .map((item) => ({
+                mediaId: String(item.mediaId),
+                kind:
+                  item.kind === "sticker" || item.kind === "file" || item.kind === "video"
+                    ? (item.kind as "sticker" | "file" | "video")
+                    : ("image" as const),
+                name: typeof item.name === "string" ? item.name : undefined,
+                size: Number(item.size ?? 0) || undefined,
+              }))
+          : [];
+        if (!text && media.length === 0) {
+          this.json(response, 400, { error: "text 为空且没有附件" });
           return;
         }
-        const requested = typeof body.date === "string" ? body.date.trim() : "";
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : localDate();
-        const mood = typeof body.mood === "string" ? body.mood.trim() : "";
-        this.json(response, 200, { ok: true, diary: this.host.saveDiary(date, text, mood) });
+        const author = body.author === "pc" || body.sender === "pc" ? "pc" : "dsh";
+        const date = typeof body.date === "string" ? body.date.trim() : "";
+        this.json(response, 200, {
+          ok: true,
+          diary: this.host.addDiary({ date, author, text, media }),
+        });
         return;
       }
       if (request.method === "DELETE") {
-        const date = (url.searchParams.get("date") ?? "").trim();
-        this.json(response, 200, { ok: this.host.removeDiary(date) });
+        const id = (url.searchParams.get("id") ?? "").trim();
+        this.json(response, 200, { ok: this.host.removeDiary(id) });
         return;
       }
     }

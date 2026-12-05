@@ -183,13 +183,17 @@ export const api = {
     }),
   stickers: () =>
     request<{ stickers: { id: string; name: string; mediaId: string }[] }>("/stickers").then((data) => data.stickers ?? []),
-  /** 日记：一天一篇，AI 写，这里只读。 */
-  diaries: (limit = 120) =>
-    request<{ diaries: { date: string; text: string; mood: string; createdAt: number; updatedAt: number }[] }>(
-      "/diaries?limit=" + limit,
-    ).then((data) => data.diaries ?? []),
-  removeDiary: (date: string) =>
-    request<{ ok: boolean }>("/diaries?date=" + encodeURIComponent(date), { method: "DELETE" }),
+  /** 日记：两个人各写各的，可带图片/表情包/文件。 */
+  diaries: (limit = 200) =>
+    request<{ diaries: DiaryEntry[] }>("/diaries?limit=" + limit).then((data) => data.diaries ?? []),
+  addDiary: (entry: { text: string; date?: string; media?: DiaryMedia[]; author?: "pc" | "dsh" }) =>
+    request<{ diary: DiaryEntry }>("/diaries", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...entry, author: entry.author ?? "pc" }),
+    }).then((data) => data.diary),
+  removeDiary: (id: string) =>
+    request<{ ok: boolean }>("/diaries?id=" + encodeURIComponent(id), { method: "DELETE" }),
   storageStats: () => request<{
     mediaCount: number;
     mediaBytes: number;
@@ -278,6 +282,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ owner, mediaId }),
     }),
+};
+
+export type DiaryMedia = {
+  mediaId: string;
+  kind: "image" | "sticker" | "file" | "video";
+  name?: string;
+  size?: number;
+};
+
+export type DiaryEntry = {
+  id: string;
+  date: string;
+  author: "dsh" | "pc" | string;
+  text: string;
+  media: DiaryMedia[];
+  createdAt: number;
 };
 
 export function mediaUrl(mediaId: string): string {
