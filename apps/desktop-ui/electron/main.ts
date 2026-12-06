@@ -9,9 +9,9 @@ import path from "node:path";
 declare const __dirname: string;
 
 app.setName("WhaleChat");
-
-// 鲸聊不出任何声音：Chromium 这一层直接静音，页面里就算有音频也放不出来
-app.commandLine.appendSwitch("mute-audio");
+// 注意：不要再加 --mute-audio 或 setAudioMuted(true)。
+// 语音消息要靠渲染进程出声，整窗静音会把语音一起闷掉；
+// 「噔噔」提示音的来源是系统通知，已经在 notify:show 里彻底不发了。
 
 const API_PORT = Number(process.env.WHALE_API_PORT ?? 47802);
 const apiBase = "http://127.0.0.1:" + API_PORT;
@@ -165,11 +165,10 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      // 双保险：就算命令行开关没生效，这个窗口也永远静音
+      // 语音要点一下才播，不能自动出声
       autoplayPolicy: "user-gesture-required",
     },
   });
-  win.webContents.setAudioMuted(true);
 
   if (isDev) {
     win.loadURL("http://localhost:5174").catch(() => undefined);
