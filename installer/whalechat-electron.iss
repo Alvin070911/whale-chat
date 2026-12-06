@@ -2,7 +2,7 @@
 ; 编译：ISCC.exe installer\whalechat-electron.iss（npm run package 会自动调用）
 
 #define MyAppName "鲸聊 WhaleChat"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.8.0"
 #define MyAppPublisher "Alvin"
 #define MyAppExeName "WhaleChat.exe"
 #define MyAppId "8F3C1B62-5A4D-4E19-9B21-7C5E2D0A4F31"
@@ -46,7 +46,6 @@ Source: "..\build\WhaleChat-win32-x64\*"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{group}\{#MyAppName} · DSH 桥"; Filename: "{app}\resources\plugins\dsh-whale-chat\start-bridge.cmd"; WorkingDir: "{app}\resources\plugins\dsh-whale-chat"
 
 [Run]
 ; 防火墙规则不在安装时加（安装器是普通权限，netsh 会失败弹窗），
