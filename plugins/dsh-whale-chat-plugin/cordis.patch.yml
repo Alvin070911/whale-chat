@@ -19,11 +19,11 @@
         proactiveMinGapMs: 3600000   # 两次主动之间至少 1 小时
         proactiveIdleMs: 2700000     # 安静 45 分钟以上才考虑主动
         showReasoning: true
-        # 语音引擎：edge（快，8 个中文音色）| gptsovits（流萤克隆音色，CPU 上一句约 2 分钟）
-        ttsEngine: 'edge'
-        voiceName: 'zh-CN-XiaoxiaoNeural'
-        edgeTtsPython: ''  # 需要 edge-tts 时填自己的 python 路径
-        gptApi: 'http://127.0.0.1:9880'
+        # ---- 语音：走 dsh-dfy-voice 插件注册的 dfy_voice 工具（yu1 大肥鱼音色）----
+        dfyVoiceMode: 'rvc'   # rvc 快（十几秒到一分钟）/ gpt 质量更好但 CPU 上很慢
+        dfyVoiceId: ''        # 留空用该模式的默认音色；可填 yu01、yu01-gpt 等
+        dfyVoiceTimeoutMs: 600000
+        edgeTtsPython: ''     # 唱歌（demucs 分人声）用的 python，跟语音合成无关
         # 画图：pollinations 免 key；off 只用本地卡片
         imageSource: 'pollinations'
         imageWidth: 768

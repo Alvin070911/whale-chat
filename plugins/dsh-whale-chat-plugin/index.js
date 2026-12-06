@@ -98,6 +98,18 @@ function textOfContent(content) {
   return out;
 }
 
+/** dfy_voice 的返回值 → 鲸聊要的语音文件信息；不合格返回 null。 */
+export function voiceFromSynthesize(data, exists = () => true) {
+  const file = typeof data?.file === 'string' ? data.file : '';
+  if (!file || !exists(file)) return null;
+  return {
+    file,
+    mime: 'audio/wav',
+    sampleRate: Number(data.sampleRate) || (data.mode === 'gpt' ? 48000 : 40000),
+    durationMs: Number(data.duration) ? Math.round(Number(data.duration) * 1000) : 0,
+  };
+}
+
 /** 本地日期 YYYY-MM-DD（日记按天存）。 */
 export function localDate(now = new Date(), offsetDays = 0) {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
@@ -454,12 +466,33 @@ function start(ctx, config = {}) {
   const imageWidth = Number(config.imageWidth ?? 768);
   const imageHeight = Number(config.imageHeight ?? 768);
   const imageSource = String(config.imageSource ?? 'pollinations');
-  // 语音引擎：gptsovits（流萤音色克隆，慢）/ edge（快）
-  const ttsEngine = String(config.ttsEngine ?? 'edge');
-  const gptApi = String(config.gptApi ?? 'http://127.0.0.1:9880').replace(/\/$/, '');
-  const gptRef = String(
-    config.gptRef ?? DEFAULT_GPT_REF,
-  );
+  // 语音：用 dsh-dfy-voice 插件注册的 dfy_voice 工具（自己的 yu1 大肥鱼音色）
+  const dfyVoiceMode = String(config.dfyVoiceMode ?? 'rvc'); // rvc 快 / gpt 质量好但慢
+  const dfyVoiceId = String(config.dfyVoiceId ?? '');
+  const dfyVoiceTimeoutMs = Math.max(30000, Number(config.dfyVoiceTimeoutMs ?? 600000));
+  /** dsh-dfy-voice 注册的工具；插件先起/后起都能接上 */
+  let dfyVoiceTool = null;
+  function adoptDfyTool(tools) {
+    try {
+      const tool = tools?.get?.('dfy_voice') ?? null;
+      if (tool?.execute) {
+        dfyVoiceTool = tool;
+        logLine('已接上 dsh-dfy-voice');
+      }
+    } catch (error) {
+      logLine('取 dfy_voice 工具失败：' + String(error));
+    }
+  }
+  try {
+    adoptDfyTool(ctx.get?.('tools') ?? ctx.tools);
+  } catch {
+    // 还没注册，下面 inject 再试
+  }
+  try {
+    ctx.inject?.(['tools'], (toolsCtx) => adoptDfyTool(toolsCtx?.tools));
+  } catch (error) {
+    logLine('注入 tools 失败：' + String(error));
+  }
 
   const sessions = new Map(); // chatId -> sessionId
   const seqs = new Map(); // chatId -> 已处理到的 seq
@@ -574,24 +607,29 @@ function start(ctx, config = {}) {
     });
   }
 
-  /** edge-tts 合成 mp3；失败返回 false 让调用方退回 SAPI。 */
-  async function edgeTtsFile(text, file) {
-    const result = await runPython([
-      '-m',
-      'edge_tts',
-      '--voice',
-      voiceName,
-      '--text',
-      String(text),
-      '--write-media',
-      file,
-    ]);
-    if (!result.ok) {
-      logLine('edge-tts 失败：' + (result.error || '').slice(0, 120));
-      return false;
+  /** 调 dsh-dfy-voice 的 dfy_voice 工具合成一句；拿不到文件就返回 null。 */
+  async function dfySynthesize(text) {
+    const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
+    if (!tool?.execute) {
+      logLine('dfy_voice 工具不可用，跳过语音');
+      return null;
     }
-    const { existsSync, statSync } = process.getBuiltinModule('node:fs');
-    return existsSync(file) && statSync(file).size > 1024;
+    try {
+      const data = await tool.execute(
+        {
+          action: 'synthesize',
+          text: String(text),
+          mode: dfyVoiceMode,
+          voice: dfyVoiceId || undefined,
+          format: 'wav',
+        },
+        { signal: AbortSignal.timeout(dfyVoiceTimeoutMs) },
+      );
+      return voiceFromSynthesize(data);
+    } catch (error) {
+      logLine('dfy-voice 合成失败：' + String(error));
+      return null;
+    }
   }
 
   /** 本地音频文件 → demucs 分离 → 写进唱歌缓存，之后按名字就能复用。 */
@@ -652,49 +690,22 @@ function start(ctx, config = {}) {
     }
   }
 
-  /** 本地 GPT-SoVITS（流萤音色）。CPU 上很慢，一句要一两分钟。 */
-  async function gptTtsFile(text, file) {
-    const { writeFileSync } = process.getBuiltinModule('node:fs');
-    try {
-      const response = await apiFetch(gptApi + '/tts', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          text: String(text),
-          text_lang: 'zh',
-          ref_audio_path: gptRef,
-          prompt_text: '',
-          prompt_lang: 'zh',
-          media_type: 'wav',
-          streaming_mode: false,
-        }),
-        signal: AbortSignal.timeout(300000),
-      });
-      if (!response.ok) {
-        logLine('GPT-SoVITS 失败：' + (await response.text()).slice(0, 120));
-        return false;
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length < 4096) return false;
-      writeFileSync(file, bytes);
-      return true;
-    } catch (error) {
-      logLine('GPT-SoVITS 连不上：' + String(error));
-      return false;
-    }
+  /** 语音时长：优先用合成返回的时长，否则按 WAV 采样率估算。 */
+  function voiceDurationMs(made, bytes) {
+    if (made?.durationMs > 0) return made.durationMs;
+    const rate = Number(made?.sampleRate) || 40000;
+    return Math.max(300, Math.round(((bytes - 44) / (rate * 2)) * 1000));
   }
 
-  /** 统一语音入口：按配置选引擎，失败逐级退回。 */
+  /** 统一语音入口：走 dsh-dfy-voice（yu1 大肥鱼音色）。 */
   async function makeVoice(text, baseName) {
-    const { tmpdir } = process.getBuiltinModule('node:os');
-    const { join } = process.getBuiltinModule('node:path');
-    if (ttsEngine === 'gptsovits') {
-      const wav = join(tmpdir(), baseName + '.wav');
-      if (await gptTtsFile(text, wav)) return { file: wav, mime: 'audio/wav', sampleRate: 48000 };
+    void baseName;
+    const made = await dfySynthesize(text);
+    if (!made) {
+      logLine('语音没做出来（dfy-voice 没返回音频）');
+      return null;
     }
-    const mp3 = join(tmpdir(), baseName + '.mp3');
-    if (await edgeTtsFile(text, mp3)) return { file: mp3, mime: 'audio/mpeg', sampleRate: 0 };
-    return null;
+    return made;
   }
 
   /** Pollinations 免费生图（不用 key）；失败返回 false 让调用方退回本地卡片。 */
@@ -762,28 +773,12 @@ function start(ctx, config = {}) {
     if (voice) {
       const text = voice[1].trim();
       const made = await makeVoice(text, 'whale-tts-' + Date.now());
-      if (made) {
-        const media = await uploadFile(made.file);
-        media.durationMs =
-          made.mime === 'audio/wav'
-            ? Math.round(((media.size - 44) / 96000) * 1000)
-            : Math.round(((media.size * 8) / 48000) * 1000);
-        await sendMedia(chatId, media, 'voice');
+      if (!made) {
+        await reply(chatId, '语音没做出来，等一下再试');
         return true;
       }
-      const file = join(tmpdir(), 'whale-tts-' + Date.now() + '.wav');
-      const ok = await runPowerShell(
-        [
-          'Add-Type -AssemblyName System.Speech',
-          '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-          "$s.SetOutputToWaveFile('" + file.replace(/'/g, "''") + "')",
-          "$s.Speak('" + text.replace(/'/g, "''") + "')",
-          '$s.Dispose()',
-        ].join('; '),
-      );
-      if (!ok) return false;
-      const media = await uploadFile(file);
-      media.durationMs = Math.round((media.size - 44) / 88200 * 1000);
+      const media = await uploadFile(made.file);
+      media.durationMs = voiceDurationMs(made, media.size);
       await sendMedia(chatId, media, 'voice');
       return true;
     }
@@ -1199,10 +1194,7 @@ function start(ctx, config = {}) {
           const made = await makeVoice(line, 'whale-tts-' + Date.now());
           if (made) {
             const media = await uploadFile(made.file);
-            media.durationMs =
-              made.mime === 'audio/wav'
-                ? Math.round(((media.size - 44) / 96000) * 1000)
-                : Math.round(((media.size * 8) / 48000) * 1000);
+            media.durationMs = voiceDurationMs(made, media.size);
             await sendMedia(chat.id, media, 'voice');
             continue;
           }
