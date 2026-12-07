@@ -79,6 +79,12 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // 自定义扫码页：CameraX 取景 + ZXing 解码（1.4.2 与本地缓存一致，离线可编）
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("io.github.webrtc-sdk:android:144.7559.15")
     // 视频发送前压缩（硬件编码，比实时快）
     implementation("androidx.media3:media3-transformer:1.5.1")

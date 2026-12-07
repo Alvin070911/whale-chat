@@ -251,9 +251,8 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
     var host by remember { mutableStateOf(client.prefs.host) }
     val context = LocalContext.current
 
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val contents = result.contents
-        if (contents.isNullOrEmpty()) return@rememberLauncherForActivityResult
+    var scanOpen by remember { mutableStateOf(false) }
+    fun acceptCode(contents: String) {
         try {
             client.pair(PairingPayload.parse(contents))
         } catch (exception: Exception) {
@@ -265,6 +264,7 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
         if (status == ClientStatus.Connected) onConnected()
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -294,14 +294,7 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
         Spacer(Modifier.height(34.dp))
 
         BigButton(text = "扫码配对", primary = true) {
-            val options = ScanOptions().apply {
-                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                setPrompt("对准电脑上的配对二维码")
-                setBeepEnabled(false)
-                // 锁定为当前屏幕方向：手机竖着拿，扫码界面就是竖屏
-                setOrientationLocked(true)
-            }
-            scanner.launch(options)
+            scanOpen = true
         }
 
         Spacer(Modifier.height(18.dp))
@@ -345,6 +338,17 @@ private fun ConnectScreen(client: WhaleClient, onConnected: () -> Unit) {
         if (!error.isNullOrEmpty()) {
             Spacer(Modifier.height(16.dp))
             Text(error ?: "", color = WhaleColors.current.danger, fontSize = 12.sp)
+        }
+    }
+
+        if (scanOpen) {
+            ScanScreen(
+                onClose = { scanOpen = false },
+                onResult = { contents ->
+                    scanOpen = false
+                    acceptCode(contents)
+                },
+            )
         }
     }
 }
