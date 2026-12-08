@@ -511,8 +511,8 @@ function start(ctx, config = {}) {
   const asrApiKey = String(config.asrApiKey ?? process.env.WHALE_ASR_KEY ?? '');
   const asrApiUrl = String(config.asrApiUrl ?? 'https://api.siliconflow.cn/v1/audio/transcriptions');
   const asrApiModel = String(config.asrApiModel ?? 'FunAudioLLM/SenseVoiceSmall');
-  // 主人发语音时，回复要不要也录一条语音：off = 只回文字，mirror = 文字 + 语音
-  const voiceReplyMode = String(config.voiceReplyMode ?? 'mirror');
+  // 主人发语音时，回复要不要也录一条语音：off = 只回文字（默认），mirror = 文字 + 语音
+  const voiceReplyMode = String(config.voiceReplyMode ?? 'off');
   // 音频文件先挂起等主人的问题，多久没下文就给个回执
   const audioHoldMs = Math.max(20000, Number(config.audioHoldMs ?? 90000));
   /** dsh-dfy-voice 注册的工具；插件先起/后起都能接上 */

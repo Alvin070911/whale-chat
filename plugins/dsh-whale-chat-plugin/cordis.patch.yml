@@ -35,8 +35,8 @@
         asrApiKey: ''
         asrApiUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions'
         asrApiModel: 'FunAudioLLM/SenseVoiceSmall'
-        # 主人发语音时回复要不要也发一条语音：off = 只回文字，mirror = 文字 + 语音
-        voiceReplyMode: 'mirror'
+        # 主人发语音时回复要不要也发一条语音：off = 只回文字（默认），mirror = 文字 + 语音
+        voiceReplyMode: 'off'
         # 画图：pollinations 免 key；off 只用本地卡片
         imageSource: 'pollinations'
         imageWidth: 768
