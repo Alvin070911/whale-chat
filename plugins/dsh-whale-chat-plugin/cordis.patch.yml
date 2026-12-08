@@ -24,6 +24,19 @@
         dfyVoiceId: ''        # 留空用该模式的默认音色；可填 yu01、yu01-gpt 等
         dfyVoiceTimeoutMs: 600000
         edgeTtsPython: ''     # 唱歌（demucs 分人声）用的 python，跟语音合成无关
+        # ---- 语音转写（听懂主人发的语音 / 音频文件）----
+        asrEnabled: true
+        asrLanguage: 'zh'
+        # 本地 faster-whisper（asr/setup.mjs 装到 ~/.whale-asr）；装好就走本地，不花钱
+        asrPython: ''          # 留空 = ~/.whale-asr/venv/Scripts/python.exe
+        asrModelDir: ''        # 留空 = ~/.whale-asr/models/faster-whisper-small
+        asrTimeoutMs: 120000
+        # 没装本地模型时的退路：硅基流动 SenseVoice
+        asrApiKey: ''
+        asrApiUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions'
+        asrApiModel: 'FunAudioLLM/SenseVoiceSmall'
+        # 主人发语音时回复要不要也发一条语音：off = 只回文字，mirror = 文字 + 语音
+        voiceReplyMode: 'mirror'
         # 画图：pollinations 免 key；off 只用本地卡片
         imageSource: 'pollinations'
         imageWidth: 768
