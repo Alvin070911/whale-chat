@@ -3545,3 +3545,98 @@ button:not(:disabled):active {
   box-shadow: var(--shadow);
 }
 .backdrop { display: grid; place-items: center; }
+
+/* ---------- 输入框上面的长任务进度（翻唱：分离 → 换声 → 混音） ---------- */
+.task-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 14px 0;
+}
+
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  animation: task-in 220ms var(--ease-out) both;
+}
+
+.task-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.task-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.task-label {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-track {
+  position: relative;
+  height: 4px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.task-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7ad0ff));
+  transition: width 700ms var(--ease-out);
+}
+
+.task-row.done .task-icon { color: #3ecf8e; }
+.task-row.done .task-fill { background: #3ecf8e; }
+.task-row.failed .task-icon { color: var(--danger); }
+.task-row.failed .task-fill { background: var(--danger); }
+
+/* 进度不确定（换声阶段没有百分比）：来回扫一条 */
+.task-track.indet .task-fill {
+  width: 38%;
+  animation: task-sweep 1.35s ease-in-out infinite;
+}
+
+@keyframes task-sweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(330%); }
+}
+
+@keyframes task-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-row { animation: none; }
+  .task-track.indet .task-fill { animation: none; width: 100%; opacity: 0.5; }
+}

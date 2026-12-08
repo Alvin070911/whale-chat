@@ -159,6 +159,32 @@ export class LocalApiServer {
       return;
     }
 
+    // 长任务进度（翻唱这种要几分钟的）：插件上报，界面在输入框上面显示进度条
+    if (request.method === "POST" && route === "/task") {
+      const body = await this.body(request);
+      const id = typeof body.id === "string" ? body.id.slice(0, 80) : "";
+      const chatId = typeof body.chatId === "string" ? body.chatId.slice(0, 80) : "";
+      if (!id || !chatId) {
+        this.json(response, 400, { error: "id 和 chatId 必填" });
+        return;
+      }
+      const status =
+        body.status === "done" || body.status === "failed" ? (body.status as "done" | "failed") : "running";
+      const task = this.host.setTask({
+        id,
+        chatId,
+        kind: typeof body.kind === "string" ? body.kind : undefined,
+        stage: typeof body.stage === "string" ? body.stage : undefined,
+        label: typeof body.label === "string" ? body.label : undefined,
+        percent: typeof body.percent === "number" ? body.percent : undefined,
+        status,
+        note: typeof body.note === "string" ? body.note : undefined,
+        startedAt: typeof body.startedAt === "number" ? body.startedAt : undefined,
+      });
+      this.json(response, 200, { ok: true, task });
+      return;
+    }
+
     if (request.method === "GET" && route === "/plugin/events") {
       response.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",

@@ -1629,6 +1629,7 @@ export class HostService extends EventEmitter {
 
   snapshot(): Record<string, unknown> {
     return {
+      tasks: this.tasksSnapshot(),
       health: this.health(),
       conversations: this.sortedConversations(),
       messages: this.messages.map(messageToJson),
@@ -1649,6 +1650,66 @@ export class HostService extends EventEmitter {
         self: this.decorationDoc("pc"),
         peer: this.decorationDoc(this.peer?.deviceId ?? "mobile"),
       },
+    };
+  }
+
+  /** 长任务进度（翻唱 / 分离 / 换声…）：界面在输入框上面显示一个进度条。 */
+  private readonly tasks = new Map<string, HostTask>();
+
+  /** 插件上报进度：同一个 id 反复调用就是更新。 */
+  setTask(input: Partial<HostTask> & { id: string; chatId: string }): HostTask {
+    const now = Date.now();
+    const prev = this.tasks.get(input.id);
+    const task: HostTask = {
+      id: input.id,
+      chatId: input.chatId,
+      kind: input.kind ?? prev?.kind ?? "task",
+      stage: input.stage ?? prev?.stage ?? "running",
+      label: input.label ?? prev?.label ?? "处理中",
+      percent: clampPercent(input.percent ?? prev?.percent ?? -1),
+      status: input.status ?? prev?.status ?? "running",
+      note: input.note ?? prev?.note,
+      // 插件可能比界面先知道开始时间（翻唱跑了好一会儿界面才刷新）
+      startedAt: prev?.startedAt ?? (Number(input.startedAt) > 0 ? Number(input.startedAt) : now),
+      updatedAt: now,
+    };
+    this.tasks.set(task.id, task);
+    this.publish("task", { task: this.taskJson(task) });
+    if (task.status !== "running") {
+      // 收尾的任务留 8 秒，让界面能看到「完成」，然后自己消失
+      const doneAt = now;
+      const timer = setTimeout(() => {
+        const current = this.tasks.get(task.id);
+        if (!current || current.updatedAt !== doneAt) return;
+        this.tasks.delete(task.id);
+        this.publish("task", { removed: task.id });
+      }, 8000);
+      timer.unref?.();
+    }
+    return task;
+  }
+
+  tasksSnapshot(): Array<ReturnType<HostService["taskJson"]>> {
+    const now = Date.now();
+    for (const [id, task] of this.tasks) {
+      // 10 分钟没更新的当场作废，别留一条卡住的进度条
+      if (now - task.updatedAt > 10 * 60 * 1000) this.tasks.delete(id);
+    }
+    return [...this.tasks.values()].sort((a, b) => a.startedAt - b.startedAt).map((task) => this.taskJson(task));
+  }
+
+  private taskJson(task: HostTask): Record<string, unknown> {
+    return {
+      id: task.id,
+      chatId: task.chatId,
+      kind: task.kind,
+      stage: task.stage,
+      label: task.label,
+      percent: task.percent,
+      status: task.status,
+      ...(task.note ? { note: task.note } : {}),
+      startedAt: task.startedAt,
+      updatedAt: task.updatedAt,
     };
   }
 
@@ -1694,4 +1755,25 @@ export function lanAddress(): string | null {
   }
   const preferred = candidates.find((c) => /wi-?fi|wlan|以太网|ethernet/i.test(c.name));
   return (preferred ?? candidates[0])?.address ?? null;
+}
+
+/** 长任务进度条（翻唱这类几分钟起步的活）。 */
+export interface HostTask {
+  id: string;
+  chatId: string;
+  kind: string;
+  stage: string;
+  label: string;
+  /** 0~100；-1 表示进度不确定（只显示动效） */
+  percent: number;
+  status: "running" | "done" | "failed";
+  note?: string;
+  startedAt: number;
+  updatedAt: number;
+}
+
+function clampPercent(value: number): number {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return -1;
+  return Math.min(100, Math.round(number));
 }

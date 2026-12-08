@@ -26,6 +26,13 @@
 - 转写环境一键装：`node plugins/dsh-whale-chat-plugin/asr/setup.mjs`（装到 ~/.whale-asr，约 500MB 含模型）
 
 
+### 界面 · 翻唱进度条
+- 输入框上面新增一条**任务进度**：说「翻唱」之后显示 `翻唱 · 分离人声 63%` + 进度条 + 已用时间；
+  换声阶段没有百分比，改成来回扫的动效；做完变绿显示「完成」，失败变红显示「失败」
+- 进度是**真数据**：插件读 dfy-voice 的日志（`cover uvr separate NN%` / `uvr done` / `cover done`），
+  不是按时间瞎估的
+- 音频文件改成落盘到 `~/.dsh/whale-chat-inbox`，DSH 重启后说「翻唱」/「重试」还能接着用
+- 翻唱被 DSH 重启掐断时不再甩 `TypeError: fetch failed`，改成说人话，并且说「重试」会重来
 ### 语音 · 修的 bug
 - **听不见**：`asrPython` / `asrModelDir` 在配置里是空字符串，被当成「空路径」→ 转写整个跳过，
   插件 1 秒内就回「没听清，你再说一遍？」。现在空值回落默认路径，并且 ASR 没装好时日志会写清三个路径

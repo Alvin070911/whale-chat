@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, mediaUrl, setApiBase, subscribe , setApiToken } from "./api";
-import type { ConversationInfo, Health, PairingState, Prefs, State, WhaleMessage } from "./types";
+import type { ConversationInfo, Health, PairingState, Prefs, State, TaskInfo, WhaleMessage } from "./types";
 import { Shell, type Tab } from "./components/Shell";
 import { ContactList, ConversationList, MeEntries, MomentDetail, MomentList } from "./components/Panes";
 import QRCode from "qrcode";
@@ -9,6 +9,7 @@ import SpaceHome from "./components/SpaceHome";
 import DiaryPage, { DiaryIndex } from "./components/DiaryPage";
 import MessageList from "./components/MessageList";
 import Composer from "./components/Composer";
+import { TaskBar } from "./components/TaskBar";
 import { ChatBackground } from "./deco/ChatBackground";
 import { normalizeDecoDoc, type DecoCatalog, type DecorationDoc, type DecoSelection } from "./deco/model";
 import { avatarOwnerOf, avatarUrlOf, cropSquareJpeg } from "./deco/avatar";
@@ -227,7 +228,10 @@ export default function App() {
     recentDeleteTimer.current = window.setTimeout(() => setRecentDelete(null), 10_000);
   }, []);
 
+  const [tasks, setTasks] = useState<TaskInfo[]>([]);
+
   const applySnapshot = useCallback((snapshot: State) => {
+    setTasks(snapshot.tasks ?? []);
     setHealth(snapshot.health);
     setConversations(snapshot.conversations);
     setPrefs(snapshot.prefs ?? {});
@@ -474,6 +478,22 @@ export default function App() {
         case "diary":
           setRefreshKey((value) => value + 1);
           break;
+        case "task": {
+          const payload = data as unknown as { task?: TaskInfo; removed?: string };
+          if (payload.removed) {
+            setTasks((current) => current.filter((item) => item.id !== payload.removed));
+            break;
+          }
+          if (payload.task) {
+            const task = payload.task;
+            setTasks((current) => {
+              const next = current.filter((item) => item.id !== task.id);
+              next.push(task);
+              return next;
+            });
+          }
+          break;
+        }
         case "pairing":
           setPairing((data as unknown as { pairing: PairingState | null }).pairing);
           break;
@@ -993,6 +1013,7 @@ export default function App() {
                 </button>
               </div>
             )}
+            <TaskBar tasks={tasks.filter((task) => task.chatId === active)} />
             <Composer
               members={composerMembers}
               chatId={active}

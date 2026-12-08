@@ -111,6 +111,22 @@ export interface State {
   typing: boolean;
   pairing: PairingState | null;
   prefs: Prefs;
+  /** 长任务进度（翻唱这类），插件上报，界面显示在输入框上面 */
+  tasks?: TaskInfo[];
+}
+
+export interface TaskInfo {
+  id: string;
+  chatId: string;
+  kind: string;
+  stage: string;
+  label: string;
+  /** 0~100；-1 表示进度不确定，只显示动效 */
+  percent: number;
+  status: "running" | "done" | "failed";
+  note?: string;
+  startedAt: number;
+  updatedAt: number;
 }
 
 export interface IncomingFile {

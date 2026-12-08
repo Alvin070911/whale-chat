@@ -61,6 +61,27 @@ export function isVoiceMessage(message) {
   return /^voice\./i.test(String(message.payload?.name ?? ''));
 }
 
+/**
+ * 从 dfy-voice 的日志行里读翻唱进度（真实日志样例）：
+ *   [2026-12-08T05:33:11.639Z] cover uvr separate 78%
+ *   [2026-12-08T05:34:10.583Z] cover uvr done
+ *   cover uvr start / cover uvr submitted id=… / cover done voice=yu01 dur=…
+ * 认不出来返回 null。
+ */
+export function parseCoverProgress(line) {
+  const text = String(line ?? '');
+  const separate = text.match(/cover uvr separate (\d+)%/);
+  if (separate) {
+    const percent = Math.max(0, Math.min(100, Number(separate[1])));
+    return { stage: 'uvr', label: '分离人声 ' + percent + '%', percent };
+  }
+  if (/cover uvr done/.test(text)) return { stage: 'rvc', label: '换成大肥鱼音色', percent: -1 };
+  if (/cover uvr (start|submitted)/.test(text)) return { stage: 'uvr', label: '分离人声', percent: 0 };
+  if (/cover done/.test(text)) return { stage: 'mix', label: '混音完成', percent: 100 };
+  if (/cover rvc/.test(text)) return { stage: 'rvc', label: '换成大肥鱼音色', percent: -1 };
+  return null;
+}
+
 /** 长音频/无损文件更像一首歌：转不出文字时按歌处理，提示用 /唱。 */
 export function looksLikeSong(payload, name) {
   const durationMs = Number(payload?.durationMs ?? 0);
@@ -1473,6 +1494,57 @@ function start(ctx, config = {}) {
   const lastAudio = new Map();
   /** chatId -> 刚发来、还没被问题带走的音频（等主人下一句文字） */
   const pendingAudio = new Map();
+  /** chatId -> 最后一次翻唱（失败后说「重试」能再来一次） */
+  const lastCover = new Map();
+
+  /** 最近一条音频落盘：临时目录会被系统清掉，DSH 重启后也得能接着翻唱。 */
+  function inboxPaths() {
+    const osMod = process.getBuiltinModule('node:os');
+    const pathMod = process.getBuiltinModule('node:path');
+    const dir = pathMod.join(osMod.homedir(), '.dsh', 'whale-chat-inbox');
+    return { dir, store: pathMod.join(dir, 'last-audio.json') };
+  }
+
+  function rememberAudio(chatId, file, name) {
+    lastAudio.set(chatId, file);
+    try {
+      const fsMod = process.getBuiltinModule('node:fs');
+      const pathMod = process.getBuiltinModule('node:path');
+      const { dir, store } = inboxPaths();
+      fsMod.mkdirSync(dir, { recursive: true });
+      const ext = pathMod.extname(file) || '.bin';
+      const copy = pathMod.join(dir, Date.now().toString(36) + ext);
+      fsMod.copyFileSync(file, copy);
+      let all = {};
+      try {
+        all = JSON.parse(fsMod.readFileSync(store, 'utf8'));
+      } catch {
+        all = {};
+      }
+      all[chatId] = { file: copy, name: String(name || ''), at: Date.now() };
+      fsMod.writeFileSync(store, JSON.stringify(all), 'utf8');
+      lastAudio.set(chatId, copy);
+    } catch (error) {
+      logLine('记住音频失败：' + String(error).slice(0, 120));
+    }
+  }
+
+  /** 启动时把上次记住的音频捞回来。 */
+  function restoreAudio() {
+    try {
+      const fsMod = process.getBuiltinModule('node:fs');
+      const { store } = inboxPaths();
+      const all = JSON.parse(fsMod.readFileSync(store, 'utf8'));
+      for (const [chatId, item] of Object.entries(all)) {
+        const file = String(item?.file ?? '');
+        if (file && fsMod.existsSync(file)) lastAudio.set(chatId, file);
+      }
+      logLine('捞回上次的音频：' + lastAudio.size + ' 条');
+    } catch {
+      // 没有记录就算了
+    }
+  }
+  restoreAudio();
 
   /** 待唱队列：一次只跑一首，不挡住聊天 */
   const singQueue = [];
@@ -1502,6 +1574,84 @@ function start(ctx, config = {}) {
     return false;
   }
 
+  /**
+   * 翻唱进度：扫 dfy-voice 的日志（cover uvr start / separate NN% / uvr done / cover done），
+   * 把阶段和百分比报给主机，界面上就能在输入框上面显示进度条。
+   */
+  function watchCover(taskId, chatId) {
+    const fsMod = process.getBuiltinModule('node:fs');
+    const osMod = process.getBuiltinModule('node:os');
+    const pathMod = process.getBuiltinModule('node:path');
+    const logFile =
+      String(config.dfyVoiceLog || '').trim() ||
+      pathMod.join(osMod.homedir(), '.dsh', 'dfy-voice', 'logs', 'rvc.log');
+    const startedAt = Date.now();
+    let offset = 0;
+    try {
+      offset = fsMod.statSync(logFile).size;
+    } catch {
+      offset = 0;
+    }
+    let stopped = false;
+    let lastLabel = '';
+    let lastPercent = -999;
+    const post = (patch) => {
+      void json('/task', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: taskId, chatId, kind: 'cover', startedAt, ...patch }),
+      }).catch(() => undefined);
+    };
+    const report = (stage, label, value) => {
+      const percent = Number.isFinite(value) ? value : -1;
+      if (label === lastLabel && percent === lastPercent) return;
+      lastLabel = label;
+      lastPercent = percent;
+      post({ stage, label, percent, status: 'running' });
+    };
+    post({ stage: 'prepare', label: '准备音频', percent: -1, status: 'running' });
+    const timer = setInterval(() => {
+      if (stopped) return;
+      try {
+        const size = fsMod.statSync(logFile).size;
+        if (size < offset) offset = 0;
+        if (size === offset) return;
+        const length = Math.min(size - offset, 256 * 1024);
+        const buffer = Buffer.alloc(length);
+        const fd = fsMod.openSync(logFile, 'r');
+        fsMod.readSync(fd, buffer, 0, length, offset);
+        fsMod.closeSync(fd);
+        offset += length;
+        for (const line of buffer.toString('utf8').split('\n')) {
+          const step = parseCoverProgress(line);
+          if (step) report(step.stage, step.label, step.percent);
+        }
+      } catch {
+        // 日志读不到就只显示已用时间
+      }
+    }, 1000);
+    if (typeof timer.unref === 'function') timer.unref();
+    return {
+      stop(status, label) {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(timer);
+        void json('/task', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            id: taskId,
+            chatId,
+            kind: 'cover',
+            status,
+            label,
+            percent: status === 'done' ? 100 : -1,
+          }),
+        }).catch(() => undefined);
+      },
+    };
+  }
+
   /** 翻唱：主人发来的歌 → dfy_voice 的 cover（分离 + 换成大肥鱼音色）。 */
   async function startCover(chatId, file, name) {
     const fsMod = process.getBuiltinModule('node:fs');
@@ -1524,6 +1674,8 @@ function start(ctx, config = {}) {
     } catch (error) {
       logLine('翻唱素材复制失败：' + String(error));
     }
+    const taskId = 'cover-' + Date.now().toString(36);
+    const progress = watchCover(taskId, chatId);
     await replyText(chatId, '好，这段我拿去做翻唱，分离加换声要一会儿，好了发你。').catch(() => undefined);
     try {
       const data = await tool.execute(
@@ -1533,16 +1685,26 @@ function start(ctx, config = {}) {
       const made = voiceFromSynthesize(data);
       if (!made) {
         logLine('翻唱没产出音频：' + JSON.stringify(data).slice(0, 200));
+        progress.stop('failed', '翻唱没做成');
         await replyText(chatId, '翻唱没做成，分离或者换声那步失败了。').catch(() => undefined);
         return;
       }
       const media = await uploadFile(made.file);
       media.durationMs = voiceDurationMs(made, media.size);
       await sendMedia(chatId, media, 'voice');
+      progress.stop('done', '翻唱完成');
+      lastCover.delete(chatId);
       logLine('翻唱完成：' + String(name || ''));
     } catch (error) {
-      logLine('翻唱失败：' + String(error).slice(0, 200));
-      await replyText(chatId, '翻唱到一半出错了：' + String(error).slice(0, 60)).catch(() => undefined);
+      const raw = String(error);
+      logLine('翻唱失败：' + raw.slice(0, 200));
+      progress.stop('failed', '翻唱失败');
+      // 后台引擎被 DSH 重启掐断时只会冒出 fetch failed，别把这种报错甩给主人
+      const friendly = /fetch failed|ECONNREFUSED|ECONNRESET|socket hang up|aborted/i.test(raw)
+        ? '翻唱的后台服务被掐断了（多半是 DSH 重启或引擎退出），再说一声「翻唱」我重来。'
+        : '翻唱到一半出错了：' + raw.slice(0, 60);
+      await replyText(chatId, friendly).catch(() => undefined);
+      lastCover.set(chatId, { file, name, failedAt: Date.now() });
     }
   }
 
@@ -1624,7 +1786,7 @@ function start(ctx, config = {}) {
           await replyText(chat.id, '这段音频没取下来，再发一次？').catch(() => undefined);
           return;
         }
-        lastAudio.set(chat.id, file);
+        rememberAudio(chat.id, file, name);
         const song = looksLikeSong(payload, name);
         const huge = Number(payload.size ?? 0) > 30 * 1024 * 1024;
         logLine('收到音频 ' + name + (seconds ? '（' + seconds + ' 秒）' : '') + ' -> ' + file);
@@ -1680,8 +1842,11 @@ function start(ctx, config = {}) {
         if (await humanPause()) return;
       }
       // 「翻唱」= 拿刚发来的这段做人声替换，不要丢给模型去聊天
-      const wantsCover = /翻唱|cover/i.test(text) && !/不(?:要|用)?翻唱/.test(text);
-      const coverFile = lastAudio.get(chat.id);
+      const retryCover =
+        /^(?:重试|再试一次|再试|再来一次|再来吧?)$/.test(text.trim()) &&
+        Date.now() - (lastCover.get(chat.id)?.failedAt ?? 0) < 10 * 60 * 1000;
+      const wantsCover = (/翻唱|cover/i.test(text) && !/不(?:要|用)?翻唱/.test(text)) || retryCover;
+      const coverFile = lastAudio.get(chat.id) ?? lastCover.get(chat.id)?.file;
       if (wantsCover && coverFile) {
         const pending = pendingAudio.get(chat.id);
         if (pending?.timer) clearTimeout(pending.timer);
