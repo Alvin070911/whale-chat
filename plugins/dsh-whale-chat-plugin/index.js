@@ -517,8 +517,11 @@ function start(ctx, config = {}) {
   const imageHeight = Number(config.imageHeight ?? 768);
   const imageSource = String(config.imageSource ?? 'pollinations');
   // 语音：用 dsh-dfy-voice 插件注册的 dfy_voice 工具（自己的 yu1 大肥鱼音色）
-  const dfyVoiceMode = String(config.dfyVoiceMode ?? 'rvc'); // rvc 快 / gpt 质量好但慢
-  const dfyVoiceId = String(config.dfyVoiceId ?? '');
+  // 说话：GPT 模式的 dfy 大肥鱼（质量最好，CPU 冷启 40 秒起）
+  const dfyVoiceMode = String(config.dfyVoiceMode || 'gpt');
+  const dfyVoiceId = String(config.dfyVoiceId || 'dfy');
+  // 翻唱：RVC 的 Feiyu RVC v1
+  const dfyCoverVoiceId = String(config.dfyCoverVoiceId || 'feiyu');
   const dfyVoiceTimeoutMs = Math.max(30000, Number(config.dfyVoiceTimeoutMs ?? 600000));
   // 语音转写（听懂主人发的语音）：本地 faster-whisper 优先，没装再用 ASR API
   const asrEnabled = config.asrEnabled !== false;
@@ -1679,7 +1682,7 @@ function start(ctx, config = {}) {
     await replyText(chatId, '好，这段我拿去做翻唱，分离加换声要一会儿，好了发你。').catch(() => undefined);
     try {
       const data = await tool.execute(
-        { action: 'cover', audioPath },
+        { action: 'cover', audioPath, ...(dfyCoverVoiceId ? { voice: dfyCoverVoiceId } : {}) },
         { signal: AbortSignal.timeout(Math.max(dfyVoiceTimeoutMs, 30 * 60000)) },
       );
       const made = voiceFromSynthesize(data);

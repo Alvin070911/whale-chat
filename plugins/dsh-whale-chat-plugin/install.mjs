@@ -89,6 +89,9 @@ for (const file of ['package.json', 'index.js', 'cordis.patch.yml', 'README.md']
   const source = join(here, file);
   if (existsSync(source)) cpSync(source, join(target, file));
 }
+// 语音转写的 python 脚本要跟着走，不然装完听不懂语音
+const asrDir = join(here, 'asr');
+if (existsSync(asrDir)) cpSync(asrDir, join(target, 'asr'), { recursive: true });
 setEnabled(json, true);
 writeManifest(json);
 console.log('已安装到 ' + target);
