@@ -163,7 +163,10 @@ function bubbleInner(message: WhaleMessage, onPreview: (url: string) => void, st
     return <video src={mediaUrl(payload.mediaId ?? "")} controls preload="metadata" />;
   }
   if (kind === "voice") {
-    return <VoicePlayer message={message} />;
+    // 老数据：mp3 / wav 曾被当成语音条发出去（0:00 那种），名字不是 voice.* 的按文件显示
+    const voiceName = String((payload as { name?: string }).name ?? "");
+    if (voiceName === "" || /^voice\./i.test(voiceName)) return <VoicePlayer message={message} />;
+    return <FileCard message={message} />;
   }
   if (kind === "file") {
     const file = payload as { mediaId?: string; name?: string; mimeType?: string };

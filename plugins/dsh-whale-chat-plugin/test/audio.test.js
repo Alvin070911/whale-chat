@@ -32,14 +32,17 @@ describe("语音条和音频文件要分开处理", () => {
 });
 
 describe("转不出文字时按不按歌处理", () => {
-  it("超过 60 秒、无损格式、超大文件都当歌", () => {
+  it("超过 60 秒、超大文件、时长未知的整轨无损都当歌", () => {
     expect(looksLikeSong({ durationMs: 61000 }, "a.mp3")).toBe(true);
-    expect(looksLikeSong({ durationMs: 3000 }, "a.flac")).toBe(true);
+    expect(looksLikeSong({ durationMs: 0 }, "勾指起誓.flac")).toBe(true);
+    expect(looksLikeSong({ size: 119 * 1024 * 1024 }, "a.flac")).toBe(true);
     expect(looksLikeSong({ durationMs: 3000, size: 9 * 1024 * 1024 }, "a.mp3")).toBe(true);
   });
 
-  it("三秒的语音条不算歌", () => {
+  it("短语音、短 wav 录音都不算歌", () => {
     expect(looksLikeSong({ durationMs: 3000, size: 46000 }, "voice.webm")).toBe(false);
+    expect(looksLikeSong({ size: 156878 }, "meeting.wav")).toBe(false);
+    expect(looksLikeSong({ durationMs: 2000 }, "a.wav")).toBe(false);
     expect(looksLikeSong({}, "")).toBe(false);
   });
 });

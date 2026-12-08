@@ -65,8 +65,12 @@ export function isVoiceMessage(message) {
 export function looksLikeSong(payload, name) {
   const durationMs = Number(payload?.durationMs ?? 0);
   const size = Number(payload?.size ?? 0);
-  return durationMs > 60000 || /\.(flac|wav|ape|wma)$/i.test(String(name ?? '')) || size > 8 * 1024 * 1024;
+  if (durationMs > 60000) return true;
+  if (size > 8 * 1024 * 1024) return true;
+  // 时长未知时：flac / ape / wma 基本都是整首歌，wav 短录音不当歌
+  return durationMs <= 0 && /\.(flac|ape|wma)$/i.test(String(name ?? ''));
 }
+
 
 /** 没配 persona 时用这个；配了 cordis.patch.yml 里的 persona 就覆盖它。 */
 const DEFAULT_PERSONA = [
@@ -498,8 +502,11 @@ function start(ctx, config = {}) {
   // 语音转写（听懂主人发的语音）：本地 faster-whisper 优先，没装再用 ASR API
   const asrEnabled = config.asrEnabled !== false;
   const asrLanguage = String(config.asrLanguage ?? 'zh');
-  const asrPython = String(config.asrPython ?? defaultAsrPath('venv', 'Scripts', 'python.exe'));
-  const asrModelDir = String(config.asrModelDir ?? defaultAsrPath('models', 'faster-whisper-small'));
+  const asrPython = String(config.asrPython || '').trim() || defaultAsrPath('venv', 'Scripts', 'python.exe');
+  const asrModelDir =
+    String(config.asrModelDir || '').trim() || defaultAsrPath('models', 'faster-whisper-small');
+  /** 转写环境缺东西只提醒一次，别刷屏 */
+  let asrWarned = false;
   const asrTimeoutMs = Math.max(10000, Number(config.asrTimeoutMs ?? 120000));
   const asrApiKey = String(config.asrApiKey ?? process.env.WHALE_ASR_KEY ?? '');
   const asrApiUrl = String(config.asrApiUrl ?? 'https://api.siliconflow.cn/v1/audio/transcriptions');
@@ -766,6 +773,19 @@ function start(ctx, config = {}) {
         script = '';
       }
       if (!script || !existsSync(script) || !existsSync(asrPython) || !existsSync(asrModelDir)) {
+        if (!asrWarned) {
+          asrWarned = true;
+          logLine(
+            'ASR 没装好，听不了语音：脚本=' +
+              (script || '(空)') +
+              ' 存在=' +
+              (script ? existsSync(script) : false) +
+              ' python=' +
+              asrPython +
+              ' 模型=' +
+              asrModelDir,
+          );
+        }
         resolve('');
         return;
       }
@@ -773,6 +793,8 @@ function start(ctx, config = {}) {
       let done = false;
       const child = spawn(asrPython, [script, file, '--model', asrModelDir, '--language', asrLanguage], {
         windowsHide: true,
+        // Windows 默认按本地代码页输出，中文 JSON 会乱码 / 解析失败
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
       });
       const timer = setTimeout(() => {
         try {
@@ -785,20 +807,28 @@ function start(ctx, config = {}) {
         out += String(chunk);
         if (out.length > 100000) out = out.slice(-100000);
       });
-      child.stderr?.on('data', () => {});
+      let err = '';
+      child.stderr?.on('data', (chunk) => {
+        err += String(chunk);
+        if (err.length > 2000) err = err.slice(-2000);
+      });
       const finish = (value) => {
         if (done) return;
         done = true;
         clearTimeout(timer);
         resolve(value);
       };
-      child.on('error', () => finish(''));
-      child.on('close', () => {
+      child.on('error', (error) => {
+        logLine('ASR 进程起不来：' + String(error).slice(0, 160));
+        finish('');
+      });
+      child.on('close', (code) => {
         const line = out.trim().split('\n').filter(Boolean).pop() ?? '';
         try {
           const value = JSON.parse(line);
           finish(value?.ok ? String(value.text ?? '').trim() : '');
         } catch {
+          if (code !== 0 || line === '') logLine('ASR 失败（code=' + code + '）：' + err.slice(-200).replace(/\s+/g, ' '));
           finish('');
         }
       });
@@ -841,8 +871,12 @@ function start(ctx, config = {}) {
   /** 音频文件的说明：告诉模型它先发了段音频、能听出什么。 */
   function audioLeadLine(audio) {
     const name = String(audio?.name ?? '').slice(0, 40) || '音频';
-    const head = '（主人先发来一个音频文件「' + name + '」，约 ' + Number(audio?.seconds ?? 0) + ' 秒；';
+    const seconds = Number(audio?.seconds ?? 0);
+    const head = '（主人先发来一个音频文件「' + name + '」' + (seconds > 0 ? '，约 ' + seconds + ' 秒' : '') + '；';
     const spoken = String(audio?.spoken ?? '').trim();
+    if (audio?.song || audio?.huge) {
+      return head + '听得出是一首歌，我没转写歌词；想让我翻唱就说「翻唱」）\n';
+    }
     if (spoken) return head + '机器转写内容是：' + spoken.slice(0, 300) + '）\n';
     return head + '我这边没转出文字，别假装听过里面的内容）\n';
   }
@@ -1449,6 +1483,69 @@ function start(ctx, config = {}) {
     void drainSing();
   }
 
+  /** 拟人节奏：5% 概率走神不回；否则先缓 8~25 秒。返回 true 表示这轮不回。 */
+  async function humanPause() {
+    const live = await currentBehavior();
+    const ignore = Number(live?.ignoreRate ?? ignoreRate);
+    if (shouldIgnore(ignore)) {
+      logLine('这次先不回（' + Math.round(ignore * 100) + '% 概率）');
+      return true;
+    }
+    const wait = observeDelay(
+      Number(live?.observeMinMs ?? observeMinMs),
+      Number(live?.observeMaxMs ?? observeMaxMs),
+    );
+    if (wait > 0) {
+      logLine('等 ' + Math.round(wait / 1000) + ' 秒再回');
+      await sleep(wait);
+    }
+    return false;
+  }
+
+  /** 翻唱：主人发来的歌 → dfy_voice 的 cover（分离 + 换成大肥鱼音色）。 */
+  async function startCover(chatId, file, name) {
+    const fsMod = process.getBuiltinModule('node:fs');
+    const osMod = process.getBuiltinModule('node:os');
+    const pathMod = process.getBuiltinModule('node:path');
+    const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
+    if (!tool?.execute) {
+      await replyText(chatId, '翻唱要用的语音插件没接上，等会儿再试').catch(() => undefined);
+      return;
+    }
+    // dfy_voice 只收工作区 / ~/.dsh/dfy-voice 下的文件，先搬过去
+    let audioPath = file;
+    try {
+      const dir = pathMod.join(osMod.homedir(), '.dsh', 'dfy-voice', 'uploads');
+      fsMod.mkdirSync(dir, { recursive: true });
+      const ext = pathMod.extname(file) || '.wav';
+      const copy = pathMod.join(dir, 'cover-' + Date.now() + ext);
+      fsMod.copyFileSync(file, copy);
+      audioPath = copy;
+    } catch (error) {
+      logLine('翻唱素材复制失败：' + String(error));
+    }
+    await replyText(chatId, '好，这段我拿去做翻唱，分离加换声要一会儿，好了发你。').catch(() => undefined);
+    try {
+      const data = await tool.execute(
+        { action: 'cover', audioPath },
+        { signal: AbortSignal.timeout(Math.max(dfyVoiceTimeoutMs, 30 * 60000)) },
+      );
+      const made = voiceFromSynthesize(data);
+      if (!made) {
+        logLine('翻唱没产出音频：' + JSON.stringify(data).slice(0, 200));
+        await replyText(chatId, '翻唱没做成，分离或者换声那步失败了。').catch(() => undefined);
+        return;
+      }
+      const media = await uploadFile(made.file);
+      media.durationMs = voiceDurationMs(made, media.size);
+      await sendMedia(chatId, media, 'voice');
+      logLine('翻唱完成：' + String(name || ''));
+    } catch (error) {
+      logLine('翻唱失败：' + String(error).slice(0, 200));
+      await replyText(chatId, '翻唱到一半出错了：' + String(error).slice(0, 60)).catch(() => undefined);
+    }
+  }
+
   async function replyText(chatId, text) {
     return json('/reply', {
       method: 'POST',
@@ -1517,7 +1614,8 @@ function start(ctx, config = {}) {
         seen.set(message.id, Date.now());
         lastUserAt.set(chat.id, Date.now());
         const durationMs = Number(payload.durationMs ?? 0);
-        const seconds = Math.max(1, Math.round(durationMs / 1000));
+        // 音频文件通常没有 durationMs：不知道就别编一个「约 1 秒」
+        const seconds = durationMs > 0 ? Math.max(1, Math.round(durationMs / 1000)) : 0;
         let file = '';
         try {
           file = await fetchMediaFile(payload.mediaId, name || 'audio');
@@ -1527,17 +1625,23 @@ function start(ctx, config = {}) {
           return;
         }
         lastAudio.set(chat.id, file);
-        logLine('收到音频 ' + name + '（' + seconds + ' 秒）-> ' + file);
-        const spoken = await transcribeAudio(file);
+        const song = looksLikeSong(payload, name);
+        const huge = Number(payload.size ?? 0) > 30 * 1024 * 1024;
+        logLine('收到音频 ' + name + (seconds ? '（' + seconds + ' 秒）' : '') + ' -> ' + file);
+        // 一首歌（或 100MB 的 FLAC）不做转写：转几分钟也转不出词，还容易超时
+        const spoken = song || huge ? '' : await transcribeAudio(file);
         if (spoken) logLine('语音转写：' + spoken.slice(0, 60));
-        else logLine('这段没转出文字（' + (looksLikeSong(payload, name) ? '像歌' : '语音') + '）');
+        else if (song || huge) logLine('这段按歌 / 大文件处理，跳过转写');
+        else logLine('这段没转出文字（语音）');
 
         if (isVoiceMessage(message)) {
           // 语音条：听懂了就接着聊；没听懂就老实说
           if (!spoken) {
+            logLine('语音没转出文字，直接说没听清');
             await replyText(chat.id, '没听清，你再说一遍？').catch(() => undefined);
             return;
           }
+          await humanPause();
           await handle(
             chat,
             { ...message, type: 'text', payload: { ...payload, text: spoken } },
@@ -1549,15 +1653,16 @@ function start(ctx, config = {}) {
         // 音频文件：不抢在主人问题前面说话，先挂起
         const previous = pendingAudio.get(chat.id);
         if (previous?.timer) clearTimeout(previous.timer);
-        const entry = { file, spoken, name, seconds, payload, at: Date.now(), timer: null };
+        const entry = { file, spoken, song, huge, name, seconds, payload, at: Date.now(), timer: null };
         entry.timer = setTimeout(() => {
           // 主人一直没接话：给个短回执，别当没收到
           const current = pendingAudio.get(chat.id);
           if (current !== entry) return;
           pendingAudio.delete(chat.id);
-          const hint = looksLikeSong(payload, name)
-            ? '这段我当成歌听了，词听不出来；想让我唱就说一声 /唱。'
-            : '你发的那段我留下了，想让我做什么？';
+          const hint =
+            entry.song || entry.huge
+              ? '这段是一首歌，想让我翻唱就说一声「翻唱」。'
+              : '你发的那段我留下了，想让我做什么？';
           void replyText(chat.id, hint).catch(() => undefined);
         }, audioHoldMs);
         if (typeof entry.timer.unref === 'function') entry.timer.unref();
@@ -1572,23 +1677,20 @@ function start(ctx, config = {}) {
 
       // 指令永远立即执行，不做拟人化处理
       if (!text.startsWith('/')) {
-        const live = await currentBehavior();
-        const ignore = Number(live?.ignoreRate ?? ignoreRate);
-        // 选择性沉默：真人有 5% 的时候就是没看见
-        if (shouldIgnore(ignore)) {
-          logLine('这次先不回（' + Math.round(ignore * 100) + '% 概率）');
-          return;
-        }
-        // 观望窗口：看到消息先缓一会儿，不是条件反射
-        const wait = observeDelay(
-          Number(live?.observeMinMs ?? observeMinMs),
-          Number(live?.observeMaxMs ?? observeMaxMs),
-        );
-        if (wait > 0) {
-          logLine('等 ' + Math.round(wait / 1000) + ' 秒再回');
-          await sleep(wait);
-        }
+        if (await humanPause()) return;
       }
+      // 「翻唱」= 拿刚发来的这段做人声替换，不要丢给模型去聊天
+      const wantsCover = /翻唱|cover/i.test(text) && !/不(?:要|用)?翻唱/.test(text);
+      const coverFile = lastAudio.get(chat.id);
+      if (wantsCover && coverFile) {
+        const pending = pendingAudio.get(chat.id);
+        if (pending?.timer) clearTimeout(pending.timer);
+        pendingAudio.delete(chat.id);
+        logLine('翻唱指令：' + coverFile);
+        void startCover(chat.id, coverFile, pending?.name ?? '');
+        return;
+      }
+
       // 主人上一句发的是音频文件：把转写跟这次的问题一起交给模型
       const held = pendingAudio.get(chat.id);
       if (held) {

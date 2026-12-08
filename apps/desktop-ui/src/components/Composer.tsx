@@ -18,10 +18,9 @@ interface PendingAttachment extends IncomingFile {
 function kindOf(mime: string, name: string): IncomingFile["kind"] {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/")) return "video";
-  if (mime.startsWith("audio/")) return "voice";
   if (/\.(png|jpe?g|gif|webp|heic)$/i.test(name)) return "image";
   if (/\.(mp4|mov|webm|mkv)$/i.test(name)) return "video";
-  if (/\.(m4a|aac|mp3|wav|ogg|opus)$/i.test(name)) return "voice";
+  // 音频文件按「文件」发：mp3 / wav / flac 是主人手里的音频，不是对着麦录的语音条
   return "file";
 }
 

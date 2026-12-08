@@ -1218,7 +1218,16 @@ if (request.method === "GET" && route.startsWith("/media/")) {
       return { type: "video", mediaId, durationMs, size, mimeType };
     }
     if (kind === "voice") {
-      return { type: "voice", mediaId, durationMs, size, mimeType: mimeType ?? "audio/aac" };
+      // 名字留一手：老的 mp3 / wav 附件曾被当成语音条发出去，界面上要靠名字把它显示成文件
+      const voiceName = typeof body.name === "string" && body.name ? body.name : undefined;
+      return {
+        type: "voice",
+        mediaId,
+        durationMs,
+        size,
+        mimeType: mimeType ?? "audio/aac",
+        ...(voiceName ? { name: voiceName } : {}),
+      };
     }
     return {
       type: "file", mediaId,

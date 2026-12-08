@@ -28,7 +28,13 @@ data class ChatMessage(
     fun fileName(): String = payload["name"]?.jsonPrimitive?.contentOrNull ?: "文件"
     fun size(): Long = payload["size"]?.jsonPrimitive?.long ?: 0L
     fun durationMs(): Long = payload["durationMs"]?.jsonPrimitive?.long ?: 0L
-    fun mimeType(): String = payload["mimeType"]?.jsonPrimitive?.contentOrNull ?: "application/octet-stream"
+    /** 真正对着麦录的语音条；主人发的 mp3 / wav 这类音频文件返回 false。 */
+fun isVoiceNote(): Boolean {
+    val name = payload["name"]?.jsonPrimitive?.contentOrNull ?: ""
+    return name.isEmpty() || name.startsWith("voice.", ignoreCase = true)
+}
+
+fun mimeType(): String = payload["mimeType"]?.jsonPrimitive?.contentOrNull ?: "application/octet-stream"
 
     fun toJson(): JsonObject = buildJsonObject {
         put("id", JsonPrimitive(id))

@@ -47,6 +47,8 @@ export interface VideoPayload {
 }
 export interface VoicePayload {
   type: "voice"; mediaId: string; durationMs: number; size?: number; mimeType: string;
+  /** 早期把 mp3 / wav 当语音条发出去时留下的名字：有名字的按文件显示 */
+  name?: string;
 }
 export interface FilePayload {
   type: "file"; mediaId: string; name: string; size: number; mimeType: string;
@@ -90,7 +92,7 @@ export function payloadToJson(payload: MessagePayload): Json {
     case "voice":
       return compact({
         mediaId: payload.mediaId, durationMs: payload.durationMs, size: payload.size,
-        mimeType: payload.mimeType,
+        mimeType: payload.mimeType, name: payload.name,
       });
     case "file":
       return { mediaId: payload.mediaId, name: payload.name, size: payload.size, mimeType: payload.mimeType };
@@ -143,6 +145,7 @@ function decode(type: MessageType, json: Json): MessagePayload {
       return {
         type, mediaId: reqNonEmptyString(json, "mediaId"), durationMs: reqInt(json, "durationMs"),
         size: optInt(json, "size"), mimeType: optString(json, "mimeType") ?? "audio/aac",
+        name: optString(json, "name"),
       };
     case "file":
       return {
