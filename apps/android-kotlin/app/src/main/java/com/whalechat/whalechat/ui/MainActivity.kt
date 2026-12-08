@@ -1084,7 +1084,7 @@ internal fun ChatScreen(
                     Triple("文件", { FileIcon(20.dp, iconColor) }) { filePicker.launch("*/*") },
                     Triple("表情包", { SmileIcon(20.dp, iconColor) }) { stickerOpen = true },
                     Triple("人设", { PencilIcon(20.dp, iconColor) }) { personaOpen = true },
-                    Triple("@提及", { Text("@", fontSize = 17.sp, color = iconColor) }) { input = input + "@" },
+                    Triple("@提及", { AtIcon(20.dp, iconColor) }) { input = input + "@" },
                     Triple("清空", { CloseIcon(18.dp, iconColor) }) { input = "" },
                 )
                 items.chunked(4).forEach { rowItems ->

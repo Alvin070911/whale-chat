@@ -4,6 +4,7 @@ import { StickerView } from "../sticker/StickerView";
 import type { SpaceMoment } from "../types";
 import {
   CameraIcon,
+  CloseIcon,
   ChartIcon,
   ChatIcon,
   ContactsIcon,
@@ -553,7 +554,7 @@ export default function SpaceHome({
                         setMoments(result.moments);
                       }}
                     >
-                      ×
+                      <CloseIcon size={13} />
                     </button>
                   )}
                 </div>

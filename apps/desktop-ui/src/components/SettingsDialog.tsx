@@ -2,7 +2,17 @@ import { useEffect, useState, useCallback } from "react";
 import { api, getApiBase, mediaUrl , fetchWithToken } from "../api";
 import { askConfirm } from "../confirm";
 import type { Health, Prefs } from "../types";
-import { LaptopIcon, SettingsIcon, WhaleLogo } from "../Icons";
+import {
+  LaptopIcon,
+  SettingsAi,
+  SettingsAppearance,
+  SettingsDecor,
+  SettingsIcon,
+  SettingsNotify,
+  SettingsSticker,
+  SettingsSync,
+  WhaleLogo,
+} from "../Icons";
 import { mediaUrlOf, type DecoCatalog, type DecoSelection } from "../deco/model";
 import { cropSquareJpeg } from "../deco/avatar";
 
@@ -73,13 +83,13 @@ function NumberField({
 
 type Tab = "look" | "deco" | "sticker" | "ai" | "notify" | "conn";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "look", label: "外观" },
-  { id: "deco", label: "装扮" },
-  { id: "sticker", label: "表情包" },
-  { id: "ai", label: "AI" },
-  { id: "notify", label: "通知" },
-  { id: "conn", label: "连接与更新" },
+const TABS: { id: Tab; label: string; Icon: (props: { size?: number }) => JSX.Element }[] = [
+  { id: "look", label: "外观", Icon: SettingsAppearance },
+  { id: "deco", label: "装扮", Icon: SettingsDecor },
+  { id: "sticker", label: "表情包", Icon: SettingsSticker },
+  { id: "ai", label: "AI", Icon: SettingsAi },
+  { id: "notify", label: "通知", Icon: SettingsNotify },
+  { id: "conn", label: "连接与更新", Icon: SettingsSync },
 ];
 
 /** 把媒体存到本地（头像/背景可下载）。 */
@@ -380,9 +390,10 @@ export default function SettingsDialog({
             <button
               key={item.id}
               className={"btn" + (tab === item.id ? " primary" : "")}
-              style={{ padding: "5px 12px", fontSize: 12 }}
+              style={{ padding: "5px 12px", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}
               onClick={() => setTab(item.id)}
             >
+              <item.Icon size={14} />
               {item.label}
             </button>
           ))}

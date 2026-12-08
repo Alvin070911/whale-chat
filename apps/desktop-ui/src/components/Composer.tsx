@@ -649,7 +649,7 @@ export default function Composer({
               回复 {replyTo.who}：{replyTo.text.slice(0, 40)}
             </span>
             <button className="icon-btn" onClick={() => onCancelReply?.()} title="取消引用">
-              ×
+              <CloseIcon size={13} />
             </button>
           </div>
         )}

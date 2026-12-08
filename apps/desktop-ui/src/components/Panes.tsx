@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, mediaUrl } from "../api";
 import type { ConversationInfo, SpaceMoment, SpaceNote, SpacePhoto, WhaleMessage } from "../types";
-import { HeartIcon, PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
+import { HeartIconStateful, PlusIcon, SearchIcon, SettingsIcon } from "../Icons";
 import { useSpringScroller } from "../spring";
 import { avatarOwnerOf, avatarUrlOf } from "../deco/avatar";
 import { AvatarPhoto } from "../deco/AvatarPhoto";
@@ -434,7 +434,7 @@ export function MomentDetail({ momentId, onChanged }: { momentId: string; onChan
             onChanged();
           }}
         >
-          <HeartIcon size={13} filled={liked} /> {moment.likes.length || ""}
+          <HeartIconStateful size={13} filled={liked} /> {moment.likes.length || ""}
         </button>
         <span className="moment-count">{comments.length} 条评论</span>
       </div>

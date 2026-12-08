@@ -67,7 +67,7 @@ writeFileSync(
   ),
   "utf8",
 );
-cpSync(path.join(appDir, "assets", "icon.ico"), path.join(outDir, "resources", "tray.ico"));
+cpSync(path.join(appDir, "assets", "tray.ico"), path.join(outDir, "resources", "tray.ico"));
 
 // DSH 插件（聊天只走它，安装器要把整个目录带进包里）
 const dshPluginSrc = path.join(repo, "plugins", "dsh-whale-chat-plugin");
