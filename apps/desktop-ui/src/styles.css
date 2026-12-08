@@ -3551,7 +3551,9 @@ button:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 10px 14px 0;
+  /* 和下面的发送框同宽：composer-wrap 左右各 26px 内边距 + composer 最大 760 */
+  width: min(calc(100% - 52px), 760px);
+  margin: 8px auto 0;
 }
 
 .task-row {

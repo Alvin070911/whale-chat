@@ -2178,8 +2178,7 @@ private fun BubbleSurface(
     val content: @Composable () -> Unit = {
         when (message.type) {
             "image" -> ImageBubble(context, client, message)
-            // 老数据：mp3 / wav 曾被当成语音条发出去，按文件显示
-            "voice" -> if (message.isVoiceNote()) VoiceBubble(context, client, message, mine, ink) else FileBubble(context, client, message, mine, ink)
+            "voice" -> VoiceBubble(context, client, message, mine, ink)
             "video", "file" -> FileBubble(context, client, message, mine, ink)
             "sticker" -> StickerBubble(client, message, context)
             else -> {
