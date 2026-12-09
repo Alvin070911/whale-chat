@@ -256,6 +256,27 @@ export function shouldSkipReply(raw) {
   return /\[\s*(?:skip|跳过|不回复|别回)\s*\]/i.test(String(raw ?? ''));
 }
 
+/**
+ * 每轮都提醒：语音要用 [说:…] 才发得出去。
+ * 之前没这条，模型被问「发句语音来听听」就会去翻 dfy_voice / QQ 分享那些工具，
+ * 声音做出来了却送不到聊天窗口，最后只能回一句「语音发不出去」。
+ */
+export function voiceRuleLine() {
+  return (
+    '【发语音】想让我用声音说就用 [说:要念的话]，一轮最多一条、20~60 字，写在你想发的位置；' +
+    '主人明确要语音（"发句语音""说话听听"）时一定要用 [说:你打算说的那句]，不要只回文字，也不要只用工具。'
+  );
+}
+
+/** 每轮都提醒：这里是鲸聊的聊天窗口，能发的东西只有这几种。 */
+export function channelRuleLine() {
+  return (
+    '【在哪儿说话】这是鲸聊的聊天窗口，不是 QQ。能发出去的东西只有：直接写文字、[表情:名字]、' +
+    '[说:要念的话]（语音）、[图:一句话描述]（现画一张）。' +
+    '不要用 QQ、分享、作品登记之类的工具往外发，那些送不到这个聊天里，只会白等。'
+  );
+}
+
 /** 每轮都跟模型强调一次：什么时候该回、什么时候别回。 */
 export function replyRuleLine() {
   return (
@@ -1355,6 +1376,8 @@ function start(ctx, config = {}) {
     const names = await fetchStickerNames();
     const stickerLine = stickerContextLine(names);
     const replyLine = replyRuleLine();
+    const channelLine = channelRuleLine();
+    const voiceLine = voiceRuleLine();
     // 对方提到某一天，就把那天的日记一起给模型
     const diaryLine = await diaryContext(content);
     const failureLine = stickerFailureLine(lastStickerFailure);
@@ -1375,6 +1398,8 @@ function start(ctx, config = {}) {
                 (created ? persona + '\n\n' : '') +
                 (failureLine ? failureLine + '\n' : '') +
                 (replyLine ? replyLine + '\n' : '') +
+                (channelLine ? channelLine + '\n' : '') +
+                (voiceLine ? voiceLine + '\n' : '') +
                 (diaryLine ? diaryLine + '\n\n' : '') +
                 (stickerLine ? stickerLine + '\n' : '') +
                 (extra?.voice
@@ -1415,6 +1440,18 @@ function start(ctx, config = {}) {
       }
       // 文字和表情包按模型写的顺序发：写在句首就先发，句尾就后发，中间就夹在两条之间
       const plan = planOutgoing(bucket.text);
+      // 文字段和表情包段交替发；段与段之间留一点打字时间
+      let sentAny = false;
+      for (const part of plan.parts) {
+        if (part.kind === 'sticker') {
+          await sendStickerByName(chat.id, part.name);
+          sentAny = true;
+          continue;
+        }
+        if (sentAny) await sleep(280 + Math.random() * 520);
+        await reply(chat.id, part.text);
+        sentAny = true;
+      }
       for (const line of plan.voice) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');
@@ -1455,18 +1492,6 @@ function start(ctx, config = {}) {
         } catch (error) {
           logLine('发图失败：' + String(error));
         }
-      }
-      // 文字段和表情包段交替发；段与段之间留一点打字时间
-      let sentAny = false;
-      for (const part of plan.parts) {
-        if (part.kind === 'sticker') {
-          await sendStickerByName(chat.id, part.name);
-          sentAny = true;
-          continue;
-        }
-        if (sentAny) await sleep(280 + Math.random() * 520);
-        await reply(chat.id, part.text);
-        sentAny = true;
       }
       // 主人是用语音说的：文字发完再补一条语音（不挡后面消息）
       if (extra?.voice) {
