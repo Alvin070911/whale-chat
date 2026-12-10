@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 import os, sys
 
-repo = r"C:\Agent-Project\whale-chat"
+repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 src = os.path.join(repo, "assets", "icon-source.png")
 
 img = Image.open(src).convert("RGBA")

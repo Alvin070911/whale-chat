@@ -17,9 +17,9 @@
 ## 2. 环境变量（用户级，已写入）
 
 ```powershell
-ANDROID_HOME     = C:\Agent-Project\whale-chat\toolchain\android-sdk
+ANDROID_HOME     = <仓库目录>\toolchain\android-sdk
 ANDROID_SDK_ROOT = 同上
-FLUTTER_ROOT     = C:\Agent-Project\whale-chat\toolchain\flutter
+FLUTTER_ROOT     = <仓库目录>\toolchain\flutter
 JAVA_HOME        = C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot   （安装前已存在）
 
 PATH 追加：
@@ -33,7 +33,7 @@ PATH 追加：
 
 ```powershell
 flutter config --no-analytics
-flutter config --android-sdk C:\Agent-Project\whale-chat\toolchain\android-sdk
+flutter config --android-sdk <仓库目录>\toolchain\android-sdk
 flutter config --jdk-dir "C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot"
 ```
 
@@ -42,7 +42,7 @@ flutter config --jdk-dir "C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot"
 cmdline-tools 23.0 里 `sdkmanager` 已废弃，改用 `android sdk`：
 
 ```powershell
-$bin = "C:\Agent-Project\whale-chat\toolchain\android-sdk\cmdline-tools\latest\bin\android.exe"
+$bin = "<仓库目录>\toolchain\android-sdk\cmdline-tools\latest\bin\android.exe"
 & $bin sdk install platform-tools
 & $bin sdk install "platforms/android-36"
 & $bin sdk install "build-tools/36.0.0"

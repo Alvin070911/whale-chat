@@ -1,4 +1,4 @@
-param([string]$Out = "C:\Agent-Project\whale-chat\build\shot.png")
+param([string]$Out = "build\shot.png")
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;

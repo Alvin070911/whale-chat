@@ -1614,44 +1614,8 @@ private fun DecoPicker(client: WhaleClient) {
             Text("还没拿到装扮目录，连上电脑后自动加载", fontSize = 11.sp, color = WhaleColors.current.muted)
         }
 
-        if (rows("frames").isNotEmpty()) {
-            Text("头像框", fontSize = 11.sp, color = WhaleColors.current.muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecoChip("不戴", frame.isEmpty(), reduced) { frame = ""; push() }
-                rows("frames").take(3).forEach { entry ->
-                    val id = text(entry, "id") ?: return@forEach
-                    DecoChip(text(entry, "name") ?: id, frame == id, reduced, previewUrl(entry),
-                    onClick = { frame = id; push() },
-                    onLongClick = if (id.startsWith("custom_")) ({ client.deleteCustomDeco(id) }) else null)
-                }
-            }
-        }
-
-        if (rows("bubbles").isNotEmpty()) {
-            Text("气泡", fontSize = 11.sp, color = WhaleColors.current.muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecoChip("默认", bubble.isEmpty(), reduced) { bubble = ""; push() }
-                rows("bubbles").take(4).forEach { entry ->
-                    val id = text(entry, "id") ?: return@forEach
-                    DecoChip(text(entry, "name") ?: id, bubble == id, reduced,
-                    onClick = { bubble = id; push() },
-                    onLongClick = if (id.startsWith("custom_")) ({ client.deleteCustomDeco(id) }) else null)
-                }
-            }
-        }
-
-        if (rows("pendants").isNotEmpty()) {
-            Text("挂件（最多 3 个）", fontSize = 11.sp, color = WhaleColors.current.muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows("pendants").take(3).forEach { entry ->
-                    val id = text(entry, "id") ?: return@forEach
-                    DecoChip(text(entry, "name") ?: id, pendants.contains(id), reduced, previewUrl(entry)) {
-                        pendants = if (pendants.contains(id)) pendants - id else (pendants + id).take(3)
-                        push()
-                    }
-                }
-            }
-        }
+        // 头像框 / 气泡 / 挂件早就不在「装扮」里了：桌面端只剩头像 + 聊天背景，这边跟着对齐。
+        // 老版本选过的装扮仍会按协议渲染，但不再提供选择入口。
 
         if (rows("backgrounds").isNotEmpty()) {
             Text("聊天背景", fontSize = 11.sp, color = WhaleColors.current.muted)

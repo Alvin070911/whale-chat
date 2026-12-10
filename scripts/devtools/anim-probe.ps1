@@ -1,4 +1,5 @@
 param([string]$Tag = "anim")
+$build = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "build"
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
@@ -33,9 +34,9 @@ $start = Get-Date
 Invoke-RestMethod -Uri "http://127.0.0.1:47802/reply" -Method Post -Headers $headers -Body '{"chatId":"ai:default","text":"anim probe"}' | Out-Null
 $posted = Get-Date
 Start-Sleep -Milliseconds 80
-Capture ("C:\Agent-Project\whale-chat\build\" + $Tag + "-a.png")
+Capture ($build + "\" + $Tag + "-a.png")
 $shotA = Get-Date
 Start-Sleep -Milliseconds 700
-Capture ("C:\Agent-Project\whale-chat\build\" + $Tag + "-b.png")
+Capture ($build + "\" + $Tag + "-b.png")
 $shotB = Get-Date
 Write-Output ("post took " + [int]($posted - $start).TotalMilliseconds + "ms; shot A at +" + [int]($shotA - $posted).TotalMilliseconds + "ms; shot B at +" + [int]($shotB - $posted).TotalMilliseconds + "ms")

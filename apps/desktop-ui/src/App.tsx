@@ -19,7 +19,8 @@ import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
-import { ChatIcon, CheckAllIcon, ChevronLeft, CloseIcon, DownloadIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
+import ChatSettingsDialog from "./components/ChatSettingsDialog";
+import { ChatIcon, CheckAllIcon, ChevronLeft, CloseIcon, DownloadIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
 import { chatToImage, chatToMarkdown } from "./export";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
@@ -101,6 +102,8 @@ export default function App() {
   }, []);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [personaFor, setPersonaFor] = useState<string | null>(null);
+  /** 普通会话（电脑↔手机）自己的设置 */
+  const [chatSettingsFor, setChatSettingsFor] = useState<string | null>(null);
   const [personaOpen, setPersonaOpen] = useState(false);
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("chat");
@@ -196,6 +199,30 @@ export default function App() {
     setToast(text);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const togglePin = useCallback((id: string) => {
+    setPinned((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      try {
+        localStorage.setItem("whale.pinned", JSON.stringify(next));
+      } catch {
+        // 存不了就本次有效
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleMute = useCallback((id: string) => {
+    setMuted((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      try {
+        localStorage.setItem("whale.muted", JSON.stringify(next));
+      } catch {
+        // 存不了就本次有效
+      }
+      return next;
+    });
   }, []);
 
   const showUndoBar = useCallback((ids: string[], text: string) => {
@@ -746,15 +773,6 @@ export default function App() {
                 )}
                 {isAI && conversation && (
                   <button
-              className="icon-btn"
-              title={conversation.kind === "ai" ? "本对话设置（人设 / 拟人 / 音色）" : "编辑人设"}
-              onClick={() => setPersonaFor(conversation.id)}
-            >
-              <PencilIcon size={16} />
-            </button>
-                )}
-                {isAI && conversation && (
-                  <button
                     className="icon-btn"
                     title="删除这个会话"
                     onClick={async () => {
@@ -789,7 +807,18 @@ export default function App() {
                   <DownloadIcon size={17} />
                 </button>
                 <button className="icon-btn" title="配对手机" onClick={() => setDialog("pair")}><QrIcon size={17} /></button>
-                <button className="icon-btn" title="设置" onClick={() => setTab("settings")}><SettingsIcon size={17} /></button>
+                {conversation && (
+                  <button
+                    className="icon-btn"
+                    title={isAI ? "本对话设置（人设 / 拟人 / 音色）" : "聊天设置"}
+                    onClick={() => {
+                      if (isAI) setPersonaFor(conversation.id);
+                      else setChatSettingsFor(conversation.id);
+                    }}
+                  >
+                    <SettingsIcon size={17} />
+                  </button>
+                )}
               </div>
             </header>
 
@@ -1152,13 +1181,7 @@ export default function App() {
           <div className="context-menu" style={{ left: menu.x, top: menu.y }}>
             <button
               onClick={() => {
-                setPinned((current) => {
-                  const next = current.includes(menu.chatId)
-                    ? current.filter((id) => id !== menu.chatId)
-                    : [...current, menu.chatId];
-                  localStorage.setItem("whale.pinned", JSON.stringify(next));
-                  return next;
-                });
+                togglePin(menu.chatId);
                 setMenu(null);
               }}
             >
@@ -1166,13 +1189,7 @@ export default function App() {
             </button>
             <button
               onClick={() => {
-                setMuted((current) => {
-                  const next = current.includes(menu.chatId)
-                    ? current.filter((id) => id !== menu.chatId)
-                    : [...current, menu.chatId];
-                  localStorage.setItem("whale.muted", JSON.stringify(next));
-                  return next;
-                });
+                toggleMute(menu.chatId);
                 setMenu(null);
               }}
             >
@@ -1498,6 +1515,28 @@ export default function App() {
           onEditGlobal={() => setPersonaOpen(true)}
         />
       )}
+      {chatSettingsFor && (() => {
+        const target = conversations.find((item) => item.id === chatSettingsFor);
+        if (!target) return null;
+        return (
+          <ChatSettingsDialog
+            conversation={target}
+            health={health}
+            pinned={pinned.includes(target.id)}
+            muted={muted.includes(target.id)}
+            onClose={() => setChatSettingsFor(null)}
+            onSaved={(next) => {
+              setConversations((current) =>
+                current.map((item) => (item.id === target.id ? { ...item, title: next.title } : item)),
+              );
+              if (next.pinned !== pinned.includes(target.id)) togglePin(target.id);
+              if (next.muted !== muted.includes(target.id)) toggleMute(target.id);
+              showToast("聊天设置已保存");
+            }}
+            onToast={showToast}
+          />
+        );
+      })()}
       {pairing && !dialog && health?.phoneOnline ? null : null}
       <ConfirmHost />
 

@@ -93,14 +93,14 @@ void main() {
   group('PairingPayload', () {
     test('编码解码往返', () {
       final payload = PairingPayload(
-        host: '192.168.1.7',
+        host: '192.168.0.7',
         port: 47800,
         token: 'abc123',
         publicKeyBase64: base64.encode(List<int>.filled(32, 7)),
         name: 'ALVIN-PC',
       );
       final parsed = PairingPayload.parse(payload.encode());
-      expect(parsed.host, '192.168.1.7');
+      expect(parsed.host, '192.168.0.7');
       expect(parsed.port, 47800);
       expect(parsed.token, 'abc123');
       expect(parsed.name, 'ALVIN-PC');

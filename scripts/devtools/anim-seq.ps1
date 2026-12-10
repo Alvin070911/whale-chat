@@ -1,4 +1,5 @@
 param([string]$Tag = "seq")
+$build = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "build"
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
@@ -26,7 +27,7 @@ for ($i = 0; $i -lt 4; $i++) {
   [void][SeqCap]::PrintWindow($hwnd, $hdc, 2)
   $g.ReleaseHdc($hdc)
   $g.Dispose()
-  $path = "C:\Agent-Project\whale-chat\build\" + $Tag + "-" + $i + ".png"
+  $path = $build + "\" + $Tag + "-" + $i + ".png"
   $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
   # 取最后 160px 高、中间宽度的平均亮度，判断气泡是否在淡入
   $sum = 0; $count = 0

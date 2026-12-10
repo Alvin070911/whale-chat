@@ -7,13 +7,29 @@
 
 发版动作（**必须本人明确说「发」才做**）：
 1. 把下面「未发布」整段挪到新版本号下
-2. 版本号四处一起改：根 `package.json`、`apps/desktop-ui/package.json`、`apps/host-node/package.json`、`apps/android-kotlin/app/build.gradle.kts` 的 `versionName`/`versionCode`
+2. 版本号五处一起改：根 `package.json`、`apps/desktop-ui/package.json`、`apps/host-node/package.json`、`apps/android-kotlin/app/build.gradle.kts` 的 `versionName`/`versionCode`、`installer/whalechat-electron.iss`
 3. 打 tag `vX.Y.Z` 触发 release.yml，产出 exe 与 APK
 4. 写 Release 说明，从本文件对应段落抄
 
 ---
 
-## 未发布
+## 1.0.0
+
+### 会话 · 右上角设置改成「本对话设置」
+- AI 对话点右上角齿轮 → **本对话设置**（人设 / 拟人 / 音色），不再跳全局设置页
+- 电脑 ↔ 手机对话点右上角齿轮 → **聊天设置**：改会话名字、置顶、消息免打扰，并显示已配对设备（在线状态 / 配对日期）
+- 全局设置仍从左侧「设置」进；标题栏不再放全局设置入口，顺手去掉重复的铅笔图标
+
+### 装扮 · 和现状对齐
+- 桌面端「装扮」实际只有：头像（我 / 大肥鱼）、聊天背景、显示装扮开关、动效强度
+  （头像框 / 聊天气泡 / 挂件早就不在界面里了）
+- 手机端装扮页跟着对齐：移除头像框 / 气泡 / 挂件选择入口；老版本选过的仍按协议渲染
+
+### 发布准备
+- 版本号 1.0.0：桌面 / 主机 / 安装包 / 安卓（versionCode 5）
+- 首发简介（RELEASE_NOTES.md）与 README 按现状重写：去掉群聊、通话、思考过程等不存在的描述；
+  语音 / 画图 / 说话改成插件分工（dsh-voice-studio、画图插件，桥接负责转发到聊天）
+- 仓库脱敏：移除旧插件目录（dsh-whale-chat，已被 dsh-whale-chat-plugin 取代）、个人绝对路径和示例真实 IP
 
 ### 工程 · 冒烟测试跟上「群聊移除」
 - `npm run test:smoke` 去掉建群 / 改成员断言，换成：新建只会建 AI 会话、AI 会话可删、电脑↔手机主对话不能删
