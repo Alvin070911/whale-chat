@@ -76,7 +76,10 @@ export function useSpringScroller() {
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content) return 0;
-    return Math.max(0, content.scrollHeight - container.clientHeight);
+    // 用容器的 scrollHeight（含上下 padding）：只拿内容的 scrollHeight 会少滚
+    // padding-top + padding-bottom（消息区是 22 + 12），最后一条消息的时间/删除按钮
+    // 就被压在底边外面，看起来像被输入框挡住了。
+    return Math.max(0, container.scrollHeight - container.clientHeight);
   }, []);
 
   const apply = useCallback(() => {
