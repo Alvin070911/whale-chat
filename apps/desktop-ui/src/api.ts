@@ -156,7 +156,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ title, role, kind }),
     }),
-  updateConversation: (id: string, patch: { title?: string; role?: string; announce?: string; members?: string[] }) =>
+  updateConversation: (
+    id: string,
+    patch: {
+      title?: string;
+      role?: string;
+      announce?: string;
+      members?: string[];
+      behavior?: Record<string, number>;
+      voice?: { mode?: "rvc" | "gpt"; id?: string; coverId?: string };
+    },
+  ) =>
     request<{ conversation: ConversationInfo }>("/conversations", {
       method: "PATCH",
       body: JSON.stringify({ id, ...patch }),

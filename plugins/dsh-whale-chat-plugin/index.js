@@ -698,7 +698,7 @@ function start(ctx, config = {}) {
   }
 
   /** 调 dsh-dfy-voice 的 dfy_voice 工具合成一句；拿不到文件就返回 null。 */
-  async function dfySynthesize(text) {
+  async function dfySynthesize(text, voice) {
     const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
     if (!tool?.execute) {
       logLine('dfy_voice 工具不可用，跳过语音');
@@ -709,8 +709,8 @@ function start(ctx, config = {}) {
         {
           action: 'synthesize',
           text: String(text),
-          mode: dfyVoiceMode,
-          voice: dfyVoiceId || undefined,
+          mode: String(voice?.mode || dfyVoiceMode),
+          voice: String(voice?.id || dfyVoiceId || '') || undefined,
           format: 'wav',
         },
         { signal: AbortSignal.timeout(dfyVoiceTimeoutMs) },
@@ -787,10 +787,10 @@ function start(ctx, config = {}) {
     return Math.max(300, Math.round(((bytes - 44) / (rate * 2)) * 1000));
   }
 
-  /** 统一语音入口：走 dsh-dfy-voice（yu1 大肥鱼音色）。 */
-  async function makeVoice(text, baseName) {
+  /** 统一语音入口：走 dsh-dfy-voice；voice 不传就用全局配置。 */
+  async function makeVoice(text, baseName, voice) {
     void baseName;
-    const made = await dfySynthesize(text);
+    const made = await dfySynthesize(text, voice);
     if (!made) {
       logLine('语音没做出来（dfy-voice 没返回音频）');
       return null;
@@ -942,7 +942,7 @@ function start(ctx, config = {}) {
       .trim();
     if (!clean) return;
     try {
-      const made = await makeVoice(clean.slice(0, 120), 'whale-mirror-' + Date.now());
+      const made = await makeVoice(clean.slice(0, 120), 'whale-mirror-' + Date.now(), voiceFor(chatId));
       if (!made) return;
       const media = await uploadFile(made.file);
       media.durationMs = voiceDurationMs(made, media.size);
@@ -1017,7 +1017,7 @@ function start(ctx, config = {}) {
     const voice = value.match(/^\/(?:说|语音)\s*(.+)$/s);
     if (voice) {
       const text = voice[1].trim();
-      const made = await makeVoice(text, 'whale-tts-' + Date.now());
+      const made = await makeVoice(text, 'whale-tts-' + Date.now(), voiceFor(chatId));
       if (!made) {
         await reply(chatId, '语音没做出来，等一下再试');
         return true;
@@ -1083,7 +1083,7 @@ function start(ctx, config = {}) {
   }
 
   async function reply(chatId, text) {
-    const live = (await currentBehavior()) ?? {};
+    const live = (await currentBehavior(chatId)) ?? {};
     const bubbles = formatOutgoing(text, {
       maxBubbles: Number(live.maxBubbles ?? maxBubbles),
       maxChars: Number(live.maxChars ?? maxChars),
@@ -1122,22 +1122,45 @@ function start(ctx, config = {}) {
     logLine('回复 ' + chatId + '：' + bubbles.join(' / ').slice(0, 80));
   }
 
-  // 行为层旋钮：设置页滑块的优先级高于 yml，读一次缓存 10 秒
-  let behaviorCache = { at: 0, value: null };
-  async function currentBehavior() {
+  /** 某个会话自己的设置（人设片段 / 拟人行为 / 音色）；没设的项都不在对象里。 */
+  function chatSettings(chatId) {
+    const chat = chatMeta.get(chatId) ?? {};
+    return {
+      role: String(chat.role ?? '').trim(),
+      behavior: chat.behavior && typeof chat.behavior === 'object' ? chat.behavior : {},
+      voice: chat.voice && typeof chat.voice === 'object' ? chat.voice : {},
+    };
+  }
+
+  /** 本对话实际用的音色：会话里设了就用会话的，否则跟随插件全局配置。 */
+  function voiceFor(chatId) {
+    const voice = chatSettings(chatId).voice;
+    return {
+      mode: String(voice.mode || dfyVoiceMode),
+      id: String(voice.id || dfyVoiceId || ''),
+      coverId: String(voice.coverId || dfyCoverVoiceId || ''),
+    };
+  }
+
+  // 行为层旋钮：全局设置（设置页滑块）打底，本对话设过的项覆盖它；按会话缓存 10 秒
+  const behaviorCache = new Map(); // chatId -> { at, value }
+  async function currentBehavior(chatId) {
+    const key = String(chatId ?? '');
     const now = Date.now();
-    if (behaviorCache.value && now - behaviorCache.at < 10000) return behaviorCache.value;
+    const hit = behaviorCache.get(key);
+    if (hit && hit.value && now - hit.at < 10000) return hit.value;
+    let global = null;
     try {
       const response = await apiFetch(api + '/behavior');
-      if (response.ok) {
-        behaviorCache = { at: now, value: await response.json() };
-        return behaviorCache.value;
-      }
+      if (response.ok) global = await response.json();
     } catch {
       // 读不到就用 yml 里的
     }
-    behaviorCache = { at: now, value: null };
-    return null;
+    const override = key ? chatSettings(key).behavior : {};
+    const merged = { ...(global ?? {}), ...(override ?? {}) };
+    const value = global || Object.keys(override ?? {}).length ? merged : null;
+    behaviorCache.set(key, { at: now, value });
+    return value;
   }
 
   /** 只取名字：每轮比对用，顺带让「删除后 AI 还在发」这种情况不再出现。 */
@@ -1375,6 +1398,9 @@ function start(ctx, config = {}) {
     // 每轮都把最新的表情包清单喂给模型：它不会自己知道主人删了哪张
     const names = await fetchStickerNames();
     const stickerLine = stickerContextLine(names);
+    // 这个对话自己的设定（名字下面那段「她是谁」），每轮都带上：改完下一句就生效
+    const chatRole = chatSettings(chat.id).role;
+    const roleLine = chatRole ? '【本对话设定】' + chatRole.slice(0, 1200) : '';
     const replyLine = replyRuleLine();
     const channelLine = channelRuleLine();
     const voiceLine = voiceRuleLine();
@@ -1396,6 +1422,7 @@ function start(ctx, config = {}) {
               type: 'text',
               text:
                 (created ? persona + '\n\n' : '') +
+                (roleLine ? roleLine + '\n\n' : '') +
                 (failureLine ? failureLine + '\n' : '') +
                 (replyLine ? replyLine + '\n' : '') +
                 (channelLine ? channelLine + '\n' : '') +
@@ -1456,7 +1483,7 @@ function start(ctx, config = {}) {
         try {
           const { tmpdir } = process.getBuiltinModule('node:os');
           const { join } = process.getBuiltinModule('node:path');
-          const made = await makeVoice(line, 'whale-tts-' + Date.now());
+          const made = await makeVoice(line, 'whale-tts-' + Date.now(), voiceFor(chat.id));
           if (made) {
             const media = await uploadFile(made.file);
             media.durationMs = voiceDurationMs(made, media.size);
@@ -1584,8 +1611,8 @@ function start(ctx, config = {}) {
   }
 
   /** 拟人节奏：5% 概率走神不回；否则先缓 8~25 秒。返回 true 表示这轮不回。 */
-  async function humanPause() {
-    const live = await currentBehavior();
+  async function humanPause(chat) {
+    const live = await currentBehavior(chat?.id);
     const ignore = Number(live?.ignoreRate ?? ignoreRate);
     if (shouldIgnore(ignore)) {
       logLine('这次先不回（' + Math.round(ignore * 100) + '% 概率）');
@@ -1707,7 +1734,7 @@ function start(ctx, config = {}) {
     await replyText(chatId, '好，这段我拿去做翻唱，分离加换声要一会儿，好了发你。').catch(() => undefined);
     try {
       const data = await tool.execute(
-        { action: 'cover', audioPath, ...(dfyCoverVoiceId ? { voice: dfyCoverVoiceId } : {}) },
+        { action: 'cover', audioPath, ...(voiceFor(chatId).coverId ? { voice: voiceFor(chatId).coverId } : {}) },
         { signal: AbortSignal.timeout(Math.max(dfyVoiceTimeoutMs, 30 * 60000)) },
       );
       const made = voiceFromSynthesize(data);
@@ -1831,7 +1858,7 @@ function start(ctx, config = {}) {
             await replyText(chat.id, '没听清，你再说一遍？').catch(() => undefined);
             return;
           }
-          await humanPause();
+          if (await humanPause(chat)) return;
           await handle(
             chat,
             { ...message, type: 'text', payload: { ...payload, text: spoken } },
@@ -1867,7 +1894,7 @@ function start(ctx, config = {}) {
 
       // 指令永远立即执行，不做拟人化处理
       if (!text.startsWith('/')) {
-        if (await humanPause()) return;
+        if (await humanPause(chat)) return;
       }
       // 「翻唱」= 拿刚发来的这段做人声替换，不要丢给模型去聊天
       const retryCover =
@@ -1926,6 +1953,14 @@ function start(ctx, config = {}) {
             continue;
           }
           if (event.type === 'message') await onMessage(event.data);
+          else if (event.type === 'conversations') {
+            // 会话设置改了就更新缓存，下一条消息立刻按新的来
+            const list = event.data?.conversations ?? [];
+            if (Array.isArray(list)) {
+              chatMeta.clear();
+              for (const chat of list) chatMeta.set(chat.id, chat);
+            }
+          }
         }
       }
     }

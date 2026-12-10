@@ -305,6 +305,7 @@ export default function App() {
     if (shot === "group") void selectChat("group:buERwg");
     if (shot === "space") setTab("moments");
     if (shot === "diary") setTab("diary");
+  if (shot === "convsettings") setPersonaFor("ai:default");
     if (shot === "persona") setPersonaOpen(true);
     if (shot === "select") setSelecting(true);
     if (shot === "ai") { setTab("settings"); setShotTab("ai"); }
@@ -778,8 +779,8 @@ export default function App() {
                 {isAI && conversation && (
                   <button
               className="icon-btn"
-              title={conversation.kind === "ai" ? "编辑 AI 人格" : "编辑人设"}
-              onClick={() => (conversation.kind === "ai" ? setPersonaOpen(true) : setPersonaFor(conversation.id))}
+              title={conversation.kind === "ai" ? "本对话设置（人设 / 拟人 / 音色）" : "编辑人设"}
+              onClick={() => setPersonaFor(conversation.id)}
             >
               <PencilIcon size={16} />
             </button>
@@ -1727,6 +1728,7 @@ export default function App() {
             setConversations((current) => current.map((item) => (item.id === next.id ? next : item)))
           }
           onToast={showToast}
+          onEditGlobal={() => setPersonaOpen(true)}
         />
       )}
       {pairing && !dialog && health?.phoneOnline ? null : null}

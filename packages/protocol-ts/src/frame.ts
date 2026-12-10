@@ -6,6 +6,29 @@ export const PROTOCOL_VERSION = 1;
 
 export type ConversationKind = "chat" | "ai" | "group";
 
+/** 单个 AI 对话自己的设置：只放改过的项，没填的跟随全局。 */
+export interface ConversationBehavior {
+  ignoreRate?: number;
+  observeMinMs?: number;
+  observeMaxMs?: number;
+  typoRate?: number;
+  recallRate?: number;
+  maxChars?: number;
+  maxBubbles?: number;
+  gapMinMs?: number;
+  gapMaxMs?: number;
+  [key: string]: number | undefined;
+}
+
+export interface ConversationVoice {
+  /** rvc = 快的旧音色 / gpt = 大肥鱼高质量 */
+  mode?: "rvc" | "gpt";
+  /** 说话音色 id（dfy_voice 的 voices 里的 id） */
+  id?: string;
+  /** 翻唱音色 id */
+  coverId?: string;
+}
+
 export interface ConversationInfo {
   /** 群公告，只有群聊用得上 */
   announce?: string;
@@ -13,9 +36,19 @@ export interface ConversationInfo {
   title: string;
   kind: ConversationKind;
   role: string;
+  /** 本对话独立的拟人行为（缺省跟随全局） */
+  behavior?: ConversationBehavior;
+  /** 本对话独立的语音音色（缺省跟随插件配置） */
+  voice?: ConversationVoice;
   /** 群聊成员：设备 id 或 "dsh"（大肥鱼）。 */
   members?: string[];
   updatedAt: number;
+}
+
+/** 嵌套对象宽容解析：不是对象就当没填，别让老数据把整条会话解析炸掉。 */
+function optionalObject(value: unknown): Json | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Json;
+  return undefined;
 }
 
 export function conversationFromJson(json: Json): ConversationInfo {
@@ -32,6 +65,25 @@ export function conversationFromJson(json: Json): ConversationInfo {
   };
   const announce = optString(json, "announce");
   if (announce) info.announce = announce;
+  const behavior = optionalObject(json["behavior"]);
+  if (behavior) {
+    const numbers: ConversationBehavior = {};
+    for (const [key, value] of Object.entries(behavior)) {
+      if (typeof value === "number" && Number.isFinite(value)) numbers[key as keyof ConversationBehavior] = value;
+    }
+    if (Object.keys(numbers).length) info.behavior = numbers;
+  }
+  const voice = optionalObject(json["voice"]);
+  if (voice) {
+    const parsed: ConversationVoice = {};
+    const mode = optString(voice, "mode");
+    if (mode === "rvc" || mode === "gpt") parsed.mode = mode;
+    const id = optString(voice, "id");
+    if (id) parsed.id = id;
+    const coverId = optString(voice, "coverId");
+    if (coverId) parsed.coverId = coverId;
+    if (Object.keys(parsed).length) info.voice = parsed;
+  }
   if (Array.isArray(json.members)) {
     const members: string[] = [];
     for (const item of json.members as Json[]) {
@@ -48,6 +100,8 @@ export function conversationToJson(info: ConversationInfo): Json {
     title: info.title,
     kind: info.kind,
     ...(info.role ? { role: info.role } : {}),
+    ...(info.behavior && Object.keys(info.behavior).length ? { behavior: info.behavior } : {}),
+    ...(info.voice && Object.keys(info.voice).length ? { voice: info.voice } : {}),
     updatedAt: info.updatedAt,
     // 群公告和成员必须一起发出去，否则手机端拿到的会话是"空的"
     ...(info.announce ? { announce: info.announce } : {}),

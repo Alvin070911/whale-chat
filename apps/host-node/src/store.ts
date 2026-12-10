@@ -142,6 +142,38 @@ function nullableInt(row: Row, key: string): number | undefined {
   return undefined;
 }
 
+/** 会话里存的 JSON 单元格：解析失败一律当没填。 */
+function parseJsonCell(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    return value as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function parseBehaviorCell(raw: unknown): { behavior?: Record<string, number | undefined> } | null {
+  const value = parseJsonCell(raw);
+  if (!value) return null;
+  const numbers: Record<string, number> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === "number" && Number.isFinite(item)) numbers[key] = item;
+  }
+  return Object.keys(numbers).length ? { behavior: numbers } : null;
+}
+
+function parseVoiceCell(raw: unknown): { voice?: { mode?: "rvc" | "gpt"; id?: string; coverId?: string } } | null {
+  const value = parseJsonCell(raw);
+  if (!value) return null;
+  const voice: { mode?: "rvc" | "gpt"; id?: string; coverId?: string } = {};
+  if (value.mode === "rvc" || value.mode === "gpt") voice.mode = value.mode;
+  if (typeof value.id === "string" && value.id.trim()) voice.id = value.id.trim();
+  if (typeof value.coverId === "string" && value.coverId.trim()) voice.coverId = value.coverId.trim();
+  return Object.keys(voice).length ? { voice } : null;
+}
+
 /** SQLite 存储：消息、会话、配对设备、媒体索引。表结构与 Flutter 版一致。 */
 export class MessageStore {
   private constructor(
@@ -205,6 +237,17 @@ export class MessageStore {
     db.exec("ALTER TABLE conversations ADD COLUMN members TEXT NOT NULL DEFAULT '[]'");
     } catch {
       // 老库已经有这一列
+    }
+    // 本对话自己的设置（拟人行为 / 音色）：空 = 跟随全局
+    try {
+      db.exec("ALTER TABLE conversations ADD COLUMN behavior TEXT NOT NULL DEFAULT ''");
+    } catch {
+      // 已有
+    }
+    try {
+      db.exec("ALTER TABLE conversations ADD COLUMN voice TEXT NOT NULL DEFAULT ''");
+    } catch {
+      // 已有
     }
     db.exec(`
       CREATE TABLE IF NOT EXISTS message_acks (
@@ -733,7 +776,16 @@ CREATE TABLE IF NOT EXISTS moment_comments (
     return rows.map(rowToMessage).reverse();
   }
 
-  conversations(): { id: string; title: string; kind: "chat" | "ai" | "group"; role: string; updatedAt: number; members: string[] }[] {
+  conversations(): {
+    id: string;
+    title: string;
+    kind: "chat" | "ai" | "group";
+    role: string;
+    updatedAt: number;
+    members: string[];
+    behavior?: Record<string, number | undefined>;
+    voice?: { mode?: "rvc" | "gpt"; id?: string; coverId?: string };
+  }[] {
     const rows = this.db
       .prepare("SELECT * FROM conversations ORDER BY kind DESC, updated_at DESC")
       .all() as Row[];
@@ -745,6 +797,8 @@ CREATE TABLE IF NOT EXISTS moment_comments (
       updatedAt: int(row, "updated_at"),
       members: parseMembers(text(row, "members")),
       announce: (row as { announce?: string }).announce ?? "",
+      ...(parseBehaviorCell((row as { behavior?: string }).behavior) ?? {}),
+      ...(parseVoiceCell((row as { voice?: string }).voice) ?? {}),
     }));
   }
 
@@ -756,11 +810,13 @@ CREATE TABLE IF NOT EXISTS moment_comments (
     updatedAt: number;
     members?: string[];
     announce?: string;
+    behavior?: Record<string, number | undefined>;
+    voice?: { mode?: "rvc" | "gpt"; id?: string; coverId?: string };
   }): void {
     this.db
       .prepare(
-        "INSERT INTO conversations(id, title, kind, role, updated_at, members, announce) VALUES(?, ?, ?, ?, ?, ?, ?) " +
-          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at, members = excluded.members, announce = excluded.announce",
+        "INSERT INTO conversations(id, title, kind, role, updated_at, members, announce, behavior, voice) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(id) DO UPDATE SET title = excluded.title, role = excluded.role, updated_at = excluded.updated_at, members = excluded.members, announce = excluded.announce, behavior = excluded.behavior, voice = excluded.voice",
       )
       .run(
         info.id,
@@ -770,6 +826,8 @@ CREATE TABLE IF NOT EXISTS moment_comments (
         info.updatedAt,
         JSON.stringify(info.members ?? []),
         info.announce ?? "",
+        JSON.stringify(info.behavior ?? {}),
+        JSON.stringify(info.voice ?? {}),
       );
   }
 

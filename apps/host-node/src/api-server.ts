@@ -88,8 +88,8 @@ export class LocalApiServer {
         this.clients.delete(client);
       }
     }
-    // 新消息也推给 DSH 插件，插件不用轮询
-    if (event.type === "message") {
+    // 新消息 / 会话设置改动也推给 DSH 插件，插件不用轮询
+    if (event.type === "message" || event.type === "conversations") {
       for (const client of this.pluginClients) {
         try {
           client.write(payload);
@@ -241,6 +241,14 @@ export class LocalApiServer {
           role: typeof body.role === "string" ? body.role : undefined,
           members: Array.isArray(body.members) ? body.members.filter((item) => typeof item === "string") : undefined,
           announce: typeof body.announce === "string" ? body.announce : undefined,
+          behavior:
+            body.behavior && typeof body.behavior === "object" && !Array.isArray(body.behavior)
+              ? (body.behavior as Record<string, number>)
+              : undefined,
+          voice:
+            body.voice && typeof body.voice === "object" && !Array.isArray(body.voice)
+              ? (body.voice as Record<string, unknown>)
+              : undefined,
         });
         if (!updated) {
           this.json(response, 404, { error: "会话不存在" });

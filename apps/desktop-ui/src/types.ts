@@ -49,6 +49,10 @@ export interface ConversationInfo {
   members?: string[];
   role: string;
   updatedAt: number;
+  /** 本对话独立的拟人行为（缺省跟随全局设置） */
+  behavior?: Record<string, number>;
+  /** 本对话独立的音色（缺省跟随全局/插件配置） */
+  voice?: { mode?: "rvc" | "gpt"; id?: string; coverId?: string };
 }
 
 export interface Health {

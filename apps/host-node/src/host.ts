@@ -1535,7 +1535,16 @@ export class HostService extends EventEmitter {
 
   updateConversation(
     id: string,
-    patch: { title?: string; role?: string; members?: string[]; announce?: string },
+    patch: {
+      title?: string;
+      role?: string;
+      members?: string[];
+      announce?: string;
+      /** 本对话的拟人行为覆盖：传 {} 就是恢复跟随全局 */
+      behavior?: Record<string, number>;
+      /** 本对话的语音覆盖：传 {} 就是恢复跟随插件配置 */
+      voice?: Record<string, unknown>;
+    },
   ): ConversationInfo | null {
     const index = this.conversations.findIndex((c) => c.id === id);
     if (index < 0) return null;
@@ -1546,7 +1555,11 @@ export class HostService extends EventEmitter {
       role: patch.role !== undefined ? patch.role : current.role,
       announce: patch.announce !== undefined ? patch.announce : (current as { announce?: string }).announce ?? "",
       members: patch.members !== undefined ? patch.members : current.members ?? [],
+      behavior: patch.behavior !== undefined ? normalizeConversationBehavior(patch.behavior) : current.behavior,
+      voice: patch.voice !== undefined ? normalizeConversationVoice(patch.voice) : current.voice,
     };
+    if (next.behavior && !Object.keys(next.behavior).length) delete next.behavior;
+    if (next.voice && !Object.keys(next.voice).length) delete next.voice;
     this.store.saveConversation(next);
     this.conversations[index] = next;
     this.publish("conversations");
@@ -1776,4 +1789,40 @@ function clampPercent(value: number): number {
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) return -1;
   return Math.min(100, Math.round(number));
+}
+
+
+/** 本对话的拟人行为：只认这几个键，值夹到合理范围。 */
+const CONVERSATION_BEHAVIOR_RANGES: Record<string, [number, number]> = {
+  ignoreRate: [0, 0.2],
+  observeMinMs: [0, 60000],
+  observeMaxMs: [0, 120000],
+  typoRate: [0, 0.1],
+  recallRate: [0, 0.1],
+  maxChars: [8, 120],
+  maxBubbles: [1, 6],
+  gapMinMs: [200, 10000],
+  gapMaxMs: [200, 20000],
+};
+
+function normalizeConversationBehavior(raw: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw ?? {})) {
+    const range = CONVERSATION_BEHAVIOR_RANGES[key];
+    if (!range) continue;
+    const number = Number(value);
+    if (!Number.isFinite(number)) continue;
+    out[key] = Math.min(range[1], Math.max(range[0], number));
+  }
+  return out;
+}
+
+function normalizeConversationVoice(raw: Record<string, unknown>): { mode?: "rvc" | "gpt"; id?: string; coverId?: string } {
+  const out: { mode?: "rvc" | "gpt"; id?: string; coverId?: string } = {};
+  if (raw?.mode === "rvc" || raw?.mode === "gpt") out.mode = raw.mode;
+  const id = typeof raw?.id === "string" ? raw.id.trim() : "";
+  if (id) out.id = id.slice(0, 48);
+  const coverId = typeof raw?.coverId === "string" ? raw.coverId.trim() : "";
+  if (coverId) out.coverId = coverId.slice(0, 48);
+  return out;
 }
