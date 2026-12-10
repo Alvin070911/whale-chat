@@ -3524,6 +3524,18 @@ button:not(:disabled):active {
 }
 .diary-hint { font-size: 11.5px; color: var(--muted); }
 
+/* 文本里的小按钮：看起来像下划线链接，但能点 */
+.link-like {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.link-like:hover { opacity: 0.8; }
+
 .diary-entry { display: flex; flex-direction: column; gap: 8px; }
 .diary-day {
   display: flex;

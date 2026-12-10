@@ -1217,6 +1217,7 @@ export default function App() {
       {dialog === "pair" && (
         <PairingDialog
           health={health}
+          onToast={showToast}
           onClose={() => setDialog(null)}
           onPaired={() => {
             setDialog(null);

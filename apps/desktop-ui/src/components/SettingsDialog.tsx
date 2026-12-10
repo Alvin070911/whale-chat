@@ -1003,19 +1003,24 @@ export default function SettingsDialog({
 
               <div className="row between" style={{ marginTop: 4 }}>
                 <div>
-                  <div style={{ fontSize: 13 }}>手机发不出图片/语音</div>
-                  <div className="hint" style={{ textAlign: "left", marginTop: 2 }}>
-                    通常是 Windows 防火墙挡住了 47801 端口
+                  <div style={{ fontSize: 13 }}>手机连不上电脑 / 发不出图片语音</div>
+                  <div className="hint" style={{ textAlign: "left", marginTop: 2, lineHeight: 1.7 }}>
+                    多半是 Windows 防火墙：电脑 Wi-Fi 被识别成「公用」、或以前加过拦截规则时会拦 47800-47802。
+                    点右边会删掉歪规则、对所有网络类型放行（会弹一次管理员确认）。
                   </div>
                 </div>
                 <button
                   className="btn"
                   onClick={async () => {
                     const result = await window.whale?.openFirewall();
-                    onToast(result?.ok ? (result.elevated ? "已请求管理员权限，确认后生效" : "已开放端口 47800-47802") : "没加上：" + (result?.reason ?? "未知错误"));
+                    if (result?.ok) {
+                      onToast(result.elevated ? "已修复（管理员权限已确认），手机重新连一次" : "已修复：47800-47802 已放行");
+                    } else {
+                      onToast("没修好：" + (result?.reason ?? "未知错误"));
+                    }
                   }}
                 >
-                  开放端口
+                  修复手机连接
                 </button>
               </div>
 

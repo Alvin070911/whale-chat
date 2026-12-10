@@ -442,35 +442,101 @@ ipcMain.handle("video:compress", (_event, payload: { path: string; maxHeight?: n
   });
   ipcMain.handle("win:close", () => win?.close());
 
-  // 开放局域网端口（手机连不上时用；需要管理员）
+  // 修复手机连不上：删掉以前加歪的拦截规则，再把 47800-47802 对所有网络类型放行。
+  // 之前只放行了 private/domain，而且用户机器上还可能留着「公用网络 → 阻止」的规则
+  // （Windows 上阻止规则优先于允许规则），所以电脑 Wi-Fi 被识别成「公用」时手机必连不上。
   ipcMain.handle("net:openFirewall", async () => {
-    const args = [
-      "advfirewall",
-      "firewall",
-      "add",
-      "rule",
-      'name=WhaleChat LAN',
-      "dir=in",
-      "action=allow",
-      "protocol=TCP",
-      "localport=47800-47802",
-      "profile=private,domain",
-    ];
-    const run = () =>
-      new Promise<{ ok: boolean; text: string }>((resolve) => {
-        execFile("netsh", args, { windowsHide: true }, (error, stdout, stderr) => {
-          resolve({ ok: !error, text: String(error ? stderr || error.message : stdout || "") });
+    const runPowerShell = (command: string) =>
+      new Promise<string>((resolve) => {
+        execFile("powershell", ["-NoProfile", "-Command", command], { windowsHide: true }, (_error, stdout) => {
+          resolve(String(stdout ?? ""));
         });
       });
-    const first = await run();
-    if (first.ok) return { ok: true, elevated: false };
-    // 没权限就弹一次 UAC 再试
+    // 先看一眼现状：规则已经正确就别再弹 UAC 了
+    const checkScript =
+      "$block = @(Get-NetFirewallRule -DisplayName 'whalechat.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Action -eq 'Block' }); " +
+      "$lan = @(Get-NetFirewallRule -DisplayName 'WhaleChat LAN' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' }); " +
+      "if ($block.Count -eq 0 -and $lan.Count -gt 0) { 'FIREWALL_OK' } else { 'FIREWALL_NEED_FIX' }";
+    const current = await runPowerShell(checkScript);
+    if (current.includes("FIREWALL_OK")) return { ok: true, elevated: false, reason: "already" };
+
+    const temp = app.getPath("temp");
+    const scriptPath = path.join(temp, "whale-fix-firewall.ps1");
+    const resultPath = path.join(temp, "whale-fix-firewall-result.txt");
+    const readResult = (): { ok: boolean; reason?: string } | null => {
+      try {
+        const text = readFileSync(resultPath, "utf8").trim();
+        if (text.startsWith("FIREWALL_OK")) return { ok: true };
+        if (text.startsWith("FIREWALL_FAILED")) {
+          return { ok: false, reason: text.replace("FIREWALL_FAILED", "").replace(/^:\s*/, "") || "写入规则失败" };
+        }
+      } catch {
+        // 还没有结果文件
+      }
+      return null;
+    };
     try {
-      execFile("powershell", ["-NoProfile", "-Command", "Start-Process netsh -Verb RunAs -ArgumentList '" + args.map((a) => "'" + a + "'").join(",") + "'"], { windowsHide: true }, () => undefined);
-      return { ok: true, elevated: true, reason: "已请求管理员权限，确认弹窗后规则会加上" };
-    } catch (error) {
-      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+      rmSync(resultPath, { force: true });
+    } catch {
+      // 删不掉就算了
     }
+    const quote = (value: string) => value.replace(/'/g, "''");
+    const script = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      "$out = '" + quote(resultPath) + "'",
+      "'FIREWALL_FAILED' | Out-File -FilePath $out -Encoding utf8",
+      "try {",
+      "  Get-NetFirewallRule -DisplayName 'WhaleChat LAN*' | Remove-NetFirewallRule",
+      "  Get-NetFirewallRule -DisplayName 'whalechat.exe' | Remove-NetFirewallRule",
+      "  New-NetFirewallRule -DisplayName 'WhaleChat LAN' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 47800-47802 -Profile Any -ErrorAction Stop | Out-Null",
+      "  New-NetFirewallRule -DisplayName 'WhaleChat LAN Program' -Direction Inbound -Action Allow -Program '" + quote(app.getPath("exe")) + "' -Profile Any -ErrorAction Stop | Out-Null",
+      "  'FIREWALL_OK' | Out-File -FilePath $out -Encoding utf8",
+      "} catch {",
+      "  ('FIREWALL_FAILED: ' + $_.Exception.Message) | Out-File -FilePath $out -Encoding utf8",
+      "}",
+      "",
+    ].join("\n");
+    writeFileSync(scriptPath, script, "utf8");
+    const runOnce = () =>
+      new Promise<void>((resolve) => {
+        execFile("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath], { windowsHide: true }, () => resolve());
+      });
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    await runOnce();
+    const direct = readResult();
+    if (direct?.ok) return { ok: true, elevated: false };
+
+    // 没权限：先清掉这次失败的结果，弹一次 UAC，管理员那边跑完会往结果文件里写 FIREWALL_OK
+    try {
+      rmSync(resultPath, { force: true });
+    } catch {
+      // 删不掉就靠时间戳区分
+    }
+    try {
+      execFile(
+        "powershell",
+        [
+          "-NoProfile",
+          "-Command",
+          "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"" + scriptPath + "\"'",
+        ],
+        { windowsHide: true },
+        () => undefined,
+      );
+    } catch (error) {
+      return { ok: false, elevated: true, reason: error instanceof Error ? error.message : String(error) };
+    }
+    for (let index = 0; index < 120; index += 1) {
+      await sleep(500);
+      const result = readResult();
+      if (result?.ok) return { ok: true, elevated: true };
+      if (result && !result.ok && result.reason && !result.reason.startsWith("写入规则失败")) {
+        // 管理员那边明确失败了，不用再等
+        if (result.reason.includes("拒绝") || result.reason.includes("denied")) return { ok: false, elevated: true, reason: result.reason };
+      }
+    }
+    return { ok: false, elevated: true, reason: "等了 60 秒还没确认管理员权限（可能点了「否」）" };
   });
 
   // 新消息提醒：什么都不弹。Windows 的系统通知自带「噔噔」提示音，闪任务栏也可能被系统

@@ -8,10 +8,12 @@ export default function PairingDialog({
   health,
   onClose,
   onPaired,
+  onToast,
 }: {
   health: Health | null;
   onClose: () => void;
   onPaired: () => void;
+  onToast?: (text: string) => void;
 }) {
   const [code, setCode] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -80,6 +82,25 @@ export default function PairingDialog({
               <div className="hint" style={{ fontSize: 10.5, opacity: 0.75 }}>
                 扫不上码就复制配对码，粘到手机的「手动连接」里<br />
                 {health?.lanIp ?? "—"} · 端口 {health?.wsPort ?? 47800}
+              </div>
+              <div className="hint" style={{ fontSize: 10.5, opacity: 0.85, lineHeight: 1.8 }}>
+                手机一直「连不上电脑」？{" "}
+                <button
+                  className="link-like"
+                  onClick={async () => {
+                    onToast?.("正在修复防火墙…");
+                    const result = await window.whale?.openFirewall();
+                    if (result?.ok) {
+                      onToast?.(result.elevated ? "已修复（管理员权限已确认），手机重新连一次" : "已修复：端口 47800-47802 已放行");
+                    } else {
+                      onToast?.("没修好：" + (result?.reason ?? "未知错误"));
+                    }
+                  }}
+                >
+                  点这里修复
+                </button>
+                <br />
+                同一 Wi-Fi 下还连不上，看看路由器有没有开「AP 隔离」，或把电脑的 Wi-Fi 设成「专用网络」。
               </div>
               <button
                 className="btn"
