@@ -125,19 +125,21 @@ async function main() {
     }
   }
 
-  // ---- 群聊：建群 + 改成员 ----
+  // ---- 会话：群聊已移除，只会建 AI 会话；主对话不能删 ----
   {
-    const created = await post('/conversations', { title: '冒烟群', kind: 'group' });
-    const group = created.conversation;
-    group?.kind === 'group' ? ok('建群', group.id) : fail('建群失败');
-    if (group) {
-      group.members?.includes('dsh') ? ok('默认成员含大肥鱼') : fail('默认成员不对', JSON.stringify(group.members));
-      const updated = await patch('/conversations', { id: group.id, members: ['pc', device.deviceId] });
-      updated.conversation?.members?.includes(device.deviceId) && !updated.conversation.members.includes('dsh')
-        ? ok('改群成员')
-        : fail('改群成员没生效', JSON.stringify(updated.conversation?.members));
-      await send('DELETE', '/conversations?id=' + encodeURIComponent(group.id));
+    const created = await post('/conversations', { title: '冒烟会话' });
+    const ai = created.conversation;
+    ai?.kind === 'ai' && String(ai.id).startsWith('ai:')
+      ? ok('新建会话只会建 AI 会话', ai.id)
+      : fail('新建会话类型不对', JSON.stringify(ai));
+    if (ai) {
+      await send('DELETE', '/conversations?id=' + encodeURIComponent(ai.id));
+      const list = await json('/conversations');
+      list.conversations.some((c) => c.id === ai.id) ? fail('AI 会话删不掉') : ok('AI 会话可删');
     }
+    await send('DELETE', '/conversations?id=chat');
+    const afterChat = await json('/conversations');
+    afterChat.conversations.some((c) => c.id === 'chat') ? ok('电脑↔手机主对话不能删') : fail('主对话被删了！');
   }
 
 

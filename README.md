@@ -1,149 +1,273 @@
-# 鲸聊 WhaleChat
+﻿<div align="center">
+  <img src="apps/desktop-ui/assets/icon-256.png" width="112" alt="鲸聊" />
 
-局域网内的 1 对 1 即时通讯：**Windows 当主机，Android 当手机端**，不联云、不需要域名和证书。
-主用途是给 PC 上的 DeepSeek Harness 当「嘴和耳朵」，同时也能当跨设备的文件 / 笔记传输工具。
+  <h1>鲸聊 WhaleChat</h1>
 
-> 状态：**已换成 Electron + Kotlin 新栈**（v0.4.0 桌面 / v0.4.0 安卓）。0.4.0 起支持装扮（头像框 / 九宫格气泡 / 挂件 / 动态背景）与减弱动效。
-> 协议与端口完全兼容旧版，旧 APK 仍可连接新主机。
-> 新栈怎么构建、接口有哪些，见 [docs/新栈说明.md](docs/新栈说明.md)；MVP 时期的设计见 [docs/MVP-交付说明.md](docs/MVP-交付说明.md)。
+  <p><strong>局域网里的一间屋子。</strong><br />
+  电脑是主机，手机是客户端；消息端到端加密、不经过任何服务器；<br />
+  屋里还住着一条叫「大肥鱼」的 AI 鲸鱼。</p>
 
-| 交付物 | 说明 |
+  <p>
+    <img src="https://img.shields.io/badge/version-1.0.0-fb7299" alt="version" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%C2%B7%20Android%2010%2B-3d7dff" alt="platform" />
+    <img src="https://img.shields.io/badge/tests-97%20unit%20%2B%2040%20smoke-37b24d" alt="tests" />
+    <img src="https://img.shields.io/badge/cloud-none-868e96" alt="no cloud" />
+  </p>
+
+  <p>
+    <a href="https://github.com/Alvin070911/whale-chat/releases">下载</a> ·
+    <a href="#快速开始">快速开始</a> ·
+    <a href="#常见问题">常见问题</a> ·
+    <a href="#文档">文档</a> ·
+    <a href="CHANGELOG.md">更新记录</a>
+  </p>
+</div>
+
+---
+
+## 它是什么
+
+市面上的聊天软件都要求你把消息交给别人的服务器。可很多时候你想聊的人就在同一个屋檐下、
+同一个 Wi-Fi 里，却还要绕地球一圈。
+
+鲸聊只做一件事：**让同一个局域网里的设备直接说话。**
+
+- 电脑（Windows）当主机，手机（Android）当客户端，扫码配对后就是一条加密直连
+- 消息用 **X25519 → HKDF-SHA256 → AES-256-GCM** 加密，不经过第三方服务器
+- 没有账号、没有云端、没有遥测；聊天记录就是电脑上的一个 SQLite 文件
+- 主机跑在你自己电脑上，所以 **AI 也能住进来**：DSH（DeepSeek Harness）插件让大肥鱼收发消息、
+  发表情、说话、唱歌、写日记
+
+v1.0.0 是第一个正式版：协议 v1、数据结构与端口固定，1.x 之内升级不会丢记录，也不会让已配对的手机连不上。
+
+## 能做什么
+
+### 聊天
+
+| 能力 | 说明 |
 |---|---|
-| `dist/WhaleChatSetup-0.4.0.exe` | Windows 安装包（Electron，安装后常驻托盘） |
-| `dist/whalechat-kotlin-0.4.0.apk` | Android 安装包（Kotlin + Compose，Android 10+） |
-| `dist/latest.json` | 自动更新清单（版本 + 下载地址 + sha256），由 `npm run release` 生成 |
+| 消息类型 | 文字 / 语音 / 图片 / 视频 / 文件 / 表情包；拖进窗口、粘贴、多选 |
+| 端到端加密 | 每条消息独立 nonce；未配对设备连不上 |
+| 扫码配对 / 多设备 | 一次性 token + 二维码；一台电脑可配多台手机，各自密钥、互不挤占 |
+| 回执与状态 | 已送达 / 已读、正在输入、未读角标、置顶、免打扰 |
+| 消息操作 | 引用回复、编辑、多选删除（确认 + 10 秒撤销）、搜索命中高亮并跳转 |
+| 导出 / 导入 | JSON（可迁移）、TXT、Markdown、长图 PNG；导入自动跳过已有消息 |
+| 大文件体验 | 视频压缩二选一、图片缩略图、窗口化渲染、存储占用统计与孤儿媒体清理 |
+
+### AI · 大肥鱼
+
+跑在电脑上的 **DSH 插件** 里，不是调云端 API。每个 AI 会话都可以有自己的人设、拟人参数和音色。
+
+| 能力 | 说明 |
+|---|---|
+| 人格 | 九段编辑器（开头三句 / 硬格式 / 称呼 / 怎么说话 / 不许说 / 情绪 / 底线 / 短语库 / 示例），可导入导出 `.md` |
+| 行为层 | 走神不回 5%、观望 8~25 秒、手滑打错字 3%、发完撤回 2%、主动开口每天 ≤2 次，全部可调 |
+| 会发表情包 | 回复里写 `[表情:名字]` 就真的把那张图发出去（支持模糊匹配） |
+| 会画图 | 写 `[图:一句话]` 现画一张发过来 |
+| 会说话 | 写 `[说:要念的话]` 合成语音发送；也可以配置成每条回复都补语音 |
+| 思考过程 | DSH 的真实推理，默认折叠，点开看 |
+| 可以不回 | 输出 `[Skip]` 这一轮一条都不发，不硬接话 |
+
+### 语音
+
+| 能力 | 说明 |
+|---|---|
+| 听懂语音 | 语音条 / 音频文件先本地转写（faster-whisper）再交给模型；听不清会直说 |
+| 用她的声音说话 | 接入 `dsh-dfy-voice`，GPT-SoVITS 音色（CPU 冷启 10~40 秒） |
+| 翻唱 | 说「翻唱」→ UVR5 分离人声 → 换成 RVC Feiyu 音色 → 混回伴奏；输入框上方有真实进度条 |
+| 失败可重试 | 引擎重启/超时不会甩报错，说「重试」接着来 |
+
+### 日记
+
+- 独立「日记」页：左边按日期索引、右边读正文，两个人写的都在里面
+- **每日心情**：开心 / 平静 / 想你 / 累 / 困 / 难过 / 生气 / 兴奋；可以只记心情不写字
+- **随时写、补哪天都行**：选日期写进那天，支持「补一篇」
+- **大肥鱼每天写**：22:30 自动写，先读当天聊天记录再写「今天做了什么」；凌晨开机补昨天
+- **实时记录**：聊天里说「记一下 / 写日记 / 把昨天的记下来」就记进日记本，只回一句「记下了」
+- 提到的某天会翻出那天的日记再回答，不瞎编
+
+### 空间
+
+说说 / 相册 / 留言板 / 最近访客 / 最近互动 / 空间概况 / 搜索 / 时间线分组。
+九宫格图片、点赞、评论（可回复、可删自己的），桌面和手机都能发。
+
+### 装扮与外观
+
+- 头像框 / 九宫格聊天气泡 / 挂件 / 聊天背景，全部走协议下发，两端一致
+- 四类都支持自己上传（附模板），可命名、可删除
+- 主题：深浅色、强调色、气泡圆角、字号、图片 / 表情包尺寸；「减少动效」跟随系统
+- **47 个图标全部手绘**（24×24 画布、1.5 线宽、圆头圆角），桌面 SVG 与安卓 VectorDrawable 同一份几何
+
+### 数据与安全
+
+- SQLite（WAL）单文件，启动自检 + 自动备份（`backups/`，保留 7 份）
+- 本机 API 只绑 `127.0.0.1`，改状态要带主机生成的 `x-whale-token`
+- 手机连不上时有「一键修复防火墙」
+
+## 下载
+
+去 **[Releases](https://github.com/Alvin070911/whale-chat/releases)** 下载最新的：
+
+| 文件 | 说明 |
+|---|---|
+| `WhaleChatSetup-*.exe` | Windows 10/11 x64 安装包（装到用户目录，不需要管理员） |
+| `whalechat-kotlin-*.apk` | Android 10+ 安装包 |
+| `latest.json` | 桌面端自动更新用（版本 + 下载地址 + sha256） |
+
+AI 功能需要另外安装 **DSH Desktop** 与鲸聊插件，见下文。
+
+## 快速开始
+
+### 1. 电脑装好，配对手机
+
+1. 安装并打开鲸聊（安装后托盘常驻，关窗口不退出）
+2. 点输入框上方的「配对手机」，手机扫二维码；扫不上就复制配对码，粘到手机的「手动连接」里
+3. 两边连上后，「聊天」这条会话就是电脑 ↔ 手机
+
+> 手机提示「连不上电脑」：点电脑「配对手机」窗口里的「点这里修复」（防火墙），
+> 还不行就看 [docs/手机连不上.md](docs/手机连不上.md)（AP 隔离 / 访客网络 / 不同 AP）。
+
+### 2. 让大肥鱼开口（可选）
+
+1. 电脑装好 **DSH Desktop（DeepSeek Harness）**
+2. 桌面端「设置 → AI → DSH 插件」点「安装」；或者命令行：
+
+   ```bash
+   node plugins/dsh-whale-chat-plugin/install.mjs      # 装进 DSH desktop profile
+   node plugins/dsh-whale-chat-plugin/install.mjs --status
+   ```
+
+3. 重启 DSH Desktop；聊天窗口出现「插件在线」就能对话了
+
+### 3. 语音（可选）
+
+```bash
+# 听懂语音：本地 faster-whisper（约 500MB，装到 ~/.whale-asr）
+node plugins/dsh-whale-chat-plugin/asr/setup.mjs
+
+# 说话 / 翻唱：装 dsh-dfy-voice 插件并放好模型权重（不随本项目分发）
+```
+
+## 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 手机「连不上电脑」 | 配对窗口「点这里修复」；或设置 → 连接与更新 → 修复手机连接。仍不行查路由器 AP 隔离 / 是否同一 Wi-Fi |
+| AI 会话不回复 | 装/更新 DSH 插件后**重启 DSH Desktop**；窗口顶部应有「插件在线」 |
+| 发语音听不见 / 没转写 | 跑一次 `asr/setup.mjs` 并在日志里确认三个路径；没模型会直说没听清 |
+| 翻唱很慢 / 卡住 | 语音引擎冷启动 10~40 秒；进度条显示真实阶段，失败说「重试」 |
+| 电脑重启后连不上 | 托盘图标退出再开一次；防火墙规则只需修一次，之后长期有效 |
+| 数据在哪 | `%APPDATA%\WhaleChat`（数据库、媒体、日志、备份都在里面） |
+
+## 技术概览
+
+| 项 | 内容 |
+|---|---|
+| 桌面端 | Electron（Node 主机进程 + React 18 / Vite 渲染进程） |
+| 手机端 | Kotlin + Jetpack Compose（minSdk 29 / targetSdk 37） |
+| 协议 | v1：明文 `hello` 握手 → X25519 → HKDF-SHA256 → 64B 会话密钥 → AES-256-GCM 信封 |
+| 端口 | WS `47800` / 媒体 HTTP `47801` / 本机 API `47802`（仅 127.0.0.1 + token） |
+| 存储 | SQLite（node:sqlite，WAL）+ 媒体目录；协议两端逐字节兼容 |
+| 测试 | 97 个单元测试（协议 15 / 主机 11 / 插件 71）+ 40 项冒烟（`npm run test:smoke`，需主机在跑） |
+| 发布 | 打 `v*` 标签 → GitHub Actions 自动测试、打 exe/APK、生成 `latest.json` 并挂 Release |
 
 ## 目录结构
 
-```
+```text
 whale-chat/
-├─ apps/host-node/         电脑主机服务（Node + TS：WebSocket / 媒体 / 本地 API / SQLite）
-│    ├─ host.ts           主体：连接、收发、会话
-│    ├─ pairing-service.ts 配对会话与 hello 校验（纯函数，好测）
-│    ├─ space-service.ts   空间的全部读写（说说/相册/留言）
-│    ├─ deco-catalog.ts    装扮协议组装（按规范第 4 章 clamp 后下发）
-│    ├─ deco-service.ts    装扮帧读写（set / get / catalog）
-│    ├─ assets/deco/       装扮资源（程序化生成的 PNG，随包发布）
-│    ├─ api-server.ts      本地 HTTP API（127.0.0.1:47802，含 /deco 与 /deco/*）
-│    └─ media-server.ts    47801：媒体上传下载 + 装扮静态资源
-├─ apps/desktop-ui/        电脑界面（Electron + React + TS + Vite）+ 打包脚本
-├─ apps/android-kotlin/    安卓客户端（Kotlin + Jetpack Compose，协议自带向量测试）
-├─ packages/protocol/      协议的 Dart 实现（旧 Flutter 端仍在用，也是黄金向量来源）
-├─ packages/protocol-ts/   TypeScript 实现，与 Dart 逐字节兼容
-├─ plugins/dsh-whale-chat/ DSH 桥（人设 + 多气泡 + 思考过程）
-├─ docs/                   协议、架构、新栈说明
-└─ toolchain/              本地工具链（Flutter / Android SDK，不入库）
+├─ apps/
+│  ├─ host-node/          主机服务（WebSocket / 媒体 / 本地 API / SQLite / 装扮 / 空间）
+│  ├─ desktop-ui/         桌面界面（Electron + React + Vite）与打包脚本
+│  └─ android-kotlin/     安卓客户端（Kotlin + Compose）
+├─ packages/
+│  ├─ protocol-ts/        协议 TypeScript 实现（加密、帧、黄金向量）
+│  └─ protocol/           协议 Dart 实现（旧 Flutter 端遗留对照）
+├─ plugins/
+│  └─ dsh-whale-chat-plugin/  DSH 桥：人格 / 行为 / 表情包 / 语音 / 日记
+├─ installer/             Inno Setup 安装包脚本
+├─ scripts/               发版、冒烟、装扮资源生成
+├─ docs/                  协议、架构、语音、日记、排查等文档
+└─ tools/                 图标生成等本地工具
 ```
 
-## 常用命令
+## 开发、构建、测试
 
-```powershell
-npm install                                  # 装 Node 侧依赖（镜像已配好）
-
-npm run build --workspace @whale/protocol
-npm run build --workspace @whale/host
-npm test  --workspace @whale/host            # 主机 + 手机协议互通测试
-
-cd apps/desktop-ui; npm run dev              # 界面（另开终端跑主机）
-node apps/host-node/dist/bin.js              # 主机服务
-
-cd apps/desktop-ui; npm run package          # 出 exe 安装包
-
-cd apps/android-kotlin; .\gradlew.bat :app:assembleRelease   # 出 APK
-
-# 重新生成装扮资源（改脚本后跑一次即可）
-node scripts/gen-deco-assets.mjs
-
-npm run test:smoke                            # 19 项回归（主机要在跑）
-npm run release                               # 生成 dist/latest.json
-```
-
-回归覆盖：配对 / 未配对被拒 / 重连 / 解除后重连被拒 / 发消息 / 历史 / 删除 /
-说说赞评删 / 建群改成员 / 通话信令 / 导出 / 日志，共 19 条断言。
-
-## 现在能干什么
-
-- 扫码配对（一次性 token + X25519 + AES-256-GCM 加密通道），未配对设备连不上
-- 文字 / 图片 / 视频 / 语音 / 文件 / 贴纸；乐观发送 + 主机回显补 seq
-- 已送达 / 已读回执、正在输入；手机重连按 `seq` 增量同步
-- 多个会话：普通聊天 + 任意多个 AI 会话（不同人设 / 不同任务）
-- AI 回复带「思考过程」，默认折叠，点箭头展开看 DSH 的真实推理
-- 文件拖进输入框先停在上面，写完文字一起发；Enter 发送、Shift+Enter 换行
-- 语音 / 视频通话（WebRTC，信令走同一条加密连接）
-- 主题编辑器（深浅色、强调色、圆角、字号）、托盘常驻、开机启动按需
-- 空间：说说 / 相册 / 留言板 / 信息，桌面和手机都能发、点赞、评论
-- 群聊：建群、群成员管理（开关「大肥鱼」与每台手机），群消息显示发送者
-- 多设备：可以同时配多台手机，每台独立密钥与通道，配新设备不会挤掉旧的
-- 导出聊天记录（JSON / TXT）、查看运行日志、一键导出诊断包
-- 桌面设置是整页（外观 / AI / 通知 / 连接与更新），「我的主页」与设置分开
-
-## 装扮与动效（0.4.0 起）
-
-按 [聊天窗口视觉与动效规范 v2.2] 实现，落地说明与偏差清单见
-[docs/装扮与动效-实现说明.md](docs/装扮与动效-实现说明.md)。
-
-- **装扮**：头像框（三层：框在头像后 / 头像上）、九宫格聊天气泡、装饰挂件（8 个锚点）、
-  动态聊天背景。全部走协议下发，两端一致。
-- **动效**：输入框聚焦、发送飞入、输入框高度自适应、表情面板、新消息滑入、录音波纹、
-  发送按钮状态、聊天背景漂移，共 8 类。
-- **减弱动效**：设置 → 装扮 → 动效强度（跟随系统 / 全开 / 减弱），
-  系统「减少动画」开关也会被识别。
-- **资源**：`node scripts/gen-deco-assets.mjs` 程序化生成 PNG（含 `.9.png` 与 `_web.png` 两份），
-  随安装包发布，不需要 CDN。
-
-## 老的 Flutter 版本
-
-现在仍然能连上新栈的主机（协议没变），保留作回退和对照。
-
-## 现在能做什么
-
-**聊天**：文字 / 语音 / 图片 / 视频 / 文件，局域网直连，端到端加密（X25519 + AES-256-GCM）。
-多设备配对，消息带发送者归因。
-
-**装扮**：头像框 / 聊天气泡 / 挂件 / 聊天背景，内置若干套，也支持用户上传自己的
-（气泡按九宫格画、框整张图、背景整图 cover），上传后可删除。
-
-**表情包**：上传时起名字，桌面和手机都能手动点发；AI 也知道有哪些，
-在回复里写 `[表情:名字]` 就会真的把那张图发出去。
-
-**AI 人格**：桌面端九段编辑器（开头三句 / 硬格式 / 称呼 / 怎么说话 / 不许说 / 情绪 / 底线 /
-短语库 / 示例），支持导入导出 `.md`；手机端可整段编辑。
-
-**行为层**：走神不回、观望窗口、手滑打错字、发完撤回、主动开口，全部有开关和数字输入，
-默认值照着"像人不像机器"调。
-
-**其它**：视频压缩（压缩/原图二选一）、聊天记录导出导入、存储占用统计与清理、
-搜索命中高亮、消息列表窗口化。
-
----
-
-## 怎么构建
+要求：Node.js 22+、npm；桌面打包另需 [Inno Setup](https://jrsoftware.org/isinfo.php)；
+安卓构建需 JDK 21 + Android SDK。
 
 ```bash
-npm ci
-npm run build:host          # 主机
-npm run build:ui            # 桌面界面
-npm run test                # 协议 + 主机 + 插件（共 35 个用例）
-npm run package             # 打 exe（需要本机装 Inno Setup）
-```
+npm ci                    # 装依赖
+npm run verify            # 类型检查 + 全部单元测试 + 界面构建
+npm run test:smoke        # 冒烟回归（先启动主机）
+npm run package           # 打 Windows 安装包（dist/）
+npm run build:host        # 只构建主机
+npm run build:ui          # 只构建界面
 
-安卓：
-
-```bash
 cd apps/android-kotlin
-./gradlew assembleRelease   # 没有 keystore 时自动用 debug 签名
+./gradlew assembleRelease # 打 APK（没有 keystore 时自动用 debug 签名）
 ```
 
-## 怎么发版
+## 发版
 
-```bash
-# 1. 改版本号：package.json、apps/desktop-ui/package.json、installer/*.iss
-# 2. 提交后打标签
-git tag v0.4.2 && git push origin v0.4.2
-```
+1. 改版本号：根 `package.json`、`apps/desktop-ui/package.json`、`apps/host-node/package.json`、
+   `apps/android-kotlin/app/build.gradle.kts`（`versionName` / `versionCode`）、`installer/whalechat-electron.iss`
+2. 把 `CHANGELOG.md` 的「未发布」挪到新版本号下；`RELEASE_NOTES.md` 写本版简介
+3. 提交后打标签并推送：
 
-打上 `v*` 标签后，GitHub Actions 会自动：跑测试 → 打 Windows 安装包 → 打 APK →
-生成 `latest.json` → 三样一起挂到 Release。客户端检查更新就是读这个 `latest.json`。
+   ```bash
+   git tag v1.0.0 && git push origin v1.0.0
+   ```
 
----
+CI 会自动跑测试、打 exe / APK、生成 `latest.json`，一并挂到 Release。
+桌面端「检查更新」读的就是这个 `latest.json`。
+
+## 数据、日志与备份
+
+| 路径 | 内容 |
+|---|---|
+| `%APPDATA%\WhaleChat\whalechat.db` | 聊天记录、会话、日记、空间等（SQLite WAL） |
+| `%APPDATA%\WhaleChat\media\` | 图片 / 语音 / 视频 / 文件 |
+| `%APPDATA%\WhaleChat\backups\` | 自动备份（保留最近 7 份） |
+| `%APPDATA%\WhaleChat\logs\` | 主机运行日志 |
+| `%APPDATA%\WhaleChat\api-token` | 本机 API 令牌 |
+
+## 隐私
+
+- 没有账号、没有云端、没有遥测；退出程序不向任何地方发数据
+- 消息只在配对设备之间流转，X25519 + AES-256-GCM 加密
+- 本机 API 只绑 `127.0.0.1` 且需要令牌，别的程序不能冒充你发消息
+- 删掉 `%APPDATA%\WhaleChat` 就什么都不剩
+
+## 已知限制
+
+- **只能在同一个局域网**：不做打洞、不做中继
+- **AI 依赖 DSH**：没装 DSH Desktop / 插件时 AI 会话不会回复
+- **语音依赖模型**：说话 / 翻唱需要 `dsh-dfy-voice` 与模型权重；冷启 10~40 秒
+- **不做群聊、不做语音/视频通话**（1 对 1 + 住在里面的 AI 就是全部）
+- Windows 只提供 x64；手机端最低 Android 10
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/protocol.md](docs/protocol.md) | 协议帧、加密流程、端口 |
+| [docs/architecture.md](docs/architecture.md) | 总体架构与模块划分 |
+| [docs/DSH-插件桥接.md](docs/DSH-插件桥接.md) | 插件怎么把 DSH 接进鲸聊 |
+| [docs/会话设置.md](docs/会话设置.md) | 全局设置与单 AI 对话覆盖 |
+| [docs/语音理解.md](docs/语音理解.md) | 语音转写 / 说话 / 翻唱 |
+| [docs/日记.md](docs/日记.md) | 每日心情、实时记录、自动日记 |
+| [docs/手机连不上.md](docs/手机连不上.md) | 手机连不上电脑排查 |
+| [docs/装扮与动效-实现说明.md](docs/装扮与动效-实现说明.md) | 装扮协议与动效实现 |
+| [docs/图标清单.md](docs/图标清单.md) | 47 个手绘图标清单 |
+| [docs/构建说明-APK.md](docs/构建说明-APK.md) | 安卓构建环境 |
+
+## 版本历史
+
+见 [CHANGELOG.md](CHANGELOG.md)。当前版本 **v1.0.0**。
+
+## 致谢
+
+- **DeepSeek Harness（DSH）** —— AI 的运行时
+- `dsh-dfy-voice` ——说话与翻唱的音色引擎
+- Electron / React / Vite / Kotlin / Jetpack Compose / SQLite 等开源项目
 
