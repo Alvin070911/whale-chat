@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="apps/desktop-ui/assets/icon-256.png" width="112" alt="鲸聊" />
 
   <h1>鲸聊 WhaleChat</h1>
