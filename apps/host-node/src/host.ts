@@ -345,6 +345,64 @@ export class HostService extends EventEmitter {
     return ok;
   }
 
+  // ---------------- 声音插件的音色列表 ----------------
+  /** 解析上报的音色列表：只认 rvc / gpt 两种引擎，字段不全的条目丢掉 */
+  private parseVoiceOptions(raw: string): {
+    voices: { id: string; engine: "rvc" | "gpt"; name: string; available: boolean }[];
+    defaults: { rvc: string | null; gpt: string | null };
+    updatedAt: number;
+  } {
+    try {
+      const parsed = JSON.parse(raw) as { voices?: unknown; defaults?: unknown; updatedAt?: number };
+      const voices: { id: string; engine: "rvc" | "gpt"; name: string; available: boolean }[] = [];
+      const seen = new Set<string>();
+      if (Array.isArray(parsed.voices)) {
+        for (const item of parsed.voices) {
+          if (!item || typeof item !== "object") continue;
+          const record = item as Record<string, unknown>;
+          const id = typeof record.id === "string" ? record.id.trim() : "";
+          const engine = record.engine === "gpt" ? "gpt" : record.engine === "rvc" ? "rvc" : "";
+          if (!id || !engine) continue;
+          const key = engine + ":" + id;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          voices.push({
+            id,
+            engine,
+            name: typeof record.name === "string" && record.name.trim() ? record.name.trim() : id,
+            available: record.available !== false,
+          });
+        }
+      }
+      const defaults = (parsed.defaults ?? {}) as Record<string, unknown>;
+      return {
+        voices,
+        defaults: {
+          rvc: typeof defaults.rvc === "string" ? defaults.rvc : null,
+          gpt: typeof defaults.gpt === "string" ? defaults.gpt : null,
+        },
+        updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
+      };
+    } catch {
+      return { voices: [], defaults: { rvc: null, gpt: null }, updatedAt: 0 };
+    }
+  }
+
+  /** 桌面端「本对话设置」的音色下拉：只列本机声音插件真实有的音色（音色模型不会上传） */
+  voiceOptions() {
+    const raw = this.store.getMeta("voice_options");
+    return raw ? this.parseVoiceOptions(raw) : { voices: [], defaults: { rvc: null, gpt: null }, updatedAt: 0 };
+  }
+
+  /** 声音插件（dsh-voice-studio）读到的音色列表上报到这里；桌面端下拉框跟着更新 */
+  setVoiceOptions(input: { voices?: unknown; defaults?: unknown }): void {
+    const payload = this.parseVoiceOptions(JSON.stringify({ voices: input.voices, defaults: input.defaults }));
+    const stored = { ...payload, updatedAt: Date.now() };
+    this.store.setMeta("voice_options", JSON.stringify(stored));
+    this.publish("voice-options", stored);
+    log(this.paths, "音色列表已更新：" + payload.voices.map((item) => item.engine + "/" + item.id).join(", "));
+  }
+
   /** 行为层旋钮：设置页里的滑块存这儿，插件通过 GET /behavior 读。 */
   behaviorPrefs(): Record<string, number> {
     const ai = (this.prefs.ai ?? {}) as Record<string, unknown>;

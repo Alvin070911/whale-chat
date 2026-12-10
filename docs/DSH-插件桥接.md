@@ -1,71 +1,77 @@
-# 让 DSH 通过鲸聊说话（和 QQ 桥接同一个思路）
+# DSH 插件：让 AI 住在鲸聊里
 
-## 现在的规则：AI 只走 DSH 插件
+AI 不调用云端 API，也不在鲸聊主机里另起 headless 进程。
+它跑在 **DSH Desktop** 里，通过鲸聊插件收发消息；插件一断，AI 会话就不回复。
 
-主机**不再拉起任何桥**（原来的 `dsh --profile headless` 已经删掉）。
-AI 会话能不能回话，只取决于 DSH 里装没装鲸聊插件。
+## 安装
 
-```
-鲸聊界面 ──HTTP──> 主机 47802 ──轮询──> DSH 插件（跑在 DSH 进程里）
-                                            │
-                                            ├─ sessionController.create / prompt
-                                            └─ session/event → 拆气泡 → /reply
-```
-
-没装插件时：消息照收照存，AI 不会回复；会话标题栏会显示「缺 DSH 插件」。
-
-## QQ 那套是怎么搭的（对照）
-
-```
-~/.dsh/profiles/desktop/
-├─ package.json              ← dsh.profile.bundles 里列着要加载的插件
-└─ node_modules/dsh-im-bridge/
-   ├─ package.json
-   ├─ cordis.patch.yml       ← 告诉 DSH：插一个 id 叫 im-bridge 的插件
-   └─ index.js               ← Cordis 插件，export inject = ['sessionController']
-```
-
-NapCat 只登录 QQ 收发消息，一句回复都不生成。真正说话的是插件，
-它跑在 DSH 进程内，所以能直接驱动 DSH 本体，AI 手里的工具全都能用。
-
-## 装
-
-设置 → AI → 「DSH 插件」→ 安装 → **重启 DSH Desktop**。
-
-或者命令行：
+桌面端「设置 → AI → DSH 插件」点「安装」→ **重启 DSH Desktop**；或命令行：
 
 ```bash
 cd plugins/dsh-whale-chat-plugin
-node install.mjs            # 安装
+node install.mjs            # 装进 ~/.dsh/profiles/desktop
 node install.mjs --status   # 看状态
-node install.mjs --remove   # 卸载
+node install.mjs --remove   # 卸载（DSH 重启后生效）
 ```
 
-## 插件干了什么
+装好后聊天窗口顶部显示「插件在线」；没装/没重启显示「插件离线 / 缺 DSH 插件」。
 
-1. 每 2 秒轮询 `/messages?chatId=…&after=<seq>`
-2. `/说 xxx`、`/画 xxx` 直接本地生成语音/图片（不打扰模型）
-3. 其余消息：每个会话对应一条 DSH session，第一轮把人设拼进去
-4. `sessionController.prompt(...)` 交给 DSH 跑
-5. `ctx.on('session/event')` 收文本 → 按行拆气泡 → `/reply`
+## 它怎么工作
 
-配置在 `cordis.patch.yml`：
+```text
+鲸聊界面 ──WS──> 主机 ──SSE /plugin/events──> 插件（DSH 进程内）
+                                              │
+                                              ├─ /conversations 拉会话列表
+                                              ├─ sessionController.create / prompt
+                                              ├─ session/event 收文本 → 拆气泡
+                                              ├─ POST /reply、/send-media 回消息
+                                              ├─ POST /diary、/voice-options 等
+                                              └─ dfy_voice / 画图插件 / faster-whisper
+```
+
+- **SSE 是主通道**：新消息、会话列表变化、回执都主动推；主机每 20 秒发一次心跳保持连接
+- 收到没见过的会话 id（例如刚新建的 AI 会话）会先补拉一次 `/conversations`，再决定回不回
+- 每个鲸聊会话对应一条 DSH session；新建会话第一轮把人设拼进 prompt，之后保持上下文
+- 人格 / 行为层 / 本对话覆盖，完整规则见 [会话设置.md](会话设置.md)
+- 每轮 prompt 带几行硬规则：`[表情:名字]` 发表情包、`[说:…]` 发语音、`[图:…]` 画图、`[Skip]` 不回
+- 日记：22:30 自动写；聊天里说「记一下」实时写；提到某天会把那天的日记注入 prompt
+- **音色列表**：插件启动后调用 `dfy_voice(action=voices)` 读本机可用音色 → `POST /voice-options` 给主机 →
+  桌面「本对话设置」的下拉框只列真实装了的音色（音色模型不会上传）
+
+## 配置（cordis.patch.yml）
+
+插件本体配置在 DSH profile 的 `cordis.patch.yml`（安装脚本会写默认值）：
 
 ```yaml
-- insert:
-    - id: whale-chat
-      name: 'dsh-whale-chat'
-      config:
-        api: 'http://127.0.0.1:47802'
-        pollMs: 2000
-        maxBubbles: 12
-        bubbleDelayMs: 900
-        showReasoning: true
-        persona: ''            # 留空用内置的大肥鱼人设
+- id: whale-chat
+  name: dsh-whale-chat
+  config:
+    api: http://127.0.0.1:47802
+    maxBubbles: 3
+    maxChars: 30
+    showReasoning: false
+    dfyVoiceMode: gpt            # 说话引擎（具体音色在「本对话设置」里选）
+    dfyVoiceId: ''               # 空 = 用声音插件里的默认音色
+    dfyCoverVoiceId: ''          # 空 = 用声音插件里的默认翻唱音色
+    voiceReplyMode: off          # 主人发语音时是否也回语音：off / mirror
+    asrEnabled: true
+    asrLanguage: zh
 ```
 
-## 两个要交代的事
+> 音色不再写死 id：装了哪个声音插件、注册了哪些音色，桌面下拉框就显示哪些；
+> 全局默认音色由 `dsh-voice-studio` 自己的配置决定。
 
-1. **`session/event` 的事件形状是猜的**。按 `type` 里含 text/thinking/final 的约定写的收集器，
-   第一次真跑如果没吐字，看 `~/.dsh/whale-chat-plugin.log`，照着实际形状改 `index.js` 里那十来行。
-2. 装插件要重启 DSH Desktop，而写这个的时候我就跑在 DSH 里，所以没法自己验。
+## 依赖（都可选）
+
+| 能力 | 依赖 |
+|---|---|
+| 说话 / 翻唱 | [dsh-voice-studio](https://github.com/Alvin070911/dsh-voice-studio)（模型权重自行放置） |
+| 画图 | 画图插件（`dsh-image-gen`） |
+| 听懂语音 | 本地 faster-whisper，跑一次 `node asr/setup.mjs` |
+
+## 排查
+
+- 日志：`%USERPROFILE%\.dsh\whale-chat-plugin.log`
+- 「插件离线」：DSH 重启了没 / 插件装进 desktop profile 没 / `node install.mjs --status`
+- AI 不回复：看日志里有没有 `收到 ai:… seq=…`；没有就是主机没推过来（检查 pluginOnline、SSE 事件流）
+- 语音不响：先确认 `dsh-voice-studio` 已装且在 DSH 里注册了 `dfy_voice` 工具，再看日志「已接上 dsh-dfy-voice」

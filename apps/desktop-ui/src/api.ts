@@ -212,6 +212,14 @@ export const api = {
     }).then((data) => data.diary),
   removeDiary: (id: string) =>
     request<{ ok: boolean }>("/diaries?id=" + encodeURIComponent(id), { method: "DELETE" }),
+  /** 本机声音插件（dsh-voice-studio）里实际有的音色；模型不上传，读不到就是空列表 */
+  voiceOptions: () =>
+    request<{
+      voices: { id: string; engine: "rvc" | "gpt"; name: string; available: boolean }[];
+      defaults?: { rvc?: string | null; gpt?: string | null };
+      updatedAt?: number;
+      pluginOnline?: boolean;
+    }>("/voice-options"),
   storageStats: () => request<{
     mediaCount: number;
     mediaBytes: number;

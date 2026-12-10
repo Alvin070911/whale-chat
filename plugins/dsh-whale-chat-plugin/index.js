@@ -622,6 +622,7 @@ function start(ctx, config = {}) {
       if (tool?.execute) {
         dfyVoiceTool = tool;
         logLine('已接上 dsh-dfy-voice');
+        void pushVoiceOptions();
       }
     } catch (error) {
       logLine('取 dfy_voice 工具失败：' + String(error));
@@ -636,6 +637,40 @@ function start(ctx, config = {}) {
     ctx.inject?.(['tools'], (toolsCtx) => adoptDfyTool(toolsCtx?.tools));
   } catch (error) {
     logLine('注入 tools 失败：' + String(error));
+  }
+
+  /** 把声音插件里的音色列表报给主机：桌面「本对话设置」的下拉框只列真的装了的音色（模型不上传） */
+  let lastVoiceOptions = '';
+  async function pushVoiceOptions() {
+    const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
+    if (!tool?.execute) return;
+    try {
+      const data = await tool.execute({ action: 'voices' }, { signal: AbortSignal.timeout(20000) });
+      const voices = Array.isArray(data?.voices)
+        ? data.voices
+            .filter((item) => item && typeof item.id === 'string' && (item.engine === 'rvc' || item.engine === 'gpt'))
+            .map((item) => ({
+              id: String(item.id),
+              engine: item.engine,
+              name: typeof item.name === 'string' && item.name ? item.name : String(item.id),
+              available: item.available !== false,
+            }))
+        : [];
+      const payload = {
+        voices,
+        defaults: {
+          rvc: typeof data?.defaults?.rvc === 'string' ? data.defaults.rvc : null,
+          gpt: typeof data?.defaults?.gpt === 'string' ? data.defaults.gpt : null,
+        },
+      };
+      const serialized = JSON.stringify(payload);
+      if (serialized === lastVoiceOptions) return;
+      lastVoiceOptions = serialized;
+      await json('/voice-options', { method: 'POST', body: serialized });
+      logLine('音色列表已上报：' + voices.filter((item) => item.available).length + ' 个可用');
+    } catch (error) {
+      logLine('上报音色列表失败：' + String(error));
+    }
   }
 
   const sessions = new Map(); // chatId -> sessionId
@@ -2139,6 +2174,12 @@ function start(ctx, config = {}) {
 
   void streamLoop();
   void proactiveLoop();
+  // 音色列表：连上后先报一次，之后每 2 分钟看看有没有新增/删除（注册新音色后下拉框能自己更新）
+  void pushVoiceOptions();
+  const voiceTimer = setInterval(() => {
+    void pushVoiceOptions();
+  }, 120000);
+  if (typeof voiceTimer.unref === 'function') voiceTimer.unref();
   // 日记：先补今天的（如果已经过点又没写），再排明天的
   scheduleDiary();
   setTimeout(() => {

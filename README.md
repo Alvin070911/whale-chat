@@ -72,8 +72,8 @@ v1.0.0 是第一个正式版：协议 v1、数据结构与端口固定，1.x 之
 | 能力 | 说明 |
 |---|---|
 | 听懂语音 | 语音条 / 音频文件先本地转写（faster-whisper）再交给模型；听不清会直说 |
-| 用她的声音说话 | [dsh-voice-studio](https://github.com/Alvin070911/dsh-voice-studio) 合成 GPT-SoVITS 音色，桥接把语音发进聊天（CPU 冷启 10~40 秒） |
-| 翻唱 | 说「翻唱」→ UVR5 分离人声 → 换成 RVC Feiyu 音色 → 混回伴奏；输入框上方有真实进度条 |
+| 用她的声音说话 | [dsh-voice-studio](https://github.com/Alvin070911/dsh-voice-studio) 合成，桥接把语音发进聊天；音色在「本对话设置」下拉框里选（只列本机装了的，CPU 冷启 10~40 秒） |
+| 翻唱 | 说「翻唱」→ UVR5 分离人声 → 换成你选的 RVC 音色（「本对话设置」下拉框里只列本机真有的）→ 混回伴奏；输入框上方有真实进度条 |
 | 失败可重试 | 引擎重启/超时不会甩报错，说「重试」接着来 |
 
 ### 日记
@@ -251,16 +251,20 @@ CI 会自动跑测试、打 exe / APK、生成 `latest.json`，一并挂到 Rele
 
 | 文档 | 内容 |
 |---|---|
+| [docs/功能清单.md](docs/功能清单.md) | 完整功能清单（介绍视频 / 首发简介用） |
 | [docs/protocol.md](docs/protocol.md) | 协议帧、加密流程、端口 |
 | [docs/architecture.md](docs/architecture.md) | 总体架构与模块划分 |
-| [docs/DSH-插件桥接.md](docs/DSH-插件桥接.md) | 插件怎么把 DSH 接进鲸聊 |
-| [docs/会话设置.md](docs/会话设置.md) | 全局设置与单 AI 对话覆盖 |
-| [docs/语音理解.md](docs/语音理解.md) | 语音转写 / 说话 / 翻唱 |
+| [docs/DSH-插件桥接.md](docs/DSH-插件桥接.md) | 插件怎么把 DSH 接进鲸聊、装/配/排查 |
+| [docs/会话设置.md](docs/会话设置.md) | 全局设置 vs 单对话设置（含音色下拉） |
+| [docs/语音理解.md](docs/语音理解.md) | 听写 / 说话 / 翻唱（插件分工） |
 | [docs/日记.md](docs/日记.md) | 每日心情、实时记录、自动日记 |
 | [docs/手机连不上.md](docs/手机连不上.md) | 手机连不上电脑排查 |
-| [docs/装扮与动效-实现说明.md](docs/装扮与动效-实现说明.md) | 装扮协议与动效实现 |
+| [docs/装扮与动效-实现说明.md](docs/装扮与动效-实现说明.md) | 头像 / 背景 / 动效现状 |
 | [docs/图标清单.md](docs/图标清单.md) | 47 个手绘图标清单 |
-| [docs/构建说明-APK.md](docs/构建说明-APK.md) | 安卓构建环境 |
+| [docs/插件端口.md](docs/插件端口.md) | 本机 API 与事件流 |
+| [docs/多设备与性能.md](docs/多设备与性能.md) | 多设备配对与性能参考 |
+| [docs/构建说明-APK.md](docs/构建说明-APK.md) | 安卓构建 |
+| [docs/env.md](docs/env.md) | 开发环境 |
 
 ## 版本历史
 

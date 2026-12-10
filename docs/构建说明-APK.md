@@ -1,37 +1,30 @@
-# 打 Android 包的坑与解决办法（已修好）
+# 打 Android APK
 
-## 根因：AGP 联网拉 SDK 清单
+## 环境
 
-`flutter build apk` 卡十几分钟、日志刷 `Still waiting for package manifests to be fetched remotely`，
-是 AGP 在访问 `dl.google.com` 拉 SDK 包清单（这台机器直连只有 ~2KB/s）。
+- JDK 21（`JAVA_HOME`）
+- Android SDK（platform 37 / build-tools）写在 `apps/android-kotlin/local.properties` 的 `sdk.dir`
+- release 签名用仓库根的 `keystore.properties` + `.jks`（不入库）；没有则自动退回 debug 签名
 
-**解决办法**（已写进 `apps/mobile/android/gradle.properties`）：
+## 打包
 
-```properties
-android.builder.sdkDownload=false
+```bash
+cd apps/android-kotlin
+./gradlew assembleRelease            # 联网拉依赖
+./gradlew assembleRelease --offline  # 离线（依赖都缓存过时）
+# 产物：app/build/outputs/apk/release/app-release.apk
 ```
 
-关掉之后构建从"卡 15 分钟"变成 6 分钟出包。
+发版时 CI 会把它复制成 `dist/whalechat-kotlin-<version>.apk` 并挂 Release。
 
-## 其他几处（也都改了）
+## 曾经踩过的坑
 
 | 问题 | 处理 |
 |---|---|
-| 插件工程 buildscript 拉 AGP 8.0.1 超时 | `%USERPROFILE%\.gradle\init.gradle` 里给 buildscript 加阿里云镜像（阿里云 10MB/1.3s，google 2KB/s） |
-| `sqlite3_flutter_libs 0.5.20` 要 android-32 | 升到 `0.5.42`，compileSdk 要求跟现在的 37 匹配 |
-| `sqlite3 3.x` 从 GitHub 下 .so 失败 | 手机端锁 `sqlite3 2.4.0` |
-| `record` / `audioplayers` 插件拖 AGP 依赖 | 手机端先不用（电脑端照常用），语音在手机上是播放+下载 |
+| AGP 联网拉 SDK 清单卡很久 | `gradle.properties` 里 `android.builder.sdkDownload=false` |
+| 依赖下载慢 | 本机 gradle 缓存 + 镜像；离线构建用 `--offline` |
+| 签名 | `keystore.properties` 存在才用 release 签名，否则 debug（本地调试够用） |
 
-## 现在怎么打
+## 版本号
 
-```powershell
-cd apps/mobile
-flutter build apk --release
-# 产物：build/app/outputs/flutter-apk/app-release.apk（约 74MB）
-Copy-Item build/app/outputs/flutter-apk/app-release.apk ../../dist/whalechat-0.1.0.apk -Force
-```
-
-## 当前交付
-
-- `dist/WhaleChatSetup-0.1.0.exe` — 电脑端安装包
-- `dist/whalechat-0.1.0.apk` — 手机端（2026-11-13 22:29 构建，含会话拆分/思考过程/待发送区/视频/下载）
+`apps/android-kotlin/app/build.gradle.kts` 的 `versionName` / `versionCode`，发版时和桌面一起改。

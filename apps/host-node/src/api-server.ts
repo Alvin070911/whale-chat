@@ -367,6 +367,24 @@ export class LocalApiServer {
       }
     }
 
+    // ---- 声音插件的音色列表（插件上报 → 桌面「本对话设置」下拉框） ----
+    if (route === "/voice-options") {
+      if (request.method === "GET") {
+        this.json(response, 200, {
+          ...this.host.voiceOptions(),
+          pluginOnline: this.host.pluginOnline,
+          pluginName: this.host.pluginName,
+        });
+        return;
+      }
+      if (request.method === "POST") {
+        const body = await this.body(request);
+        this.host.setVoiceOptions({ voices: body.voices, defaults: body.defaults });
+        this.json(response, 200, { ok: true });
+        return;
+      }
+    }
+
     // ---- 行为层旋钮（设置页滑块 → 插件轮询读到） ----
     if (route === "/behavior") {
       if (request.method === "GET") {

@@ -25,6 +25,8 @@ const BEHAVIOR_FIELDS: {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+type VoiceItem = { id: string; engine: "rvc" | "gpt"; name: string; available: boolean };
+
 /** 编辑某个 AI 会话自己的设置：名字、人设，以及拟人/音色的单独覆盖。 */
 export default function ConversationDialog({
   conversation,
@@ -49,6 +51,9 @@ export default function ConversationDialog({
   const [globalBehavior, setGlobalBehavior] = useState<Record<string, number>>({});
   const [globalPersona, setGlobalPersona] = useState("");
   const [busy, setBusy] = useState(false);
+  /** 本机声音插件里实际有的音色；null = 还在读，[] = 没检测到 */
+  const [voiceItems, setVoiceItems] = useState<VoiceItem[] | null>(null);
+  const [voicePluginOnline, setVoicePluginOnline] = useState<boolean | null>(null);
 
   useEffect(() => {
     // 打开时回到顶部：内容比手机屏幕长，别一进来就停在中间
@@ -61,7 +66,22 @@ export default function ConversationDialog({
       .then((response) => response.json())
       .then((data: { markdown?: string }) => setGlobalPersona(data.markdown ?? ""))
       .catch(() => undefined);
+    api
+      .voiceOptions()
+      .then((data) => {
+        setVoiceItems(Array.isArray(data.voices) ? data.voices : []);
+        setVoicePluginOnline(typeof data.pluginOnline === "boolean" ? data.pluginOnline : null);
+      })
+      .catch(() => setVoiceItems([]));
   }, []);
+
+  /** 能选的音色：只列本机真有、且权重可用的；当前存的值即使读不到也保留，免得保存时被悄悄丢掉 */
+  const voiceChoices = (engine?: "rvc" | "gpt") =>
+    (voiceItems ?? []).filter((item) => item.available !== false && (!engine || item.engine === engine));
+  const withCurrentVoice = (list: VoiceItem[], current?: string): VoiceItem[] => {
+    if (!current || list.some((item) => item.id === current)) return list;
+    return [{ id: current, engine: "rvc", name: "当前：" + current + "（未检测到）", available: false }, ...list];
+  };
 
   const globalOf = (key: string, fallback: number) => Number(globalBehavior[key] ?? fallback);
 
@@ -199,36 +219,75 @@ export default function ConversationDialog({
                   value={voice.mode ?? ""}
                   onChange={(event) => {
                     const value = event.target.value;
-                    setVoice((current) => ({
-                      ...current,
-                      mode: value === "" ? undefined : (value as "rvc" | "gpt"),
-                    }));
+                    setVoice((current) => {
+                      // 切换引擎时把不属于新引擎的音色清掉，避免保存一个用不了的值
+                      const nextId = current.id && (value === "" ? true : voiceItems?.find((item) => item.id === current.id)?.engine === value)
+                        ? current.id
+                        : undefined;
+                      return {
+                        ...current,
+                        mode: value === "" ? undefined : (value as "rvc" | "gpt"),
+                        id: nextId,
+                      };
+                    });
                   }}
                   style={{ padding: "6px 9px", fontSize: 12.5 }}
                 >
                   <option value="">跟随全局</option>
-                  <option value="gpt">GPT（大肥鱼，质量好但慢）</option>
+                  <option value="gpt">GPT（质量好、慢）</option>
                   <option value="rvc">RVC（快）</option>
                 </select>
               </div>
               <div className="field" style={{ flex: 1 }}>
-                <label>说话音色 id</label>
-                <input
+                <label>说话音色</label>
+                <select
                   value={voice.id ?? ""}
-                  placeholder="跟随全局（dfy / xll / yu01-gpt）"
-                  onChange={(event) => setVoice((current) => ({ ...current, id: event.target.value }))}
+                  disabled={voiceItems === null || (voiceItems.length === 0 && !voice.id)}
+                  onChange={(event) => setVoice((current) => ({ ...current, id: event.target.value || undefined }))}
                   style={{ padding: "6px 9px", fontSize: 12.5 }}
-                />
+                >
+                  <option value="">跟随全局</option>
+                  {voiceItems === null && <option value="" disabled>正在读取本机音色…</option>}
+                  {voiceItems !== null && voiceChoices(voice.mode).length === 0 && (
+                    <option value="" disabled>{voiceItems.length === 0 ? "未检测到声音插件" : "这个模式没有可用音色"}</option>
+                  )}
+                  {withCurrentVoice(voiceChoices(voice.mode), voice.id).map((item) => (
+                    <option key={item.engine + ":" + item.id} value={item.id} disabled={!item.available}>
+                      {(voice.mode ? "" : (item.engine === "gpt" ? "GPT · " : "RVC · ")) + item.name}
+                      {item.available ? "" : "（不可用）"}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="field" style={{ flex: 1 }}>
-                <label>翻唱音色 id</label>
-                <input
+                <label>翻唱音色</label>
+                <select
                   value={voice.coverId ?? ""}
-                  placeholder="跟随全局（默认 feiyu）"
-                  onChange={(event) => setVoice((current) => ({ ...current, coverId: event.target.value }))}
+                  disabled={voiceItems === null || (voiceItems.length === 0 && !voice.coverId)}
+                  onChange={(event) => setVoice((current) => ({ ...current, coverId: event.target.value || undefined }))}
                   style={{ padding: "6px 9px", fontSize: 12.5 }}
-                />
+                >
+                  <option value="">跟随全局</option>
+                  {voiceItems === null && <option value="" disabled>正在读取本机音色…</option>}
+                  {voiceItems !== null && voiceChoices("rvc").length === 0 && (
+                    <option value="" disabled>{voiceItems.length === 0 ? "未检测到声音插件" : "没有可用的 RVC 音色"}</option>
+                  )}
+                  {withCurrentVoice(voiceChoices("rvc"), voice.coverId).map((item) => (
+                    <option key={item.engine + ":" + item.id} value={item.id} disabled={!item.available}>
+                      {item.name}
+                      {item.available ? "" : "（不可用）"}
+                    </option>
+                  ))}
+                </select>
               </div>
+            </div>
+            <div className="hint" style={{ textAlign: "left", marginTop: 6, lineHeight: 1.7 }}>
+              {voiceItems === null
+                ? "正在从本机读取音色…"
+                : voiceItems.length === 0
+                  ? "没检测到声音插件：先装 dsh-voice-studio 并重启 DSH Desktop，这里才会出现可选音色。音色模型不会上传，装了什么才能选什么。"
+                  : (voicePluginOnline === false ? "DSH 插件离线，下面是上次读到的音色。" : "") +
+                    "音色列表取自本机 dsh-voice-studio，模型不会上传。"}
             </div>
           </div>
         </div>

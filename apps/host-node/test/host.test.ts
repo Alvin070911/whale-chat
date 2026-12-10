@@ -306,6 +306,26 @@ describe("host-node 与手机端协议互通", () => {
     expect(host.conversations.some((item) => item.id === created.id)).toBe(false);
   });
 
+  it("声音插件的音色列表：坏条目丢掉、存得住、能读回", () => {
+    host.setVoiceOptions({
+      voices: [
+        { id: "vu01", engine: "rvc", name: "yu1", available: true },
+        { id: "", engine: "gpt", name: "没 id", available: true },
+        { id: "gpt1", engine: "gpt", name: "GPT 音色", available: false },
+        { id: "weird", engine: "other", name: "奇怪引擎", available: true },
+        { id: "vu01", engine: "rvc", name: "重复条目", available: true },
+      ],
+      defaults: { rvc: "vu01", gpt: null },
+    });
+    const options = host.voiceOptions();
+    expect(options.voices.map((item) => item.id)).toEqual(["vu01", "gpt1"]);
+    expect(options.voices.find((item) => item.id === "vu01")?.name).toBe("yu1");
+    expect(options.voices.find((item) => item.id === "gpt1")?.available).toBe(false);
+    expect(options.defaults.rvc).toBe("vu01");
+    expect(options.defaults.gpt).toBeNull();
+    expect(options.updatedAt).toBeGreaterThan(0);
+  });
+
   it("老库里的群会话：启动时清掉，不只是藏起来", async () => {
     const dir2 = mkdtempSync(path.join(tmpdir(), "whale-host-group-"));
     try {
