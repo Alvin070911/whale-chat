@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/badge/version-1.0.0-fb7299" alt="version" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%C2%B7%20Android%2010%2B-3d7dff" alt="platform" />
-    <img src="https://img.shields.io/badge/tests-97%20unit%20%2B%2040%20smoke-37b24d" alt="tests" />
+    <img src="https://img.shields.io/badge/tests-98%20unit%20%2B%2040%20smoke-37b24d" alt="tests" />
     <img src="https://img.shields.io/badge/cloud-none-868e96" alt="no cloud" />
   </p>
 
@@ -169,7 +169,7 @@ node plugins/dsh-whale-chat-plugin/asr/setup.mjs
 | 协议 | v1：明文 `hello` 握手 → X25519 → HKDF-SHA256 → 64B 会话密钥 → AES-256-GCM 信封 |
 | 端口 | WS `47800` / 媒体 HTTP `47801` / 本机 API `47802`（仅 127.0.0.1 + token） |
 | 存储 | SQLite（node:sqlite，WAL）+ 媒体目录；协议两端逐字节兼容 |
-| 测试 | 97 个单元测试（协议 15 / 主机 11 / 插件 71）+ 40 项冒烟（`npm run test:smoke`，需主机在跑） |
+| 测试 | 98 个单元测试（协议 15 / 主机 12 / 插件 71）+ 40 项冒烟（`npm run test:smoke`，需主机在跑） |
 | 发布 | 打 `v*` 标签 → GitHub Actions 自动测试、打 exe/APK、生成 `latest.json` 并挂 Release |
 
 ## 目录结构
