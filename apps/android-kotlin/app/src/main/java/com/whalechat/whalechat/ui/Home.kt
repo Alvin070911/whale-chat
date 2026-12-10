@@ -213,7 +213,6 @@ private fun ConversationAvatar(
             painter = androidx.compose.ui.res.painterResource(
                 when (kind) {
                     "ai" -> R.drawable.ic_whale
-                    "group" -> R.drawable.ic_contacts
                     else -> R.drawable.ic_chat
                 },
             ),
@@ -246,7 +245,6 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
             Text("鲸聊", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.weight(1f))
             var newGroupOpen by remember { mutableStateOf(false) }
             var newGroupName by remember { mutableStateOf("") }
-            var newGroupIsAi by remember { mutableStateOf(false) }
             Text(
                 "+",
                 fontSize = 24.sp,
@@ -263,28 +261,13 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                         color = colors.bg,
                     ) {
                         Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                            Text(if (newGroupIsAi) "新建 AI 会话" else "新建群聊", fontSize = 15.sp, color = colors.text)
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    if (!newGroupIsAi) "● 群聊" else "○ 群聊",
-                                    fontSize = 12.sp,
-                                    color = if (!newGroupIsAi) colors.accent else colors.muted,
-                                    modifier = Modifier.clickable { newGroupIsAi = false },
-                                )
-                                Text(
-                                    if (newGroupIsAi) "● AI 会话" else "○ AI 会话",
-                                    fontSize = 12.sp,
-                                    color = if (newGroupIsAi) colors.accent else colors.muted,
-                                    modifier = Modifier.clickable { newGroupIsAi = true },
-                                )
-                            }
+                            Text("新建 AI 会话", fontSize = 15.sp, color = colors.text)
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = newGroupName,
                                 onValueChange = { newGroupName = it },
                                 singleLine = true,
-                                label = { Text(if (newGroupIsAi) "名字" else "群名") },
+                                label = { Text("名字") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(12.dp))
@@ -303,10 +286,7 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                                     color = colors.accent,
                                     modifier = Modifier
                                         .clickable {
-                                            client.createConversation(
-                                                newGroupName.trim().ifEmpty { if (newGroupIsAi) "AI 会话" else "群聊" },
-                                                if (newGroupIsAi) "ai" else "group",
-                                            )
+                                            client.createConversation(newGroupName.trim().ifEmpty { "AI 会话" })
                                             newGroupOpen = false
                                         }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -334,7 +314,8 @@ private fun ChatListTab(client: WhaleClient, onOpen: (String) -> Unit) {
                             menuFor = null
                         },
                     )
-                    if (conversation.id != "chat") {
+                    // 电脑↔手机那条是主对话，不给删；只有 AI 会话能删
+                    if (conversation.id.startsWith("ai:")) {
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text("删除会话", color = colors.danger) },
                             onClick = {

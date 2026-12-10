@@ -402,7 +402,6 @@ internal fun ChatScreen(
   var infoOpen by remember { mutableStateOf(false) }
             var newChatOpen by remember { mutableStateOf(false) }
             var newChatName by remember { mutableStateOf("") }
-            var newChatGroup by remember { mutableStateOf(true) }
     var input by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -587,19 +586,11 @@ internal fun ChatScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { newChatGroup = true }) {
-                                    Text((if (newChatGroup) "● " else "○ ") + "群聊")
-                                }
-                                TextButton(onClick = { newChatGroup = false }) {
-                                    Text((if (!newChatGroup) "● " else "○ ") + "AI 会话")
-                                }
-                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { newChatOpen = false }) { Text("取消") }
                                 TextButton(onClick = {
-                                    val name = newChatName.trim().ifEmpty { if (newChatGroup) "群聊" else "AI 会话" }
-                                    client.createConversation(name, if (newChatGroup) "group" else "ai")
+                                    val name = newChatName.trim().ifEmpty { "AI 会话" }
+                                    client.createConversation(name)
                                     newChatOpen = false
                                 }) { Text("创建") }
                             }
@@ -627,7 +618,6 @@ internal fun ChatScreen(
 
         if (infoOpen) {
             val current = conversations.firstOrNull { it.id == chatId }
-            val isGroup = current?.kind == "group"
             Surface(Modifier.fillMaxSize(), color = WhaleColors.current.bg) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
@@ -641,31 +631,11 @@ internal fun ChatScreen(
                         ) {
                             ChevronLeftIcon(size = 20.dp, color = WhaleColors.current.text)
                         }
-                        Text(if (isGroup) "群聊信息" else "聊天信息", fontSize = 16.sp, color = WhaleColors.current.text)
+                        Text("聊天信息", fontSize = 16.sp, color = WhaleColors.current.text)
                     }
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Spacer(Modifier.height(4.dp))
                         Text(current?.title ?: "会话", fontSize = 14.sp, color = WhaleColors.current.text)
-                        if (isGroup) {
-                            Spacer(Modifier.height(6.dp))
-                            Text("成员 " + (current?.members?.size ?: 0) + " 人", fontSize = 12.sp, color = WhaleColors.current.muted)
-                            Spacer(Modifier.height(6.dp))
-                            current?.members?.forEach { member ->
-                                val label = when (member) {
-                                    "pc" -> "电脑（群主）"
-                                    "dsh" -> "大肥鱼（AI）"
-                                    else -> "手机（" + member.takeLast(4) + "）"
-                                }
-                                Text("· " + label, fontSize = 12.sp, color = WhaleColors.current.text)
-                                Spacer(Modifier.height(2.dp))
-                            }
-                            val announce = current?.announce ?: ""
-                            if (announce.isNotEmpty()) {
-                                Spacer(Modifier.height(8.dp))
-                                Text("群公告", fontSize = 11.sp, color = WhaleColors.current.muted)
-                                Text(announce, fontSize = 12.sp, color = WhaleColors.current.text)
-                            }
-                        }
                     }
                 }
             }
@@ -694,50 +664,6 @@ internal fun ChatScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clickable { client.clearError() },
             )
-        }
-
-        val announceText = conversations.firstOrNull { it.id == chatId }?.announce ?: ""
-        val announceSeenKey = "announce_seen_" + chatId
-        var announceSeen by remember(chatId, announceText) {
-            mutableStateOf(Whale.prefs.getString(announceSeenKey, ""))
-        }
-        if (announceText.isNotEmpty() && announceSeen != announceText) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .background(WhaleColors.current.surface2, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    "公告",
-                    fontSize = 10.sp,
-                    color = Color.White,
-                    modifier = Modifier
-                        .background(WhaleColors.current.accent, RoundedCornerShape(5.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    announceText,
-                    fontSize = 12.sp,
-                    color = WhaleColors.current.text,
-                    maxLines = 3,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "知道了",
-                    fontSize = 11.sp,
-                    color = WhaleColors.current.accent,
-                    modifier = Modifier
-                        .clickable {
-                            Whale.prefs.putString(announceSeenKey, announceText)
-                            announceSeen = announceText
-                        }
-                        .padding(start = 8.dp),
-                )
-            }
         }
 
         // 删除后的撤销条
@@ -961,7 +887,6 @@ internal fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
         ) {
-            val groupChat = conversations.firstOrNull { it.id == chatId }?.kind == "group"
             items(shown, key = { it.id }) { message ->
                 // 新消息插进来时别的条目平滑让位，而不是一跳
                 val animated = Modifier.animateItem()
@@ -981,7 +906,6 @@ internal fun ChatScreen(
                         onToggleSelect = {
                             selectedIds = if (selectedIds.contains(message.id)) selectedIds - message.id else selectedIds + message.id
                         },
-                        group = groupChat,
                         doc = decoState?.forSender(message.senderId, message.sender, client.prefs.deviceId),
                         photoUrl = avatarUrlFor(decoState, message, client),
                         reduced = reduced,
@@ -2001,7 +1925,6 @@ private fun MessageRow(
     context: Context,
     client: WhaleClient,
     message: ChatMessage,
-    group: Boolean = false,
     doc: Decoration? = null,
     reduced: Boolean = false,
     animateEnter: Boolean = false,
@@ -2073,8 +1996,8 @@ private fun MessageRow(
         verticalAlignment = Alignment.Top,
     ) {
         if (!mine) {
-            // 群聊里气泡上面还有一行发送者名字要避让；平时比气泡再高一点点
-            Box(Modifier.padding(top = if (group) 17.dp else 0.dp).offset(y = (-4).dp)) {
+            // 头像比气泡再高一点点，和气泡顶端对齐
+            Box(Modifier.padding(top = 0.dp).offset(y = (-4).dp)) {
                 RowAvatar(doc, reduced, false, message.sender == "dsh", photoUrl, client.authHeader())
             }
             Spacer(Modifier.width(6.dp))
@@ -2083,18 +2006,6 @@ private fun MessageRow(
             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             modifier = Modifier.widthIn(max = 300.dp),
         ) {
-            if (group && !mine) {
-                Text(
-                    when (message.sender) {
-                        "dsh" -> "大肥鱼"
-                        "mobile" -> "手机"
-                        else -> "电脑"
-                    },
-                    fontSize = 11.sp,
-                    color = WhaleColors.current.muted,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                )
-            }
             if (!message.reasoning.isNullOrEmpty() && !mine) {
                 ReasoningBox(message.reasoning ?: "")
                 Spacer(Modifier.height(4.dp))

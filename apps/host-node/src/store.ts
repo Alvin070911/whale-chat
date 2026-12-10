@@ -84,12 +84,33 @@ export interface DiaryRow {
   date: string;
   author: "dsh" | "pc" | string;
   text: string;
+  /** 当天心情：一个短词（开心/平静/累…），空字符串表示没记 */
+  mood: string;
   media: DiaryMedia[];
   createdAt: number;
 }
 
+/** diaries 表里读出来的原始行。 */
+type DiaryRowRaw = {
+  id: string;
+  date: string;
+  author: string;
+  text: string;
+  media: string;
+  mood?: string;
+  created_at: number;
+};
+
 /** diaries 行 → 对象；media 是 JSON，坏数据当空数组。 */
-function diaryRow(row: { id: string; date: string; author: string; text: string; media: string; created_at: number }): DiaryRow {
+function diaryRow(row: {
+  id: string;
+  date: string;
+  author: string;
+  text: string;
+  media: string;
+  mood?: string;
+  created_at: number;
+}): DiaryRow {
   let media: DiaryMedia[] = [];
   try {
     const parsed = JSON.parse(row.media || "[]");
@@ -104,6 +125,7 @@ function diaryRow(row: { id: string; date: string; author: string; text: string;
     date: row.date,
     author: row.author === "pc" ? "pc" : "dsh",
     text: row.text,
+    mood: typeof row.mood === "string" ? row.mood : "",
     media,
     createdAt: row.created_at,
   };
@@ -382,6 +404,12 @@ CREATE TABLE IF NOT EXISTS moment_comments (
         created_at INTEGER NOT NULL
       );
     `);
+    // 每天的心情：老库没有这一列就补上（空 = 没记）
+    try {
+      db.exec("ALTER TABLE diaries ADD COLUMN mood TEXT NOT NULL DEFAULT ''");
+    } catch {
+      // 已经有了
+    }
     db.exec("CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(date);");
     return new MessageStore(db, dbPath);
   }
@@ -576,30 +604,42 @@ CREATE TABLE IF NOT EXISTS moment_comments (
   /** 日记：按时间倒序取，两个人写的都在里面。 */
   listDiaries(limit = 200): DiaryRow[] {
     const rows = this.db
-      .prepare("SELECT id, date, author, text, media, created_at FROM diaries ORDER BY date DESC, created_at DESC LIMIT ?")
-      .all(limit) as { id: string; date: string; author: string; text: string; media: string; created_at: number }[];
+      .prepare(
+        "SELECT id, date, author, text, media, mood, created_at FROM diaries ORDER BY date DESC, created_at DESC LIMIT ?",
+      )
+      .all(limit) as DiaryRowRaw[];
     return rows.map(diaryRow);
   }
 
   /** 某一天的所有日记（两个人的都算）。 */
   diariesOfDate(date: string): DiaryRow[] {
     const rows = this.db
-      .prepare("SELECT id, date, author, text, media, created_at FROM diaries WHERE date = ? ORDER BY created_at ASC")
-      .all(date) as { id: string; date: string; author: string; text: string; media: string; created_at: number }[];
+      .prepare(
+        "SELECT id, date, author, text, media, mood, created_at FROM diaries WHERE date = ? ORDER BY created_at ASC",
+      )
+      .all(date) as DiaryRowRaw[];
     return rows.map(diaryRow);
   }
 
   getDiary(id: string): DiaryRow | null {
     const row = this.db
-      .prepare("SELECT id, date, author, text, media, created_at FROM diaries WHERE id = ?")
-      .get(id) as { id: string; date: string; author: string; text: string; media: string; created_at: number } | undefined;
+      .prepare("SELECT id, date, author, text, media, mood, created_at FROM diaries WHERE id = ?")
+      .get(id) as DiaryRowRaw | undefined;
     return row ? diaryRow(row) : null;
   }
 
-  addDiary(row: { id: string; date: string; author: string; text: string; media: DiaryMedia[]; createdAt: number }): DiaryRow {
+  addDiary(row: {
+    id: string;
+    date: string;
+    author: string;
+    text: string;
+    media: DiaryMedia[];
+    mood?: string;
+    createdAt: number;
+  }): DiaryRow {
     this.db
-      .prepare("INSERT INTO diaries(id, date, author, text, media, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(row.id, row.date, row.author, row.text, JSON.stringify(row.media ?? []), row.createdAt);
+      .prepare("INSERT INTO diaries(id, date, author, text, media, mood, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(row.id, row.date, row.author, row.text, JSON.stringify(row.media ?? []), row.mood ?? "", row.createdAt);
     return this.getDiary(row.id) as DiaryRow;
   }
 
@@ -838,6 +878,14 @@ CREATE TABLE IF NOT EXISTS moment_comments (
   deleteConversation(id: string): void {
     this.db.prepare("DELETE FROM messages WHERE chat_id = ?").run(id);
     this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
+  }
+
+  /** 群聊功能已经删掉了：老库里残留的群会话连同消息一起清掉，返回清掉的会话 id。 */
+  purgeGroupConversations(): string[] {
+    const rows = this.db.prepare("SELECT id FROM conversations WHERE kind = 'group'").all() as { id: string }[];
+    const ids = rows.map((row) => row.id).filter((id) => id !== "chat");
+    for (const id of ids) this.deleteConversation(id);
+    return ids;
   }
 
   getPeer(): Peer | null {

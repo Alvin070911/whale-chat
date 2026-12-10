@@ -151,10 +151,11 @@ export const api = {
     }),
   read: (seq: number) => request("/read", { method: "POST", body: JSON.stringify({ seq }) }),
   typing: (typing: boolean) => request("/typing", { method: "POST", body: JSON.stringify({ typing }) }),
-  createConversation: (title: string, role: string, kind: "ai" | "group" = "ai") =>
+  /** 新建会话：群聊已经去掉，只会建 AI 会话 */
+  createConversation: (title: string, role: string) =>
     request<{ conversation: ConversationInfo }>("/conversations", {
       method: "POST",
-      body: JSON.stringify({ title, role, kind }),
+      body: JSON.stringify({ title, role }),
     }),
   updateConversation: (
     id: string,
@@ -196,7 +197,14 @@ export const api = {
   /** 日记：两个人各写各的，可带图片/表情包/文件。 */
   diaries: (limit = 200) =>
     request<{ diaries: DiaryEntry[] }>("/diaries?limit=" + limit).then((data) => data.diaries ?? []),
-  addDiary: (entry: { text: string; date?: string; media?: DiaryMedia[]; author?: "pc" | "dsh" }) =>
+  addDiary: (entry: {
+    text: string;
+    date?: string;
+    /** 当天心情：一个短词（开心/平静/累…），空 = 没记 */
+    mood?: string;
+    media?: DiaryMedia[];
+    author?: "pc" | "dsh";
+  }) =>
     request<{ diary: DiaryEntry }>("/diaries", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -306,6 +314,8 @@ export type DiaryEntry = {
   date: string;
   author: "dsh" | "pc" | string;
   text: string;
+  /** 当天心情：一个短词（开心/平静/累…），空字符串 = 没记 */
+  mood?: string;
   media: DiaryMedia[];
   createdAt: number;
 };

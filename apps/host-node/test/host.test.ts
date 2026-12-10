@@ -18,6 +18,7 @@ import {
 } from "@whale/protocol";
 
 import { HostService } from "../src/host.js";
+import { MessageStore } from "../src/store.js";
 import { resolvePaths } from "../src/paths.js";
 
 process.env.WHALE_NO_BRIDGE = "1";
@@ -276,5 +277,51 @@ describe("host-node 与手机端协议互通", () => {
     expect(welcome.type).toBe("welcome");
     again.close();
     client.close();
+  });
+
+  it("日记：心情、日期都按选的那天存", () => {
+    const first = host.addDiary({ date: "2026-12-01", author: "pc", text: "补写的日记", mood: "开心" });
+    expect(first.date).toBe("2026-12-01");
+    expect(first.mood).toBe("开心");
+    const moodOnly = host.addDiary({ text: "", author: "pc", mood: "累" });
+    expect(moodOnly.mood).toBe("累");
+    expect(moodOnly.text).toBe("");
+    const all = host.listDiaries(50);
+    expect(all.some((item) => item.id === first.id && item.mood === "开心")).toBe(true);
+  });
+
+  it("群聊没了：新建会话只会建 AI 会话", async () => {
+    const created = await host.createConversation("新会话", "三句话以内");
+    expect(created.kind).toBe("ai");
+    expect(created.id.startsWith("ai:")).toBe(true);
+    await host.deleteConversation(created.id);
+    expect(host.conversations.some((item) => item.id === created.id)).toBe(false);
+  });
+
+  it("删除会话：电脑↔手机那条删不掉，AI 会话能删", async () => {
+    await host.deleteConversation("chat");
+    expect(host.conversations.some((item) => item.id === "chat")).toBe(true);
+    const created = await host.createConversation("删我", "");
+    await host.deleteConversation(created.id);
+    expect(host.conversations.some((item) => item.id === created.id)).toBe(false);
+  });
+
+  it("老库里的群会话：启动时清掉，不只是藏起来", async () => {
+    const dir2 = mkdtempSync(path.join(tmpdir(), "whale-host-group-"));
+    try {
+      // 先造一个带群会话的老库
+      const seed = MessageStore.open(resolvePaths(dir2).dbPath);
+      seed.saveConversation({ id: "group:old", title: "旧群", kind: "group", role: "", updatedAt: 1 });
+      seed.saveConversation({ id: "chat", title: "聊天", kind: "chat", role: "", updatedAt: 1 });
+      seed.close();
+
+      const host2 = new HostService(resolvePaths(dir2));
+      host2.init();
+      expect(host2.conversations.some((item) => item.id === "group:old")).toBe(false);
+      expect(host2.conversations.some((item) => item.id === "chat")).toBe(true);
+      host2.dispose();
+    } finally {
+      rmSync(dir2, { recursive: true, force: true });
+    }
   });
 });

@@ -3399,6 +3399,75 @@ button:not(:disabled):active {
   outline: none;
 }
 .diary-composer textarea:focus { border-color: var(--accent); }
+/* 写日记顶部：写到哪天 + 今天心情 */
+.diary-composer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.diary-date-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 4px 8px;
+}
+.diary-date-pick input {
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.diary-date-week {
+  font-size: 11px;
+  color: var(--muted);
+}
+.diary-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.diary-mood {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms var(--ease-out);
+}
+.diary-mood:hover {
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+.diary-mood.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+.diary-mood-face { font-size: 12.5px; }
+.diary-mood-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
 .diary-drafts {
   display: flex;
   flex-wrap: wrap;
@@ -3457,15 +3526,38 @@ button:not(:disabled):active {
 
 .diary-entry { display: flex; flex-direction: column; gap: 8px; }
 .diary-day {
-  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 0;
+}
+.diary-day-label {
   border: none;
   background: none;
   color: var(--muted);
   font-size: 11.5px;
-  padding: 2px 0;
+  padding: 0;
   cursor: pointer;
 }
-.diary-day:hover { color: var(--text-dim); }
+.diary-day-label:hover { color: var(--text-dim); }
+.diary-day-moods { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.diary-day-write {
+  border: 1px dashed var(--line);
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 2px 9px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.diary-day-write:hover {
+  color: var(--text-dim);
+  border-color: var(--accent);
+  opacity: 1;
+}
+.diary-index-mood { margin-right: 4px; }
 
 .diary-card-head {
   display: flex;

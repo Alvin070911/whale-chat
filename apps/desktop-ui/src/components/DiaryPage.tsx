@@ -24,6 +24,24 @@ function today(): string {
   return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
 }
 
+/** 每天可选的几个心情（存中文短词，插件那边写日记也用同一套字）。 */
+export const MOODS: { id: string; emoji: string }[] = [
+  { id: "开心", emoji: "😊" },
+  { id: "平静", emoji: "😌" },
+  { id: "想你", emoji: "🥰" },
+  { id: "累", emoji: "😮‍💨" },
+  { id: "困", emoji: "🥱" },
+  { id: "难过", emoji: "😢" },
+  { id: "生气", emoji: "😤" },
+  { id: "兴奋", emoji: "🤩" },
+];
+
+/** 心情 → emoji；不是预设里的词就给个中性脸。 */
+export function moodEmoji(mood?: string): string {
+  if (!mood) return "";
+  return MOODS.find((item) => item.id === mood)?.emoji ?? "🙂";
+}
+
 function bytesLabel(size?: number): string {
   if (!size) return "";
   if (size < 1024) return size + " B";
@@ -57,7 +75,11 @@ export function DiaryIndex({
   }, [refreshKey]);
 
   const dates = new Map<string, number>();
-  for (const item of entries) dates.set(item.date, (dates.get(item.date) ?? 0) + 1);
+  const dateMood = new Map<string, string>();
+  for (const item of entries) {
+    dates.set(item.date, (dates.get(item.date) ?? 0) + 1);
+    if (item.mood && !dateMood.has(item.date)) dateMood.set(item.date, item.mood);
+  }
 
   return (
     <div className="diary-index">
@@ -73,7 +95,10 @@ export function DiaryIndex({
           className={"diary-index-item" + (selected === date ? " on" : "")}
           onClick={() => onSelect(date)}
         >
-          <span className="diary-index-date">{formatDiaryDate(date)}</span>
+          <span className="diary-index-date">
+            {dateMood.has(date) && <span className="diary-index-mood">{moodEmoji(dateMood.get(date))}</span>}
+            {formatDiaryDate(date)}
+          </span>
           <span className="diary-index-week">{count > 1 ? count + " 篇" : weekday(date)}</span>
         </button>
       ))}
@@ -123,6 +148,11 @@ function DiaryCard({
         </span>
         <span className="diary-date-text">{formatDiaryDate(entry.date)}</span>
         <span className="diary-week">{weekday(entry.date)}</span>
+        {entry.mood ? (
+          <span className="diary-mood-chip" title="当天心情">
+            {moodEmoji(entry.mood)} {entry.mood}
+          </span>
+        ) : null}
         {isMine && (
           <button className="diary-delete" title="删除这条" onClick={onDelete}>
             <TrashIcon size={13} />
@@ -162,13 +192,20 @@ function DiaryCard({
 
 /** 写日记：文字 + 图片 / 表情包 / 文件。 */
 function DiaryComposer({
+  date,
+  onDateChange,
   onPosted,
   onToast,
 }: {
+  /** 这篇日记写到哪一天 */
+  date: string;
+  onDateChange: (date: string) => void;
   onPosted: () => void;
   onToast: (text: string) => void;
 }) {
   const [text, setText] = useState("");
+  /** 当天心情，可空；只记心情不写字也行 */
+  const [mood, setMood] = useState("");
   const [media, setMedia] = useState<DiaryMedia[]>([]);
   const [busy, setBusy] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
@@ -206,11 +243,12 @@ function DiaryComposer({
   };
 
   const post = async () => {
-    if (!text.trim() && media.length === 0) return;
+    if (!text.trim() && media.length === 0 && !mood) return;
     setBusy(true);
     try {
-      await api.addDiary({ text: text.trim(), media, author: "pc" });
+      await api.addDiary({ text: text.trim(), media, author: "pc", date: date || today(), mood });
       setText("");
+      setMood("");
       setMedia([]);
       setStickerOpen(false);
       onPosted();
@@ -223,10 +261,36 @@ function DiaryComposer({
 
   return (
     <div className="diary-composer">
+      <div className="diary-composer-top">
+        <label className="diary-date-pick" title="这篇日记写到哪一天（默认今天，也可以补以前的）">
+          <span>写到</span>
+          <input
+            type="date"
+            value={date}
+            max={today()}
+            onChange={(event) => onDateChange(event.target.value || today())}
+          />
+          <span className="diary-date-week">{weekday(date)}</span>
+        </label>
+        <div className="diary-moods" role="group" aria-label="今天的心情">
+          {MOODS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={"diary-mood" + (mood === item.id ? " on" : "")}
+              title={"今天是" + item.id}
+              onClick={() => setMood((current) => (current === item.id ? "" : item.id))}
+            >
+              <span className="diary-mood-face">{item.emoji}</span>
+              {item.id}
+            </button>
+          ))}
+        </div>
+      </div>
       <textarea
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder="写点今天的心情和日常…"
+        placeholder="今天心情怎么样？做了什么？随手记一句也行，会记到上面选的那一天。"
         rows={3}
       />
       {media.length > 0 && (
@@ -294,8 +358,15 @@ function DiaryComposer({
             event.target.value = "";
           }}
         />
-        <span className="diary-composer-hint">{formatDiaryDate(today())} · 写给自己也给她看</span>
-        <button className="btn primary" disabled={busy || (!text.trim() && media.length === 0)} onClick={() => void post()}>
+        <span className="diary-composer-hint">
+          {formatDiaryDate(date)} · {weekday(date)}
+          {mood ? " · 今天" + mood : ""} · 写给自己也给她看
+        </span>
+        <button
+          className="btn primary"
+          disabled={busy || (!text.trim() && media.length === 0 && !mood)}
+          onClick={() => void post()}
+        >
           {busy ? "保存中…" : "写进日记"}
         </button>
       </div>
@@ -319,6 +390,8 @@ export default function DiaryPage({
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
+  /** 正在写的那一天：默认今天，点某天的「补一篇」会切过去 */
+  const [composeDate, setComposeDate] = useState(today());
   const cards = useRef<Record<string, HTMLElement | null>>({});
   const scroller = useRef<HTMLDivElement | null>(null);
 
@@ -360,6 +433,12 @@ export default function DiaryPage({
     }
   };
 
+  /** 给某一天补一篇：切日期并把写日记那块滚上来 */
+  const writeFor = (date: string) => {
+    setComposeDate(date);
+    scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
     <div className="diary-page" ref={scroller}>
       <div className="diary-head">
@@ -369,7 +448,7 @@ export default function DiaryPage({
           </div>
           <div>
             <div className="diary-title">日记本</div>
-            <div className="diary-sub">她每天写一篇，你也可以写；能带图片、表情包和文件</div>
+            <div className="diary-sub">每天记心情 + 今天做了什么；她每天写一篇，你随时都能写、补哪天都行，能带图片/表情包/文件</div>
           </div>
         </div>
         <button className="btn" onClick={() => setRefresh((value) => value + 1)} title="重新读取">
@@ -377,7 +456,12 @@ export default function DiaryPage({
         </button>
       </div>
 
-      <DiaryComposer onPosted={() => setRefresh((value) => value + 1)} onToast={onToast} />
+      <DiaryComposer
+        date={composeDate}
+        onDateChange={setComposeDate}
+        onPosted={() => setRefresh((value) => value + 1)}
+        onToast={onToast}
+      />
 
       {loading ? (
         <div className="diary-empty">正在翻日记本…</div>
@@ -392,12 +476,30 @@ export default function DiaryPage({
           {entries.map((entry, index) => {
             const prev = entries[index - 1];
             const showDay = !prev || prev.date !== entry.date;
+            // 这天所有心情（去重，按出现顺序）
+            const dayMoods = showDay
+              ? [...new Set(entries.filter((item) => item.date === entry.date && item.mood).map((item) => item.mood as string))]
+              : [];
             return (
               <div key={entry.id} className="diary-entry">
                 {showDay && (
-                  <button className="diary-day" onClick={() => onSelect?.(entry.date)}>
-                    {formatDiaryDate(entry.date)} · {weekday(entry.date)}
-                  </button>
+                  <div className="diary-day">
+                    <button className="diary-day-label" onClick={() => onSelect?.(entry.date)}>
+                      {formatDiaryDate(entry.date)} · {weekday(entry.date)}
+                    </button>
+                    {dayMoods.length > 0 && (
+                      <span className="diary-day-moods">
+                        {dayMoods.map((mood) => (
+                          <span className="diary-mood-chip" key={mood}>
+                            {moodEmoji(mood)} {mood}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                    <button className="diary-day-write" title="给这天补一篇" onClick={() => writeFor(entry.date)}>
+                      补一篇
+                    </button>
+                  </div>
                 )}
                 <DiaryCard
                   entry={entry}

@@ -19,11 +19,11 @@ import { setMotionPref, useReducedMotion } from "./motion";
 import PairingDialog from "./components/PairingDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import ConversationDialog from "./components/ConversationDialog";
-import { ChatIcon, CheckAllIcon, ChevronLeft, CloseIcon, ContactsIcon, DownloadIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
+import { ChatIcon, CheckAllIcon, ChevronLeft, CloseIcon, DownloadIcon, PencilIcon, QrIcon, SearchIcon, SettingsIcon, TrashIcon, UserIcon } from "./Icons";
 import { chatToImage, chatToMarkdown } from "./export";
 import { WhaleLogo } from "./Icons";
 import { previewText } from "./format";
-import { ConfirmHost } from "./confirm";
+import { ConfirmHost, askConfirm } from "./confirm";
 
 /** 把命中的关键词包成高亮片段。 */
 function highlight(text: string, query: string): React.ReactNode {
@@ -51,6 +51,18 @@ function highlight(text: string, query: string): React.ReactNode {
 
 
 type Dialog = "pair" | "settings" | "new" | null;
+
+/** 会话列表按 id 去重：旧版本点一次新建会在本地再 append 一遍，列表里会出现两个一样的。 */
+function dedupeConversations(list: ConversationInfo[] | undefined | null): ConversationInfo[] {
+  const seen = new Set<string>();
+  const next: ConversationInfo[] = [];
+  for (const item of list ?? []) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    next.push(item);
+  }
+  return next;
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -116,9 +128,6 @@ export default function App() {
   const [nickname, setNickname] = useState(() => localStorage.getItem("whale.nickname") ?? "我");
   const [signature, setSignature] = useState(() => localStorage.getItem("whale.signature") ?? "");
   const [profileEditing, setProfileEditing] = useState(false);
-  const [groupFor, setGroupFor] = useState<string | null>(null);
-  const [groupMembers, setGroupMembers] = useState<string[]>([]);
-  const [deviceList, setDeviceList] = useState<{ deviceId: string; name: string; pairedAt: number; online: boolean }[]>([]);
   const [trayMuted, setTrayMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [deco, setDeco] = useState<{
@@ -152,42 +161,11 @@ export default function App() {
   const [editDraft, setEditDraft] = useState("");
   /** 右键菜单 */
   const [msgMenu, setMsgMenu] = useState<{ message: WhaleMessage; x: number; y: number } | null>(null);
-  /** 自绘确认框（原生 confirm 在 Electron 里不一定弹） */
-  const [confirmAsk, setConfirmAsk] = useState<{
-    title: string;
-    text: string;
-    okText?: string;
-    onOk: () => void;
-  } | null>(null);
-  const composerMembers = useMemo(() => {
-    const list = [
-      { id: "pc", label: "电脑" },
-      { id: "dsh", label: "大肥鱼" },
-    ];
-    for (const device of deviceList) {
-      list.push({ id: device.deviceId, label: device.name || "手机" });
-    }
-    // 群聊只提示本群成员
-    const current = conversations.find((item) => item.id === active) as
-      | { kind?: string; members?: string[] }
-      | undefined;
-    if (current?.kind === "group" && current.members?.length) {
-      return list.filter((item) => current.members!.includes(item.id));
-    }
-    return list;
-  }, [deviceList, conversations, active]);
   const [searchResults, setSearchResults] = useState<WhaleMessage[] | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newRole, setNewRole] = useState("");
-  const [newKind, setNewKind] = useState<"ai" | "group">("ai");
-  const [announceFor, setAnnounceFor] = useState<string | null>(null);
-  const [announceDismissed, setAnnounceDismissed] = useState<Record<string, string>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("whale.announce.dismissed") ?? "{}") as Record<string, string>;
-    } catch {
-      return {};
-    }
-  });
+  /** 新建会话按钮正在等主机返回，防手快连点建出两个 */
+  const [creating, setCreating] = useState(false);
   const [stickerIds, setStickerIds] = useState<Set<string>>(new Set());
   /** 表情包增删后 +1，输入框面板会跟着重拉 */
   const [stickerVersion, setStickerVersion] = useState(0);
@@ -207,8 +185,6 @@ export default function App() {
       .then((list) => setStickerIds(new Set(list.map((item) => item.mediaId))))
       .catch(() => undefined);
   }, []);
-  const [announceDraft, setAnnounceDraft] = useState("");
-
   const activeRef = useRef("chat");
   const toastTimer = useRef<number | null>(null);
 
@@ -233,7 +209,7 @@ export default function App() {
   const applySnapshot = useCallback((snapshot: State) => {
     setTasks(snapshot.tasks ?? []);
     setHealth(snapshot.health);
-    setConversations(snapshot.conversations);
+    setConversations(dedupeConversations(snapshot.conversations));
     setPrefs(snapshot.prefs ?? {});
     setPairing(snapshot.pairing);
     setUnreadByChat(snapshot.unreadByChat ?? {});
@@ -298,11 +274,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // 截图专用：?shot=pair|deco|group|persona|space 直接落到对应界面
+    // 截图专用：?shot=pair|deco|persona|space|diary 直接落到对应界面
     const shot = new URLSearchParams(location.search).get("shot");
     if (shot === "pair") setDialog("pair");
     if (shot === "deco") { setTab("settings"); setShotTab("deco"); }
-    if (shot === "group") void selectChat("group:buERwg");
     if (shot === "space") setTab("moments");
     if (shot === "diary") setTab("diary");
   if (shot === "convsettings") setPersonaFor("ai:default");
@@ -458,7 +433,7 @@ export default function App() {
           break;
         }
         case "conversations":
-          setConversations((data as unknown as { conversations: ConversationInfo[] }).conversations ?? []);
+          setConversations(dedupeConversations((data as unknown as { conversations: ConversationInfo[] }).conversations));
           break;
         case "status":
           setHealth(data as unknown as Health);
@@ -581,15 +556,8 @@ export default function App() {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     // 自绘确认框：Electron 里的原生 confirm 在部分会话里根本不弹，点了像没反应
-    setConfirmAsk({
-      title: "删除消息",
-      text: "删除选中的 " + ids.length + " 条消息？删掉之后聊天记录里就没有了。",
-      okText: "删除",
-      onOk: () => {
-        setConfirmAsk(null);
-        void runBatchDelete(ids);
-      },
-    });
+    if (!(await askConfirm("删除选中的 " + ids.length + " 条消息？删掉之后聊天记录里就没有了。", "删除"))) return;
+    void runBatchDelete(ids);
   };
 
   const runBatchDelete = async (ids: string[]) => {
@@ -790,41 +758,21 @@ export default function App() {
                     className="icon-btn"
                     title="删除这个会话"
                     onClick={async () => {
-                      await api.deleteConversation(conversation.id);
-                      await selectChat("chat");
-                    }}
-                  >
-                    <TrashIcon size={16} />
-                  </button>
-                )}
-                {conversation?.kind === "group" && (
-                  <button
-                    className="icon-btn"
-                    title="群公告"
-                    onClick={() => {
-                      setAnnounceDraft((conversation as { announce?: string }).announce ?? "");
-                      setAnnounceFor(conversation.id);
-                    }}
-                  >
-                    <PencilIcon size={16} />
-                  </button>
-                )}
-                {conversation?.kind === "group" && (
-                  <button
-                    className="icon-btn"
-                    title="群成员"
-                    onClick={async () => {
-                      setGroupFor(conversation.id);
-                      setGroupMembers(conversation.members ?? []);
+                      const okay = await askConfirm(
+                        "删除对话「" + conversation.title + "」？里面的聊天记录会一起删掉，删了找不回来。",
+                        "删除",
+                      );
+                      if (!okay) return;
                       try {
-                        const result = await api.devices();
-                        setDeviceList(result.devices);
-                      } catch {
-                        setDeviceList([]);
+                        await api.deleteConversation(conversation.id);
+                        await selectChat("chat");
+                        showToast("会话已删除");
+                      } catch (error) {
+                        showToast(error instanceof Error ? error.message : "删除失败");
                       }
                     }}
                   >
-                    <ContactsIcon size={17} />
+                    <TrashIcon size={16} />
                   </button>
                 )}
                 <button
@@ -845,41 +793,6 @@ export default function App() {
               </div>
             </header>
 
-            {(() => {
-              const current = conversations.find((item) => item.id === active) as { kind?: string; announce?: string } | undefined;
-              const text = current?.announce ?? "";
-              if (current?.kind !== "group" || !text) return null;
-              // 点过「知道了」就不再显示，除非公告内容变了
-              if (announceDismissed[active] === text) return null;
-              return (
-                <div
-                  className="group-announce-bar"
-                  onClick={() => {
-                    setAnnounceDraft(text);
-                    setAnnounceFor(active);
-                  }}
-                  title="点击编辑群公告"
-                >
-                  <span className="group-announce-tag">公告</span>
-                  <span className="group-announce-text">{text}</span>
-                  <button
-                    className="group-announce-ok"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      const next = { ...announceDismissed, [active]: text };
-                      setAnnounceDismissed(next);
-                      try {
-                        localStorage.setItem("whale.announce.dismissed", JSON.stringify(next));
-                      } catch {
-                        // 存不了就本次有效
-                      }
-                    }}
-                  >
-                    知道了
-                  </button>
-                </div>
-              );
-            })()}
             {conversation?.kind === "ai" && dshPlugin && !dshPlugin.installed && (
               <div className="plugin-banner">
                 <span className="plugin-banner-text">要安装插件（DeepSeek Harness）</span>
@@ -949,7 +862,6 @@ export default function App() {
               messages={messages}
               typing={typing}
               failed={failedSends.filter((item) => item.chatId === active)}
-              group={conversation?.kind === "group"}
               onDelete={(id) => void deleteMessage(id)}
               onRetry={async (item) => {
                 try {
@@ -1016,7 +928,6 @@ export default function App() {
             )}
             <TaskBar tasks={tasks.filter((task) => task.chatId === active)} />
             <Composer
-              members={composerMembers}
               chatId={active}
               stickerVersion={stickerVersion}
               onStickersChanged={handleStickersChanged}
@@ -1235,79 +1146,6 @@ export default function App() {
         )}
       </Shell>
 
-      {groupFor && (
-        <div className="backdrop" onClick={() => setGroupFor(null)}>
-          <div className="dialog" onClick={(event) => event.stopPropagation()}>
-            <div className="dialog-head">
-              <ContactsIcon size={16} />
-              <div className="dialog-title">群成员</div>
-              <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={() => setGroupFor(null)}>
-                <CloseIcon size={16} />
-              </button>
-            </div>
-            <div className="dialog-body">
-              <div className="member-row fixed">
-                <span>这台电脑</span>
-                <span className="hint">群主</span>
-              </div>
-              <div className="member-row">
-                <span>大肥鱼（AI）</span>
-                <button
-                  className={"switch" + (groupMembers.includes("dsh") ? " on" : "")}
-                  aria-label="大肥鱼"
-                  onClick={() =>
-                    setGroupMembers((current) =>
-                      current.includes("dsh") ? current.filter((id) => id !== "dsh") : [...current, "dsh"],
-                    )
-                  }
-                />
-              </div>
-              {deviceList.map((device) => (
-                <div className="member-row" key={device.deviceId}>
-                  <span>
-                    {device.name}
-                    {device.online ? "" : "（离线）"}
-                  </span>
-                  <button
-                    className={"switch" + (groupMembers.includes(device.deviceId) ? " on" : "")}
-                    aria-label={device.name}
-                    onClick={() =>
-                      setGroupMembers((current) =>
-                        current.includes(device.deviceId)
-                          ? current.filter((id) => id !== device.deviceId)
-                          : [...current, device.deviceId],
-                      )
-                    }
-                  />
-                </div>
-              ))}
-              {deviceList.length === 0 && <div className="hint" style={{ textAlign: "left" }}>还没有配对设备</div>}
-            </div>
-            <div className="dialog-foot">
-              <button className="btn" onClick={() => setGroupFor(null)}>取消</button>
-              <button
-                className="btn primary"
-                onClick={async () => {
-                  try {
-                    const members = Array.from(new Set(["pc", ...groupMembers.filter((id) => id !== "pc")]));
-                    const result = await api.patchConversation(groupFor, { members });
-                    setConversations((current) =>
-                      current.map((item) => (item.id === result.conversation.id ? result.conversation : item)),
-                    );
-                    setGroupFor(null);
-                    showToast("群成员已更新");
-                  } catch (cause) {
-                    showToast(cause instanceof Error ? cause.message : "保存失败");
-                  }
-                }}
-              >
-                保存
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {menu && (
         <>
           <div className="menu-backdrop" onClick={() => setMenu(null)} onContextMenu={(event) => event.preventDefault()} />
@@ -1348,17 +1186,30 @@ export default function App() {
             >
               标记未读
             </button>
-            <button
-              className="danger"
-              onClick={async () => {
-                const id = menu.chatId;
-                setMenu(null);
-                await api.deleteConversation(id);
-                await selectChat("chat");
-              }}
-            >
-              删除会话
-            </button>
+            {menu.chatId.startsWith("ai:") && (
+              <button
+                className="danger"
+                onClick={async () => {
+                  const id = menu.chatId;
+                  const target = conversations.find((item) => item.id === id);
+                  setMenu(null);
+                  const okay = await askConfirm(
+                    "删除对话「" + (target?.title ?? id) + "」？里面的聊天记录会一起删掉，删了找不回来。",
+                    "删除",
+                  );
+                  if (!okay) return;
+                  try {
+                    await api.deleteConversation(id);
+                    if (active === id) await selectChat("chat");
+                    showToast("会话已删除");
+                  } catch (error) {
+                    showToast(error instanceof Error ? error.message : "删除失败");
+                  }
+                }}
+              >
+                删除会话
+              </button>
+            )}
           </div>
         </>
       )}
@@ -1386,49 +1237,6 @@ export default function App() {
         />
       )}
 
-      {announceFor && (
-        <div className="backdrop" onClick={() => setAnnounceFor(null)}>
-          <div className="dialog" onClick={(event) => event.stopPropagation()}>
-            <div className="dialog-head">
-              <PencilIcon size={16} />
-              <div className="dialog-title">群公告</div>
-              <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={() => setAnnounceFor(null)}>
-                <CloseIcon size={16} />
-              </button>
-            </div>
-            <div className="dialog-body">
-              <div className="field">
-                <label>写点大家都知道的事（留空就是没有公告）</label>
-                <textarea
-                  value={announceDraft}
-                  onChange={(event) => setAnnounceDraft(event.target.value)}
-                  placeholder="比如：今晚八点一起看电影"
-                  autoFocus
-                />
-              </div>
-            </div>
-            <div className="dialog-foot">
-              <button className="btn" onClick={() => setAnnounceFor(null)}>取消</button>
-              <button
-                className="btn primary"
-                onClick={async () => {
-                  try {
-                    const result = await api.updateConversation(announceFor, { announce: announceDraft });
-                    const updated = result.conversation;
-                    setConversations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-                    showToast(announceDraft.trim() ? "群公告已更新" : "群公告已清空");
-                    setAnnounceFor(null);
-                  } catch (error) {
-                    showToast("保存失败：" + (error instanceof Error ? error.message : String(error)));
-                  }
-                }}
-              >
-                保存
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {dialog === "new" && (
         <div className="backdrop" onClick={() => setDialog(null)}>
           <div className="dialog" onClick={(event) => event.stopPropagation()}>
@@ -1440,71 +1248,50 @@ export default function App() {
             </div>
             <div className="dialog-body">
               <div className="field">
-                <label>类型</label>
-                <div className="kind-options">
-                  {(
-                    [
-                      ["ai", "AI 会话", "和一个人格聊天"],
-                      ["group", "群聊", "电脑 + 手机 + 大肥鱼一起聊"],
-                    ] as [("ai" | "group"), string, string][]
-                  ).map(([value, label, hint]) => (
-                    <button
-                      key={value}
-                      className={"kind-option" + (newKind === value ? " on" : "")}
-                      onClick={() => setNewKind(value)}
-                    >
-                      <span className="kind-option-radio" />
-                      <span>
-                        <span className="kind-option-label">{label}</span>
-                        <span className="kind-option-hint">{hint}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="field">
                 <label>名字</label>
                 <input
                   value={newTitle}
                   onChange={(event) => setNewTitle(event.target.value)}
-                  placeholder={newKind === "group" ? "比如：家里人" : "比如：女朋友"}
+                  placeholder="比如：女朋友"
+                  autoFocus
                 />
               </div>
-              {newKind === "ai" && (
-                <div className="field">
-                  <label>她是谁 / 怎么说话（任务分配靠这个）</label>
-                  <textarea
-                    value={newRole}
-                    onChange={(event) => setNewRole(event.target.value)}
-                    placeholder="比如：三句话以内，口语，别像客服"
-                  />
-                </div>
-              )}
+              <div className="field">
+                <label>她是谁 / 怎么说话（人设，任务分配靠这个）</label>
+                <textarea
+                  value={newRole}
+                  onChange={(event) => setNewRole(event.target.value)}
+                  placeholder="比如：三句话以内，口语，别像客服"
+                />
+              </div>
+              <div className="hint" style={{ textAlign: "left", lineHeight: 1.7 }}>
+                群聊已经去掉了；和电脑、手机聊天直接用左边那条「聊天」。
+              </div>
             </div>
             <div className="dialog-foot">
               <button className="btn" onClick={() => setDialog(null)}>取消</button>
               <button
                 className="btn primary"
+                disabled={creating}
                 onClick={async () => {
+                  // 点一次只建一个：创建中把按钮锁住，等主机广播回来再进会话
+                  if (creating) return;
+                  setCreating(true);
                   try {
-                    const result = await api.createConversation(
-                      newTitle || (newKind === "group" ? "群聊" : "AI 会话"),
-                      newKind === "group" ? "" : newRole,
-                      newKind,
-                    );
+                    const result = await api.createConversation(newTitle.trim() || "AI 会话", newRole.trim());
                     setNewTitle("");
                     setNewRole("");
                     setDialog(null);
-                    setConversations((current) => [...current, result.conversation]);
                     await selectChat(result.conversation.id);
                   } catch (cause) {
                     showToast(cause instanceof Error ? cause.message : "创建失败");
+                  } finally {
+                    setCreating(false);
                   }
                 }}
               >
-                创建
+                {creating ? "创建中…" : "创建"}
               </button>
-
             </div>
           </div>
         </div>
@@ -1539,27 +1326,6 @@ export default function App() {
                   </button>
                 ))}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {confirmAsk && (
-        <div className="backdrop" onClick={() => setConfirmAsk(null)}>
-          <div className="dialog" onClick={(event) => event.stopPropagation()}>
-            <div className="dialog-head">
-              <div className="dialog-title">{confirmAsk.title}</div>
-            </div>
-            <div className="dialog-body">
-              <div style={{ fontSize: 13, lineHeight: 1.7 }}>{confirmAsk.text}</div>
-            </div>
-            <div className="dialog-foot">
-              <button className="btn" onClick={() => setConfirmAsk(null)}>
-                取消
-              </button>
-              <button className="btn danger" onClick={confirmAsk.onOk}>
-                {confirmAsk.okText ?? "确定"}
-              </button>
             </div>
           </div>
         </div>

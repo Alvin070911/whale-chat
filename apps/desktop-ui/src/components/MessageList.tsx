@@ -251,9 +251,7 @@ export default function MessageList({
   onFocusDone,
   onEdit,
   onMenu,
-  group = false,
   stickerIds = new Set<string>(),
-  announce = "",
   chatId,
   deco,
   avatars = {},
@@ -282,10 +280,6 @@ export default function MessageList({
   onEdit?: (message: WhaleMessage) => void;
   /** 右键菜单：位置用视口坐标 */
   onMenu?: (message: WhaleMessage, at: { x: number; y: number }) => void;
-  /** 群聊：非连续消息上方显示发送者名字 */
-  group?: boolean;
-  /** 群公告：显示在消息流最上面 */
-  announce?: string;
   /** 所有表情包的 mediaId：命中就按表情包渲染，不管消息类型是什么 */
   stickerIds?: Set<string>;
   /** 当前会话 id：变了就瞬间落底，不做动画 */
@@ -427,8 +421,6 @@ export default function MessageList({
   }, [flyId, flyFrom, reduced, scroller]);
 
   let lastDay = "";
-  let lastSender = "";
-  let lastTs = 0;
 
   // 搜索结果点进来：目标可能在窗口化之外，先把它放出来，再滚过去闪一下
   useEffect(() => {
@@ -482,12 +474,6 @@ export default function MessageList({
   return (
     <div className="messages" ref={scroller.containerRef}>
       <div className="messages-inner" ref={scroller.contentRef}>
-        {announce ? (
-          <div className="group-announce">
-            <span className="group-announce-tag">公告</span>
-            <span>{announce}</span>
-          </div>
-        ) : null}
         {hidden > 0 && (
           <div className="messages-more" onClick={() => setWindowSize((current) => current + 80)}>
             上面还有 {hidden} 条，点这里或往上滚加载
@@ -498,10 +484,6 @@ export default function MessageList({
           const showDay = day !== lastDay;
           lastDay = day;
           const mine = message.sender === "pc";
-          // 分组只影响「发送者名字」要不要重复显示，头像每条都画
-          const grouped = !showDay && message.sender === lastSender && message.ts - lastTs < 180000;
-          lastSender = message.sender;
-          lastTs = message.ts;
           const doc = docFor(message);
           const kind = kindOf(message);
           // 自定义头像：谁的账号设了就用谁的照片，没设还是原来的图标
@@ -540,7 +522,6 @@ export default function MessageList({
                   "msg-row" +
                   (mine ? " mine" : "") +
                   (message.sender === "dsh" ? " dsh" : "") +
-                  (group && !grouped && !mine ? " has-name" : "") +
                   (entering ? " slide-in" : "") +
                   (selecting ? " selecting" : "") +
                   (picked ? " picked" : "")
@@ -596,11 +577,6 @@ export default function MessageList({
                       : undefined
                   }
                 >
-                  {group && !grouped && !mine && (
-                    <div className="msg-sender">
-                      {message.sender === "dsh" ? "大肥鱼" : message.sender === "mobile" ? "手机" : "电脑"}
-                    </div>
-                  )}
                   {message.reasoning ? <Reasoning text={message.reasoning} /> : null}
                   {message.replyTo
                     ? (() => {

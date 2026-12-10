@@ -38,14 +38,19 @@ export class LocalApiServer {
       server.once("error", reject);
       server.listen(port, "127.0.0.1", () => resolve());
     });
+    // SSE 是长连接：不让 Node 默认的 5 分钟请求超时把它掐掉（DSH 插件那条流以前每 5 分钟断一次）
+    server.requestTimeout = 0;
     this.server = server;
     this.host.on("event", this.onHostEvent);
     this.heartbeat = setInterval(() => {
-      for (const client of this.clients) {
-        try {
-          client.write(": ping\n\n");
-        } catch {
-          this.clients.delete(client);
+      // 界面和 DSH 插件两条流都要 ping：只 ping 一条的话，另一条会被中间层当空闲断掉
+      for (const group of [this.clients, this.pluginClients]) {
+        for (const client of group) {
+          try {
+            client.write(": ping\n\n");
+          } catch {
+            group.delete(client);
+          }
         }
       }
     }, 20000);
@@ -225,11 +230,7 @@ export class LocalApiServer {
       }
       if (request.method === "POST") {
         const body = await this.body(request);
-        const info = await this.host.createConversation(
-          String(body.title ?? ""),
-          String(body.role ?? ""),
-          body.kind === "group" ? "group" : "ai",
-        );
+        const info = await this.host.createConversation(String(body.title ?? ""), String(body.role ?? ""));
         this.json(response, 200, { conversation: info });
         return;
       }
@@ -344,15 +345,18 @@ export class LocalApiServer {
                 size: Number(item.size ?? 0) || undefined,
               }))
           : [];
-        if (!text && media.length === 0) {
+        // 只记心情也算一篇（没文字没附件但有心情）
+        const hasMood = typeof body.mood === "string" && body.mood.trim().length > 0;
+        if (!text && media.length === 0 && !hasMood) {
           this.json(response, 400, { error: "text 为空且没有附件" });
           return;
         }
         const author = body.author === "pc" || body.sender === "pc" ? "pc" : "dsh";
         const date = typeof body.date === "string" ? body.date.trim() : "";
+        const mood = typeof body.mood === "string" ? body.mood.trim() : "";
         this.json(response, 200, {
           ok: true,
-          diary: this.host.addDiary({ date, author, text, media }),
+          diary: this.host.addDiary({ date, author, text, media, mood }),
         });
         return;
       }

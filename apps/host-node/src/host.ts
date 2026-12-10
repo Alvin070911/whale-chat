@@ -320,13 +320,16 @@ export class HostService extends EventEmitter {
     return this.store.diariesOfDate(date);
   }
 
-  addDiary(input: { date?: string; author?: string; text: string; media?: DiaryMedia[] }) {
+  addDiary(input: { date?: string; author?: string; text: string; media?: DiaryMedia[]; mood?: string }) {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "") ? (input.date as string) : localDate();
     const author = input.author === "pc" ? "pc" : "dsh";
+    // 心情只存一个短词（开心/平静/累…），太长或带换行就当没填
+    const mood = String(input.mood ?? "").replace(/\s+/g, "").slice(0, 8);
     const diary = this.store.addDiary({
       id: "d_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
       date,
       author,
+      mood,
       text: input.text,
       media: input.media ?? [],
       createdAt: Date.now(),
@@ -407,10 +410,11 @@ export class HostService extends EventEmitter {
       if (!id) continue;
       const existing = this.store.conversations().find((item) => item.id === id);
       if (!existing) {
+        // 群聊没有了：老导出文件里的群聊按普通聊天导入，免得导入完打不开
         this.store.saveConversation({
           id,
           title: chat.title || "导入的会话",
-          kind: (chat.kind as "chat" | "ai" | "group") || "chat",
+          kind: chat.kind === "ai" ? "ai" : "chat",
           role: "",
           updatedAt: Date.now(),
         });
@@ -719,6 +723,9 @@ export class HostService extends EventEmitter {
   init(): void {
     this.peer = this.store.getPeer();
     this.seedConversations();
+    // 群聊功能已移除：老库里的群会话连消息一起清掉，只剩「电脑 ↔ 手机」和 AI 会话
+    const purgedGroups = this.store.purgeGroupConversations();
+    if (purgedGroups.length) log(this.paths, "已移除旧群聊：" + purgedGroups.join(", "));
     this.conversations = this.store.conversations();
     this.messages = this.store.recent(500);
     this.maxSeq = this.store.maxSeq();
@@ -1068,15 +1075,10 @@ export class HostService extends EventEmitter {
         this.send({ type: "pong" });
         return;
       case "conversation.create": {
-        // 手机端建会话：群聊或 AI 会话。参数可能平铺，也可能在 body 里
+        // 手机端建会话：群聊已经删掉，只建 AI 会话。参数可能平铺，也可能在 body 里
         const raw = frame as unknown as { kind?: string; title?: string; role?: string; body?: Record<string, unknown> };
         const src = (raw.body ?? raw) as { kind?: string; title?: string; role?: string };
-        const kind = src.kind === "group" ? "group" : "ai";
-        const created = await this.createConversation(
-          String(src.title ?? ""),
-          String(src.role ?? ""),
-          kind,
-        );
+        const created = await this.createConversation(String(src.title ?? ""), String(src.role ?? ""));
         this.send({ type: "conversation.created", conversation: created });
         await this.pushConversations();
         return;
@@ -1102,8 +1104,7 @@ export class HostService extends EventEmitter {
       return;
     }
     if (op === "conversation.create") {
-      const kind = payload.kind === "group" ? "group" : "ai";
-      await this.createConversation(String(payload.title ?? ""), String(payload.role ?? ""), kind);
+      await this.createConversation(String(payload.title ?? ""), String(payload.role ?? ""));
       await this.pushConversations();
       return;
     }
@@ -1496,25 +1497,16 @@ export class HostService extends EventEmitter {
 
   // ---------------- 会话 ----------------
 
-  async createConversation(
-    title: string,
-    role: string,
-    kind: "ai" | "group" = "ai",
-    members: string[] = [],
-  ): Promise<ConversationInfo> {
-    // 群默认成员：这台电脑 + 大肥鱼 + 当前所有已配对设备
-    const defaultMembers =
-      kind === "group"
-        ? ["pc", "dsh", ...this.store.listPeers().map((peer) => peer.deviceId)]
-        : [];
+  /** 新建会话：群聊已经删掉了，现在只会建 AI 会话。 */
+  async createConversation(title: string, role: string): Promise<ConversationInfo> {
     const info: ConversationInfo = {
-      id: (kind === "group" ? "group:" : "ai:") + randomToken(4),
-      title: title.trim() || (kind === "group" ? "群聊" : "AI 会话"),
-      kind,
-      role: kind === "group" ? "" : role.trim(),
+      id: "ai:" + randomToken(4),
+      title: title.trim() || "AI 会话",
+      kind: "ai",
+      role: role.trim(),
       updatedAt: Date.now(),
-      members: kind === "group" ? (members.length ? members : defaultMembers) : [],
-    announce: "",
+      members: [],
+      announce: "",
     };
     this.store.saveConversation(info);
     this.conversations.push(info);
@@ -1524,7 +1516,8 @@ export class HostService extends EventEmitter {
   }
 
   async deleteConversation(id: string): Promise<void> {
-    if (id === "chat") return;
+    // 电脑 ↔ 手机这条对话是主对话，默认不允许删；只有 AI 会话能删
+    if (!id.startsWith("ai:")) return;
     this.store.deleteConversation(id);
     this.conversations = this.conversations.filter((c) => c.id !== id);
     this.messages = this.messages.filter((m) => m.chatId !== id);
