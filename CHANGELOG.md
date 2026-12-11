@@ -22,6 +22,9 @@
   只列 `available` 的音色；当前存的值读不到会保留一条「（未检测到）」，保存时不会被悄悄清掉
 - 说话下拉按当前引擎过滤（gpt / rvc），翻唱只列 RVC 音色；切换引擎会清掉不匹配的音色
 - 新增接口：`GET /voice-options`（界面）/ `POST /voice-options`（插件上报，需 token）
+- 兼容新版声音插件：新版 `dsh-voice-studio` 注册的工具叫 `voice_studio`（旧版 `dsh-dfy-voice` 叫 `dfy_voice`），两种都认；
+  翻唱日志 / 上传目录自动找 `~/.dsh/voice-studio` 或 `~/.dsh/dfy-voice`
+- 插件配置里的音色 id 默认留空（用声音插件自己的默认音色），不再写死 `dfy` / `feiyu`
 
 ### 文档 · 全量更新（1.0）
 - 删掉 11 篇过时文档（MVP/旧版本说明/通话/换栈计划/待审核/项目状态/思考过程/旧拟人移植/装扮可行性/新栈说明）

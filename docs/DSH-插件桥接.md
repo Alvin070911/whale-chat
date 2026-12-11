@@ -26,7 +26,7 @@ node install.mjs --remove   # 卸载（DSH 重启后生效）
                                               ├─ session/event 收文本 → 拆气泡
                                               ├─ POST /reply、/send-media 回消息
                                               ├─ POST /diary、/voice-options 等
-                                              └─ dfy_voice / 画图插件 / faster-whisper
+                                              └─ voice_studio（旧版叫 dfy_voice）/ 画图插件 / faster-whisper
 ```
 
 - **SSE 是主通道**：新消息、会话列表变化、回执都主动推；主机每 20 秒发一次心跳保持连接
@@ -35,7 +35,7 @@ node install.mjs --remove   # 卸载（DSH 重启后生效）
 - 人格 / 行为层 / 本对话覆盖，完整规则见 [会话设置.md](会话设置.md)
 - 每轮 prompt 带几行硬规则：`[表情:名字]` 发表情包、`[说:…]` 发语音、`[图:…]` 画图、`[Skip]` 不回
 - 日记：22:30 自动写；聊天里说「记一下」实时写；提到某天会把那天的日记注入 prompt
-- **音色列表**：插件启动后调用 `dfy_voice(action=voices)` 读本机可用音色 → `POST /voice-options` 给主机 →
+- **音色列表**：插件启动后调用 `voice_studio(action=voices)`（旧版插件是 `dfy_voice`，两种都认）读本机可用音色 → `POST /voice-options` 给主机 →
   桌面「本对话设置」的下拉框只列真实装了的音色（音色模型不会上传）
 
 ## 配置（cordis.patch.yml）
@@ -74,4 +74,5 @@ node install.mjs --remove   # 卸载（DSH 重启后生效）
 - 日志：`%USERPROFILE%\.dsh\whale-chat-plugin.log`
 - 「插件离线」：DSH 重启了没 / 插件装进 desktop profile 没 / `node install.mjs --status`
 - AI 不回复：看日志里有没有 `收到 ai:… seq=…`；没有就是主机没推过来（检查 pluginOnline、SSE 事件流）
-- 语音不响：先确认 `dsh-voice-studio` 已装且在 DSH 里注册了 `dfy_voice` 工具，再看日志「已接上 dsh-dfy-voice」
+- 语音不响：先确认 `dsh-voice-studio` 已装且在 DSH 里注册了 `voice_studio` 工具（旧版 `dsh-dfy-voice` 注册 `dfy_voice`），
+  再看日志「已接上声音插件：voice_studio」

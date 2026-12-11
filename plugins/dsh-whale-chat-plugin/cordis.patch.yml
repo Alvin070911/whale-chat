@@ -19,13 +19,14 @@
         proactiveMinGapMs: 3600000   # 两次主动之间至少 1 小时
         proactiveIdleMs: 2700000     # 安静 45 分钟以上才考虑主动
         showReasoning: true
-        # ---- 语音：走 dsh-dfy-voice 插件注册的 dfy_voice 工具 ----
-        # 说话音色：GPT 模式的 dfy 大肥鱼（质量最好；CPU 冷启 40 秒、之后快很多）
-        dfyVoiceMode: 'gpt'   # gpt = dfy 大肥鱼 / rvc = 旧的 yu01（快但音质差些）
-        dfyVoiceId: 'dfy'     # GPT 音色 id（action=voices 可查）
-        # 翻唱音色：RVC 的 Feiyu RVC v1
-        dfyCoverVoiceId: 'feiyu'
+        # ---- 语音：走声音插件注册的工具 ----
+        # 新版 dsh-voice-studio 注册 voice_studio，旧版 dsh-dfy-voice 注册 dfy_voice，两种都认
+        # 引擎：gpt = 质量好但慢；rvc = 快。具体音色在桌面「本对话设置」下拉框里选（读本机真实音色）
+        dfyVoiceMode: 'gpt'
+        dfyVoiceId: ''        # 留空 = 用声音插件里的默认说话音色（模型不会上传，不写死 id）
+        dfyCoverVoiceId: ''   # 留空 = 用声音插件里的默认翻唱音色
         dfyVoiceTimeoutMs: 600000
+        voiceLog: ''          # 翻唱进度日志；留空自动找 ~/.dsh/voice-studio 或 ~/.dsh/dfy-voice
         edgeTtsPython: ''     # 唱歌（demucs 分人声）用的 python，跟语音合成无关
         # ---- 语音转写（听懂主人发的语音 / 音频文件）----
         asrEnabled: true

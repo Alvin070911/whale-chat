@@ -62,7 +62,7 @@ export function isVoiceMessage(message) {
 }
 
 /**
- * 从 dfy-voice 的日志行里读翻唱进度（真实日志样例）：
+ * 从声音插件的日志行里读翻唱进度（真实日志样例）：
  *   [2026-12-08T05:33:11.639Z] cover uvr separate 78%
  *   [2026-12-08T05:34:10.583Z] cover uvr done
  *   cover uvr start / cover uvr submitted id=… / cover done voice=yu01 dur=…
@@ -301,7 +301,7 @@ export function shouldSkipReply(raw) {
 
 /**
  * 每轮都提醒：语音要用 [说:…] 才发得出去。
- * 之前没这条，模型被问「发句语音来听听」就会去翻 dfy_voice / QQ 分享那些工具，
+ * 之前没这条，模型被问「发句语音来听听」就会去翻声音插件 / QQ 分享那些工具，
  * 声音做出来了却送不到聊天窗口，最后只能回一句「语音发不出去」。
  */
 export function voiceRuleLine() {
@@ -591,12 +591,11 @@ function start(ctx, config = {}) {
   const imageWidth = Number(config.imageWidth ?? 768);
   const imageHeight = Number(config.imageHeight ?? 768);
   const imageSource = String(config.imageSource ?? 'pollinations');
-  // 语音：用 dsh-dfy-voice 插件注册的 dfy_voice 工具（自己的 yu1 大肥鱼音色）
-  // 说话：GPT 模式的 dfy 大肥鱼（质量最好，CPU 冷启 40 秒起）
+  // 语音：用声音插件注册的工具（新版 dsh-voice-studio = voice_studio，旧版 dsh-dfy-voice = dfy_voice）
+  // 音色 id 不写死：留空 = 用声音插件里的默认音色；具体音色在桌面「本对话设置」下拉框里选
   const dfyVoiceMode = String(config.dfyVoiceMode || 'gpt');
-  const dfyVoiceId = String(config.dfyVoiceId || 'dfy');
-  // 翻唱：RVC 的 Feiyu RVC v1
-  const dfyCoverVoiceId = String(config.dfyCoverVoiceId || 'feiyu');
+  const dfyVoiceId = String(config.dfyVoiceId || '');
+  const dfyCoverVoiceId = String(config.dfyCoverVoiceId || '');
   const dfyVoiceTimeoutMs = Math.max(30000, Number(config.dfyVoiceTimeoutMs ?? 600000));
   // 语音转写（听懂主人发的语音）：本地 faster-whisper 优先，没装再用 ASR API
   const asrEnabled = config.asrEnabled !== false;
@@ -614,18 +613,36 @@ function start(ctx, config = {}) {
   const voiceReplyMode = String(config.voiceReplyMode ?? 'off');
   // 音频文件先挂起等主人的问题，多久没下文就给个回执
   const audioHoldMs = Math.max(20000, Number(config.audioHoldMs ?? 90000));
-  /** dsh-dfy-voice 注册的工具；插件先起/后起都能接上 */
+  /** 声音插件注册的工具：新版叫 voice_studio（dsh-voice-studio），旧版叫 dfy_voice（dsh-dfy-voice），都认 */
   let dfyVoiceTool = null;
+  let voiceToolName = '';
+  function pickVoiceTool(tools) {
+    try {
+      const studio = tools?.get?.('voice_studio') ?? null;
+      if (studio?.execute) return { tool: studio, name: 'voice_studio' };
+      const legacy = tools?.get?.('dfy_voice') ?? null;
+      if (legacy?.execute) return { tool: legacy, name: 'dfy_voice' };
+    } catch {
+      // 工具服务还没准备好
+    }
+    return null;
+  }
+  function getVoiceTool() {
+    if (dfyVoiceTool?.execute) return dfyVoiceTool;
+    const picked = pickVoiceTool(ctx.get?.('tools') ?? null);
+    return picked?.tool ?? null;
+  }
   function adoptDfyTool(tools) {
     try {
-      const tool = tools?.get?.('dfy_voice') ?? null;
-      if (tool?.execute) {
-        dfyVoiceTool = tool;
-        logLine('已接上 dsh-dfy-voice');
+      const picked = pickVoiceTool(tools);
+      if (picked) {
+        dfyVoiceTool = picked.tool;
+        voiceToolName = picked.name;
+        logLine('已接上声音插件：' + voiceToolName);
         void pushVoiceOptions();
       }
     } catch (error) {
-      logLine('取 dfy_voice 工具失败：' + String(error));
+      logLine('取声音插件工具失败：' + String(error));
     }
   }
   try {
@@ -642,7 +659,7 @@ function start(ctx, config = {}) {
   /** 把声音插件里的音色列表报给主机：桌面「本对话设置」的下拉框只列真的装了的音色（模型不上传） */
   let lastVoiceOptions = '';
   async function pushVoiceOptions() {
-    const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
+    const tool = getVoiceTool();
     if (!tool?.execute) return;
     try {
       const data = await tool.execute({ action: 'voices' }, { signal: AbortSignal.timeout(20000) });
@@ -786,11 +803,11 @@ function start(ctx, config = {}) {
     });
   }
 
-  /** 调 dsh-dfy-voice 的 dfy_voice 工具合成一句；拿不到文件就返回 null。 */
+  /** 调声音插件（voice_studio / dfy_voice）合成一句；拿不到文件就返回 null。 */
   async function dfySynthesize(text, voice) {
-    const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
+    const tool = getVoiceTool();
     if (!tool?.execute) {
-      logLine('dfy_voice 工具不可用，跳过语音');
+      logLine('声音插件还没接上，跳过语音');
       return null;
     }
     try {
@@ -806,7 +823,7 @@ function start(ctx, config = {}) {
       );
       return voiceFromSynthesize(data);
     } catch (error) {
-      logLine('dfy-voice 合成失败：' + String(error));
+      logLine('声音合成失败：' + String(error));
       return null;
     }
   }
@@ -876,12 +893,12 @@ function start(ctx, config = {}) {
     return Math.max(300, Math.round(((bytes - 44) / (rate * 2)) * 1000));
   }
 
-  /** 统一语音入口：走 dsh-dfy-voice；voice 不传就用全局配置。 */
+  /** 统一语音入口：走声音插件；voice 不传就用全局配置。 */
   async function makeVoice(text, baseName, voice) {
     void baseName;
     const made = await dfySynthesize(text, voice);
     if (!made) {
-      logLine('语音没做出来（dfy-voice 没返回音频）');
+      logLine('语音没做出来（声音插件没返回音频）');
       return null;
     }
     return made;
@@ -1765,16 +1782,33 @@ function start(ctx, config = {}) {
   }
 
   /**
-   * 翻唱进度：扫 dfy-voice 的日志（cover uvr start / separate NN% / uvr done / cover done），
+   * 翻唱进度：扫声音插件的日志（cover uvr start / separate NN% / uvr done / cover done），
    * 把阶段和百分比报给主机，界面上就能在输入框上面显示进度条。
    */
+  /** 声音插件的数据目录：新版 dsh-voice-studio 用 ~/.dsh/voice-studio，旧版用 ~/.dsh/dfy-voice */
+  function voiceStudioRoot() {
+    const fsMod = process.getBuiltinModule('node:fs');
+    const osMod = process.getBuiltinModule('node:os');
+    const pathMod = process.getBuiltinModule('node:path');
+    const home = osMod.homedir();
+    const candidates = [pathMod.join(home, '.dsh', 'voice-studio'), pathMod.join(home, '.dsh', 'dfy-voice')];
+    for (const dir of candidates) {
+      try {
+        if (fsMod.existsSync(dir)) return dir;
+      } catch {
+        // 读不到就试下一个
+      }
+    }
+    return candidates[0];
+  }
+
   function watchCover(taskId, chatId) {
     const fsMod = process.getBuiltinModule('node:fs');
     const osMod = process.getBuiltinModule('node:os');
     const pathMod = process.getBuiltinModule('node:path');
     const logFile =
-      String(config.dfyVoiceLog || '').trim() ||
-      pathMod.join(osMod.homedir(), '.dsh', 'dfy-voice', 'logs', 'rvc.log');
+      String(config.voiceLog || config.dfyVoiceLog || '').trim() ||
+      pathMod.join(voiceStudioRoot(), 'logs', 'rvc.log');
     const startedAt = Date.now();
     let offset = 0;
     try {
@@ -1842,20 +1876,20 @@ function start(ctx, config = {}) {
     };
   }
 
-  /** 翻唱：主人发来的歌 → dfy_voice 的 cover（分离 + 换成大肥鱼音色）。 */
+  /** 翻唱：主人发来的歌 → 声音插件的 cover（分离 + 换成本对话选的 RVC 音色）。 */
   async function startCover(chatId, file, name) {
     const fsMod = process.getBuiltinModule('node:fs');
     const osMod = process.getBuiltinModule('node:os');
     const pathMod = process.getBuiltinModule('node:path');
-    const tool = dfyVoiceTool ?? ctx.get?.('tools')?.get?.('dfy_voice') ?? null;
+    const tool = getVoiceTool();
     if (!tool?.execute) {
-      await replyText(chatId, '翻唱要用的语音插件没接上，等会儿再试').catch(() => undefined);
+      await replyText(chatId, '翻唱要用的声音插件没接上，等会儿再试').catch(() => undefined);
       return;
     }
-    // dfy_voice 只收工作区 / ~/.dsh/dfy-voice 下的文件，先搬过去
+    // 声音插件只收工作区 / 自己的数据目录下的文件，先搬过去
     let audioPath = file;
     try {
-      const dir = pathMod.join(osMod.homedir(), '.dsh', 'dfy-voice', 'uploads');
+      const dir = pathMod.join(voiceStudioRoot(), 'uploads');
       fsMod.mkdirSync(dir, { recursive: true });
       const ext = pathMod.extname(file) || '.wav';
       const copy = pathMod.join(dir, 'cover-' + Date.now() + ext);
