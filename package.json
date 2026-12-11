@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "鲸聊 WhaleChat — 局域网一对一聊天 + DSH AI 对话",
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/protocol-ts",

@@ -11,6 +11,7 @@
     <img src="https://img.shields.io/badge/version-1.0.0-fb7299" alt="version" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%C2%B7%20Android%2010%2B-3d7dff" alt="platform" />
     <img src="https://img.shields.io/badge/tests-98%20unit%20%2B%2040%20smoke-37b24d" alt="tests" />
+    <img src="https://img.shields.io/badge/license-MIT-37b24d" alt="license" />
     <img src="https://img.shields.io/badge/cloud-none-868e96" alt="no cloud" />
   </p>
 
@@ -275,4 +276,11 @@ CI 会自动跑测试、打 exe / APK、生成 `latest.json`，一并挂到 Rele
 - **DeepSeek Harness（DSH）** —— AI 的运行时
 - [dsh-voice-studio](https://github.com/Alvin070911/dsh-voice-studio) —— 说话与翻唱的音色引擎
 - Electron / React / Vite / Kotlin / Jetpack Compose / SQLite 等开源项目
+
+## 许可
+
+本项目以 **MIT License** 开源，见 [LICENSE](LICENSE)：可以自由使用、修改、分发，保留版权声明即可。
+
+> 声音模型与音色（RVC / GPT-SoVITS 权重等）不随本项目分发，使用与再分发时请遵守各模型卡的许可；
+> 说话 / 翻唱需要另外安装 [dsh-voice-studio](https://github.com/Alvin070911/dsh-voice-studio)。
 

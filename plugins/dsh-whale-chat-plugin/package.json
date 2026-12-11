@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "鲸聊（WhaleChat）DSH 插件：让 DSH 直接收发局域网聊天",
+  "license": "MIT",
   "exports": {
     ".": "./index.js"
   },
