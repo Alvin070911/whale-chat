@@ -29,13 +29,15 @@ node install.mjs --remove   # 卸载（DSH 重启后生效）
                                               └─ voice_studio（旧版叫 dfy_voice）/ 画图插件 / faster-whisper
 ```
 
+- **客户端开着才工作**：SSE 连上 = 鲸聊客户端在跑；断开或没开就休眠——不主动开口、不写日记、不查音色，只按 2s → 3s → 5s 退避重连（日志只记断开/恢复各一次）
+- 客户端关闭时，正在生成中的自动 turn 会被 `sessionController.cancel` 取消，不再继续烧 token
 - **SSE 是主通道**：新消息、会话列表变化、回执都主动推；主机每 20 秒发一次心跳保持连接
 - 收到没见过的会话 id（例如刚新建的 AI 会话）会先补拉一次 `/conversations`，再决定回不回
 - 每个鲸聊会话对应一条 DSH session；新建会话第一轮把人设拼进 prompt，之后保持上下文
 - 人格 / 行为层 / 本对话覆盖，完整规则见 [会话设置.md](会话设置.md)
 - 每轮 prompt 带几行硬规则：`[表情:名字]` 发表情包、`[说:…]` 发语音、`[图:…]` 画图、`[Skip]` 不回
-- 日记：22:30 自动写；聊天里说「记一下」实时写；提到某天会把那天的日记注入 prompt
-- **音色列表**：插件启动后调用 `voice_studio(action=voices)`（旧版插件是 `dfy_voice`，两种都认）读本机可用音色 → `POST /voice-options` 给主机 →
+- 日记：22:30 自动写，**仅客户端开着时**；客户端没开就跳过，重新打开后约 15 秒仍在线才补写（凌晨 5 点前补昨天）。聊天里说「记一下」实时写；提到某天会把那天的日记注入 prompt。自动写日记的 prompt 会带人设并要求「不要调用任何工具」，避免被当成代码任务去翻文件
+- **音色列表**：客户端连上后调用 `voice_studio(action=voices)`（旧版插件是 `dfy_voice`，两种都认）读本机可用音色 → `POST /voice-options` 给主机 →
   桌面「本对话设置」的下拉框只列真实装了的音色（音色模型不会上传）
 
 ## 配置（cordis.patch.yml）
@@ -56,6 +58,8 @@ node install.mjs --remove   # 卸载（DSH 重启后生效）
     voiceReplyMode: off          # 主人发语音时是否也回语音：off / mirror
     asrEnabled: true
     asrLanguage: zh
+    diaryCatchUpDelayMs: 15000   # 客户端打开后等多久再补写漏掉的日记；刚打开就关掉不补
+    proactiveCheckMs: 300000     # 主动开口的检查间隔（默认 5 分钟）
 ```
 
 > 音色不再写死 id：装了哪个声音插件、注册了哪些音色，桌面下拉框就显示哪些；

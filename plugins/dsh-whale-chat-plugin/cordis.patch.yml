@@ -18,6 +18,11 @@
         proactiveMaxPerDay: 2    # 一天最多主动开口 2 次；0 = 关闭
         proactiveMinGapMs: 3600000   # 两次主动之间至少 1 小时
         proactiveIdleMs: 2700000     # 安静 45 分钟以上才考虑主动
+        # 客户端（鲸聊桌面端）没开时插件休眠：不主动开口、不写日记、不查音色，只低频重连
+        # 客户端打开后等这么久（毫秒）再补写漏掉的日记；刚打开就关掉的话不补，免得白花 token
+        diaryCatchUpDelayMs: 15000
+        # 主动开口的检查间隔（毫秒）；默认 5 分钟查一次
+        proactiveCheckMs: 300000
         showReasoning: true
         # ---- 语音：走声音插件注册的工具 ----
         # 新版 dsh-voice-studio 注册 voice_studio，旧版 dsh-dfy-voice 注册 dfy_voice，两种都认

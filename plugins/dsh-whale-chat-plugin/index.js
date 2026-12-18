@@ -506,6 +506,38 @@ export function shouldRecall(rate, random = Math.random) {
   return random() < Math.max(0, Math.min(0.2, Number(rate) || 0));
 }
 
+/** 客户端没开时插件只低频重连：2s → 3s → 5s，之后一直 5s 试一次，不刷日志。 */
+export function reconnectDelayMs(attempt) {
+  const steps = [2000, 3000, 5000];
+  const index = Math.max(0, Math.min(steps.length - 1, Math.floor(Number(attempt) || 0)));
+  return steps[index];
+}
+
+/**
+ * 客户端连上后要补写哪天的日记：今天已经过了写日记的点就补今天；
+ * 凌晨 5 点前（还没到当天写日记的点）补昨天；其余时间不补。
+ */
+export function diaryCatchUpDate(now = new Date(), hour = 22, minute = 30) {
+  const clock = new Date(now);
+  const h = Math.max(0, Math.min(23, Math.floor(Number(hour) || 0)));
+  const m = Math.max(0, Math.min(59, Math.floor(Number(minute) || 0)));
+  const passedToday = clock.getHours() > h || (clock.getHours() === h && clock.getMinutes() >= m);
+  if (passedToday) return localDate(clock);
+  if (clock.getHours() < 5) return localDate(clock, -1);
+  return '';
+}
+
+/**
+ * 主动开口的两个前提：客户端一直开着（onlineSince 之后），
+ * 并且从「客户端打开 / 最后一条用户消息」算起安静够久。
+ */
+export function proactiveIdleReady(now, onlineSince, lastUserAt, idleMs) {
+  const onlineAt = Number(onlineSince) || 0;
+  if (onlineAt <= 0) return false;
+  const last = Math.max(onlineAt, Number(lastUserAt) || 0);
+  return Number(now) - last >= Math.max(0, Number(idleMs) || 0);
+}
+
 /** 主动开口的当日额度。 */
 export function canSpeakProactively(state, now, options) {
   const maxPerDay = Math.max(0, Number(options.maxPerDay) || 0);
@@ -563,6 +595,21 @@ function start(ctx, config = {}) {
   const diaryMinute = Math.min(59, Math.max(0, Number(config.diaryMinute ?? 30)));
   /** 日记写完之后通知界面刷新用 */
   let diaryTimer = null;
+  /** 客户端连上后等这么久再补写日记：刚打开就关掉的话不花 token。 */
+  const diaryCatchUpDelayMs = Math.max(0, Number(config.diaryCatchUpDelayMs ?? 15000));
+  /** 主动开口的检查间隔（默认 5 分钟） */
+  const proactiveCheckMs = Math.max(1000, Number(config.proactiveCheckMs ?? 5 * 60000));
+  /** 客户端（鲸聊桌面端）开着，插件才工作；没开时只低频重连、等它启动。 */
+  let hostOnline = false;
+  let onlineSince = 0;
+  let streamFailures = 0;
+  let offlineLogged = false;
+  /** 自动补写日记今天试过没有：同一天不重复自动试，省 token */
+  const autoDiaryTried = new Set();
+  let diaryWriting = false;
+  let diaryCatchUpTimer = null;
+  /** 正在进行的自动生成（主动开口 / 日记）：客户端一关就取消，别继续烧 token */
+  const autoTurns = new Map(); // key -> { controller, sessionId }
   // 发言格式：一轮最多几条、单条最多几个字、条与条之间隔多久
   const maxBubbles = Number(config.maxBubbles ?? 3);
   const maxChars = Number(config.maxChars ?? 30);
@@ -659,6 +706,7 @@ function start(ctx, config = {}) {
   /** 把声音插件里的音色列表报给主机：桌面「本对话设置」的下拉框只列真的装了的音色（模型不上传） */
   let lastVoiceOptions = '';
   async function pushVoiceOptions() {
+    if (!hostOnline) return;
     const tool = getVoiceTool();
     if (!tool?.execute) return;
     try {
@@ -687,6 +735,81 @@ function start(ctx, config = {}) {
       logLine('音色列表已上报：' + voices.filter((item) => item.available).length + ' 个可用');
     } catch (error) {
       logLine('上报音色列表失败：' + String(error));
+    }
+  }
+
+  /** 客户端连上：恢复自动行为（音色上报、补写日记、主动开口都基于 hostOnline）。 */
+  function goOnline() {
+    if (hostOnline) return;
+    hostOnline = true;
+    onlineSince = Date.now();
+    streamFailures = 0;
+    offlineLogged = false;
+    lastVoiceOptions = '';
+    logLine('客户端已连接（鲸聊已打开），插件开始工作');
+    void pushVoiceOptions();
+    scheduleDiaryCatchUp();
+  }
+
+  /** 客户端断开 / 没开：进入休眠，取消正在自动生成的内容。 */
+  function goOffline(reason = '') {
+    if (!hostOnline) return;
+    hostOnline = false;
+    onlineSince = 0;
+    if (diaryCatchUpTimer) {
+      clearTimeout(diaryCatchUpTimer);
+      diaryCatchUpTimer = null;
+    }
+    logLine('客户端已关闭（' + (reason || '事件流断开') + '），插件休眠：不主动开口、不写日记，只等重连');
+    offlineLogged = true;
+    cancelAutonomous();
+  }
+
+  /** 取消 DSH 里还在跑的自动 turn（模型生成会继续烧 token）。 */
+  function cancelSession(sessionId) {
+    if (!sessionId) return;
+    try {
+      const pending = ctx.sessionController?.cancel?.({ sessionId });
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch {
+      // 没有 cancel 就算了
+    }
+  }
+
+  /** 客户端关了：正在写的日记 / 主动开口立刻取消。 */
+  function cancelAutonomous() {
+    for (const [key, item] of [...autoTurns]) {
+      try {
+        item.controller?.abort?.(new Error('客户端已关闭'));
+      } catch {
+        // 取消失败也继续
+      }
+      cancelSession(item.sessionId);
+      autoTurns.delete(key);
+    }
+  }
+
+  function trackAuto(key, controller) {
+    autoTurns.set(key, { controller, sessionId: '' });
+  }
+
+  function bindAutoSession(key, sessionId) {
+    const item = autoTurns.get(key);
+    if (item) item.sessionId = sessionId;
+  }
+
+  function untrackAuto(key) {
+    autoTurns.delete(key);
+  }
+
+  /** 打一次 /health 确认客户端真的还在；自动任务开跑前多一道保险，避免刚关掉还在烧 token。 */
+  async function hostAlive() {
+    if (!hostOnline) return false;
+    try {
+      const response = await apiFetch(api + '/health');
+      return response.ok;
+    } catch {
+      return false;
     }
   }
 
@@ -1320,21 +1443,22 @@ function start(ctx, config = {}) {
     }
   }
 
-  /** 读某一天的日记（两个人的都在里面）。 */
+  /** 读某一天的日记（两个人的都在里面）；读不到返回 null（客户端可能关了）。 */
   async function fetchDiaries(date) {
     try {
       const response = await apiFetch(api + '/diaries?date=' + encodeURIComponent(date));
-      if (!response.ok) return [];
+      if (!response.ok) return null;
       const data = await response.json();
       return Array.isArray(data?.diaries) ? data.diaries : [];
     } catch {
-      return [];
+      return null;
     }
   }
 
-  /** 某天写过没有（只算大肥鱼写的）：写过就不再自动补。 */
+  /** 某天写过没有（只算大肥鱼写的）：写过就不再自动补；读不到返回 null。 */
   async function hasDiaryOn(date = localDate()) {
     const list = await fetchDiaries(date);
+    if (list === null) return null;
     return list.some((item) => item.author !== 'pc');
   }
 
@@ -1368,7 +1492,7 @@ function start(ctx, config = {}) {
     if (dates.length === 0) return '';
     const found = [];
     for (const date of dates.slice(0, 3)) {
-      for (const diary of await fetchDiaries(date)) {
+      for (const diary of (await fetchDiaries(date)) ?? []) {
         if (diary?.text) found.push(diary);
       }
     }
@@ -1427,20 +1551,53 @@ function start(ctx, config = {}) {
     }
   }
 
-  /** 让模型写某天的日记（默认今天；这天写过就不再写）。 */
-  async function writeDiaryNow(targetDate = localDate()) {
+  /**
+   * 让模型写某天的日记（默认今天；这天写过就不再写）。
+   * 只在客户端开着时做；客户端关了就取消，模型不会再被叫起来生成。
+   */
+  async function writeDiaryNow(targetDate = localDate(), options = {}) {
+    const auto = options?.auto === true;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(targetDate)) ? String(targetDate) : localDate();
-    if (await hasDiaryOn(date)) return false;
-    const chat =
-      chatMeta.get('ai:default') ??
-      [...chatMeta.values()].find((item) => item && item.kind === 'ai') ??
-      { id: 'ai:default', kind: 'ai', title: '大肥鱼' };
-    const sessionId = await ensureSession(chat);
-    const excerpt = await diaryChatExcerpt(chat.id, date);
-    const bucket = { text: '', done: false };
-    turns.set(sessionId, bucket);
-    const isToday = date === localDate();
+    if (auto && autoDiaryTried.has(date)) return false;
+    if (!hostOnline) {
+      logLine('客户端没开，跳过写日记：' + date);
+      return false;
+    }
+    if (diaryWriting) return false;
+    diaryWriting = true;
+    const controller = new AbortController();
+    const autoKey = 'diary';
+    trackAuto(autoKey, controller);
+    let sessionId = '';
     try {
+      const wrote = await hasDiaryOn(date);
+      if (wrote === null) {
+        logLine('读不到日记本（客户端可能关了），跳过写日记：' + date);
+        return false;
+      }
+      if (wrote) return false;
+      if (!hostOnline || controller.signal.aborted) {
+        logLine('客户端已关闭，取消写日记：' + date);
+        return false;
+      }
+      const chat =
+        chatMeta.get('ai:default') ??
+        [...chatMeta.values()].find((item) => item && item.kind === 'ai') ??
+        { id: 'ai:default', kind: 'ai', title: '大肥鱼' };
+      // 新建会话时把人设带上：否则日记会被当成一个没头没尾的代码任务，模型还可能去翻文件
+      const created = !sessions.has(chat.id);
+      const basePersona = created ? (await fetchPersona()) || config.persona || DEFAULT_PERSONA : '';
+      const excerpt = await diaryChatExcerpt(chat.id, date);
+      if (!hostOnline || controller.signal.aborted || !(await hostAlive())) {
+        logLine('客户端已关闭，取消写日记：' + date);
+        return false;
+      }
+      if (auto) autoDiaryTried.add(date);
+      sessionId = await ensureSession(chat);
+      bindAutoSession(autoKey, sessionId);
+      const bucket = { text: '', done: false };
+      turns.set(sessionId, bucket);
+      const isToday = date === localDate();
       await ctx.sessionController.prompt(
         {
           requestId: 'diary-' + Date.now().toString(36),
@@ -1450,6 +1607,10 @@ function start(ctx, config = {}) {
             {
               type: 'text',
               text:
+                (created && basePersona ? basePersona + '\n\n' : '') +
+                '【自动写日记】这是插件在后台自动触发的日记任务，不是和主人聊天。\n' +
+                '直接写日记，不要调用任何工具（不要搜索、读取或写入文件、不要运行命令、不要访问网络），不要查资料；\n' +
+                '只根据已有对话和下面给出的聊天记录写。下面没有聊天记录，就写今天很安静、没怎么聊天的心情，不要自己去找记录，也别编具体事件。\n' +
                 '写' + (isToday ? '今天' : date) + '的日记。\n' +
                 '第一行只写心情标记，比如 [心情:开心]（只能从 开心/平静/想你/累/困/难过/生气/兴奋 里挑一个最贴的）。\n' +
                 '第二行开始写正文：第一人称，60~120 字，写' + (isToday ? '今天' : '那天') +
@@ -1461,10 +1622,23 @@ function start(ctx, config = {}) {
           ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
-        new AbortController().signal,
+        controller.signal,
       );
       const deadline = Date.now() + turnTimeoutMs;
-      while (!bucket.done && Date.now() < deadline) await sleep(200);
+      while (!bucket.done && Date.now() < deadline) {
+        if (controller.signal.aborted || !hostOnline) break;
+        await sleep(200);
+      }
+      if (controller.signal.aborted || !hostOnline) {
+        logLine('写日记已取消（客户端关闭）：' + date);
+        return false;
+      }
+      if (!bucket.done) {
+        // 插件已经不等了，DSH 里这一轮还在跑：取消掉，别让模型继续生成
+        cancelSession(sessionId);
+        logLine('写日记超时（' + Math.round(turnTimeoutMs / 1000) + ' 秒），已取消模型生成');
+        return false;
+      }
       const raw = String(bucket.text ?? '').trim();
       if (!raw) {
         logLine('日记没写出来：模型没有返回文本');
@@ -1474,18 +1648,29 @@ function start(ctx, config = {}) {
       const directive = parseDiaryDirective(raw);
       const bodyText = directive ? directive.body : raw;
       const withMood = extractDiaryMood(bodyText);
+      if (!hostOnline || controller.signal.aborted) {
+        logLine('写日记已取消（客户端关闭）：' + date);
+        return false;
+      }
       const withMedia = await diaryMediaFrom(withMood.text);
+      if (!hostOnline || controller.signal.aborted) {
+        logLine('写日记已取消（客户端关闭）：' + date);
+        return false;
+      }
       const cleaned = formatOutgoing(withMedia.text, { maxBubbles: 8, maxChars: 200 }).join('\n');
       return Boolean(await postDiary(date, cleaned, withMedia.media, withMood.mood));
     } catch (error) {
-      logLine('写日记失败：' + String(error));
+      if (controller.signal.aborted || !hostOnline) logLine('写日记已取消（客户端关闭）：' + date);
+      else logLine('写日记失败：' + String(error));
       return false;
     } finally {
-      turns.delete(sessionId);
+      untrackAuto(autoKey);
+      diaryWriting = false;
+      if (sessionId) turns.delete(sessionId);
     }
   }
 
-  /** 每天到点写一篇；启动时如果已经过点又没写，补一篇。 */
+  /** 每天到点写一篇；客户端没开时到点也跳过，等连上后再看要不要补。 */
   function scheduleDiary() {
     if (diaryTimer) clearTimeout(diaryTimer);
     const now = new Date();
@@ -1494,7 +1679,7 @@ function start(ctx, config = {}) {
     const delay = next.getTime() - now.getTime();
     diaryTimer = setTimeout(async () => {
       try {
-        await writeDiaryNow();
+        await writeDiaryNow(undefined, { auto: true });
       } catch (error) {
         logLine('定时写日记失败：' + String(error));
       } finally {
@@ -1503,6 +1688,24 @@ function start(ctx, config = {}) {
     }, delay);
     if (typeof diaryTimer.unref === 'function') diaryTimer.unref();
     logLine('下次写日记：' + next.toLocaleString());
+  }
+
+  /** 客户端连上后稍等一会儿再补写：刚打开就关掉的话不花 token。 */
+  function scheduleDiaryCatchUp() {
+    if (diaryCatchUpTimer) clearTimeout(diaryCatchUpTimer);
+    diaryCatchUpTimer = null;
+    const date = diaryCatchUpDate(new Date(), diaryHour, diaryMinute);
+    if (!date) return;
+    diaryCatchUpTimer = setTimeout(async () => {
+      diaryCatchUpTimer = null;
+      if (!hostOnline) return;
+      try {
+        await writeDiaryNow(date, { auto: true });
+      } catch (error) {
+        logLine('补写日记失败：' + String(error));
+      }
+    }, diaryCatchUpDelayMs);
+    if (typeof diaryCatchUpTimer.unref === 'function') diaryCatchUpTimer.unref();
   }
 
   // 主机上存的人格优先：设置页改完马上生效，不用动 yml
@@ -1521,6 +1724,10 @@ function start(ctx, config = {}) {
   async function handle(chat, message, extra = {}) {
     const content = message?.payload?.text;
     if (!content) return;
+    if (extra.signal?.aborted || (extra.autoKey && !hostOnline)) {
+      if (extra.autoKey) logLine('客户端已关闭，取消自动发言：' + chat.id);
+      return;
+    }
     if (await handleCommand(chat.id, content)) return;
 
     // 对方重复同一句收尾：上一句已经回过，这次不再回（晚安→晚安→晚安 的循环断在这里）
@@ -1558,7 +1765,13 @@ function start(ctx, config = {}) {
     const diaryLine = await diaryContext(content);
     const failureLine = stickerFailureLine(lastStickerFailure);
     lastStickerFailure = '';
+    // 主动开口这类自动生成：发 prompt 前再确认一次客户端还在，别对着一台已经关掉的鲸聊烧 token
+    if (extra.autoKey && (extra.signal?.aborted || !hostOnline || !(await hostAlive()))) {
+      logLine('客户端已关闭，取消自动发言：' + chat.id);
+      return;
+    }
     const sessionId = await ensureSession(chat);
+    if (extra.autoKey) bindAutoSession(extra.autoKey, sessionId);
     const bucket = { text: '', done: false };
     turns.set(sessionId, bucket);
     try {
@@ -1589,11 +1802,23 @@ function start(ctx, config = {}) {
           ],
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
-        new AbortController().signal,
+        extra.signal ?? new AbortController().signal,
       );
       // prompt 正常是整轮结束才返回，这里再兜一会儿
       const deadline = Date.now() + turnTimeoutMs;
-      while (!bucket.done && Date.now() < deadline) await sleep(200);
+      while (!bucket.done && Date.now() < deadline) {
+        if (extra.signal?.aborted || (extra.autoKey && !hostOnline)) break;
+        await sleep(200);
+      }
+      if (extra.signal?.aborted || (extra.autoKey && !hostOnline)) {
+        logLine('自动发言已取消（客户端关闭）：' + chat.id);
+        return;
+      }
+      if (!bucket.done && extra.autoKey) {
+        cancelSession(sessionId);
+        logLine('自动发言超时（' + Math.round(turnTimeoutMs / 1000) + ' 秒），已取消生成：' + chat.id);
+        return;
+      }
       if (!bucket.text.trim()) {
         logLine('这一轮没有收到文本：' + sessionId);
         return;
@@ -1682,6 +1907,7 @@ function start(ctx, config = {}) {
       }
     } finally {
       turns.delete(sessionId);
+      if (extra.autoKey) untrackAuto(extra.autoKey);
     }
   }
 
@@ -1690,7 +1916,7 @@ function start(ctx, config = {}) {
     const response = await apiFetch(api + '/plugin/hello', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'dsh-whale-chat', version: '0.1.0' }),
+      body: JSON.stringify({ name: 'dsh-whale-chat', version: '0.2.2' }),
     });
     if (!response.ok) throw new Error('hello ' + response.status);
     return response.json();
@@ -2119,6 +2345,7 @@ function start(ctx, config = {}) {
     const response = await apiFetch(api + '/plugin/events', { headers: { accept: 'text/event-stream' } });
     if (!response.ok || !response.body) throw new Error('events ' + response.status);
     logLine('已连上主机事件流 ' + api + '/plugin/events');
+    goOnline();
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -2154,20 +2381,29 @@ function start(ctx, config = {}) {
 
   async function streamLoop() {
     for (;;) {
+      let reason = '事件流结束';
       try {
         await streamOnce();
       } catch (error) {
-        logLine('事件流断开（' + String(error) + '），2 秒后重连');
+        reason = String(error);
       }
-      await sleep(2000);
+      // SSE 断了 = 客户端关了或 DSH 重启：立刻休眠，别在后台继续自动生成
+      goOffline(reason);
+      if (!offlineLogged) {
+        logLine('客户端没开（' + reason + '），等它启动后自动重连');
+        offlineLogged = true;
+      }
+      await sleep(reconnectDelayMs(streamFailures));
+      streamFailures += 1;
     }
   }
 
-  /** 主动开口：安静够久了，才可能自己说一句（有额度、有冷却）。 */
+  /** 主动开口：客户端开着、安静够久了，才可能自己说一句（有额度、有冷却）。 */
   async function proactiveLoop() {
     if (proactive.maxPerDay <= 0) return;
     for (;;) {
-      await sleep(5 * 60000);
+      await sleep(proactiveCheckMs);
+      if (!hostOnline) continue;
       try {
         const now = Date.now();
         const dayKey = new Date(now).toDateString();
@@ -2181,47 +2417,50 @@ function start(ctx, config = {}) {
           minGapMs: Number(live.proactiveMinGapMs ?? proactive.minGapMs),
           idleMs: Number(live.proactiveIdleMs ?? proactive.idleMs),
         };
-        if (!canSpeakProactively(proactiveState, now, settings)) continue;
+        if (!hostOnline || !canSpeakProactively(proactiveState, now, settings)) continue;
         for (const chat of chatMeta.values()) {
           if (chat.kind !== 'ai') continue;
+          if (!hostOnline) break;
+          // 安静时间从「客户端这次打开」或「最后一条用户消息」里更晚的那个算起：
+          // 客户端刚打开不算已经安静很久，免得一开就自动说话、白花 token。
           const last = lastUserAt.get(chat.id) ?? 0;
-          if (now - last < settings.idleMs) continue;
+          if (!proactiveIdleReady(now, onlineSince, last, settings.idleMs)) continue;
           // 有由头才开口：给时间节点当证据卡，没有就少说
           const clock = new Date(now);
           const hour = clock.getHours();
           const slot =
             hour >= 7 && hour < 11 ? '早上' : hour >= 12 && hour < 14 ? '中午' : hour >= 21 || hour < 1 ? '晚上' : '下午';
           const nudge =
-            '(没人说话。你可以主动开一句，' + slot + '这个由头，15 字以内，' +
+            '(没人说话。你可以主动开一句，' + slot + '这个由头，15 字以内，直接说，不要调用任何工具，' +
             '不要提这条提醒本身，不要编造没发生的事。不想说就只回一个「……」。)';
+          const controller = new AbortController();
+          const autoKey = 'proactive';
+          trackAuto(autoKey, controller);
           logLine('主动开口：' + chat.id);
-          await handle(chat, { payload: { text: nudge } });
+          try {
+            await handle(chat, { payload: { text: nudge } }, { signal: controller.signal, autoKey });
+          } finally {
+            untrackAuto(autoKey);
+          }
           proactiveState.count += 1;
           proactiveState.lastAt = Date.now();
           break;
         }
       } catch (error) {
-        logLine('主动发言失败：' + String(error));
+        if (!hostOnline) logLine('主动开口已取消（客户端关闭）');
+        else logLine('主动发言失败：' + String(error));
       }
     }
   }
 
+  // 日记：排好每天 22:30 的定时任务；补写只在客户端连上后做（见 goOnline）
+  scheduleDiary();
   void streamLoop();
   void proactiveLoop();
-  // 音色列表：连上后先报一次，之后每 2 分钟看看有没有新增/删除（注册新音色后下拉框能自己更新）
-  void pushVoiceOptions();
+  // 音色列表：客户端连上后先报一次，之后每 2 分钟看看有没有新增/删除（注册新音色后下拉框能自己更新）
   const voiceTimer = setInterval(() => {
     void pushVoiceOptions();
   }, 120000);
   if (typeof voiceTimer.unref === 'function') voiceTimer.unref();
-  // 日记：先补今天的（如果已经过点又没写），再排明天的
-  scheduleDiary();
-  setTimeout(() => {
-    const now = new Date();
-    const passed = now.getHours() > diaryHour || (now.getHours() === diaryHour && now.getMinutes() >= diaryMinute);
-    if (passed) void writeDiaryNow();
-    // 凌晨才开电脑：昨天那篇还没写就补上（日记按日期归档，不按开机时间）
-    else if (now.getHours() < 5) void writeDiaryNow(localDate(now, -1));
-  }, 15000);
-  logLine('鲸聊插件已启动，插件端口=' + api + '（SSE /plugin/events）');
+  logLine('鲸聊插件已启动，插件端口=' + api + '；客户端没开时休眠，只等重连');
 }

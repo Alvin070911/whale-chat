@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/badge/version-1.0.0-fb7299" alt="version" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%C2%B7%20Android%2010%2B-3d7dff" alt="platform" />
-    <img src="https://img.shields.io/badge/tests-98%20unit%20%2B%2040%20smoke-37b24d" alt="tests" />
+    <img src="https://img.shields.io/badge/tests-107%20unit%20%2B%2040%20smoke-37b24d" alt="tests" />
     <img src="https://img.shields.io/badge/license-MIT-37b24d" alt="license" />
     <img src="https://img.shields.io/badge/cloud-none-868e96" alt="no cloud" />
   </p>
@@ -59,6 +59,8 @@ v1.0.0 是第一个正式版：协议 v1、数据结构与端口固定，1.x 之
 
 跑在电脑上的 **DSH 插件** 里，不是调云端 API。每个 AI 会话都可以有自己的人设、拟人参数和音色。
 
+> 插件只在鲸聊客户端开着时工作：鲸聊关了就休眠（不主动开口、不写日记、不查音色），只低频等重连，不会在后台偷偷调模型。
+
 | 能力 | 说明 |
 |---|---|
 | 人格 | 九段编辑器（开头三句 / 硬格式 / 称呼 / 怎么说话 / 不许说 / 情绪 / 底线 / 短语库 / 示例），可导入导出 `.md` |
@@ -82,7 +84,7 @@ v1.0.0 是第一个正式版：协议 v1、数据结构与端口固定，1.x 之
 - 独立「日记」页：左边按日期索引、右边读正文，两个人写的都在里面
 - **每日心情**：开心 / 平静 / 想你 / 累 / 困 / 难过 / 生气 / 兴奋；可以只记心情不写字
 - **随时写、补哪天都行**：选日期写进那天，支持「补一篇」
-- **大肥鱼每天写**：22:30 自动写，先读当天聊天记录再写「今天做了什么」；凌晨开机补昨天
+- **大肥鱼每天写**：22:30 自动写，先读当天聊天记录再写「今天做了什么」；只在鲸聊客户端开着时写（关了不会在后台生成），凌晨打开补昨天
 - **实时记录**：聊天里说「记一下 / 写日记 / 把昨天的记下来」就记进日记本，只回一句「记下了」
 - 提到的某天会翻出那天的日记再回答，不瞎编
 
@@ -170,7 +172,7 @@ node plugins/dsh-whale-chat-plugin/asr/setup.mjs
 | 协议 | v1：明文 `hello` 握手 → X25519 → HKDF-SHA256 → 64B 会话密钥 → AES-256-GCM 信封 |
 | 端口 | WS `47800` / 媒体 HTTP `47801` / 本机 API `47802`（仅 127.0.0.1 + token） |
 | 存储 | SQLite（node:sqlite，WAL）+ 媒体目录；协议两端逐字节兼容 |
-| 测试 | 98 个单元测试（协议 15 / 主机 12 / 插件 71）+ 40 项冒烟（`npm run test:smoke`，需主机在跑） |
+| 测试 | 107 个单元测试（协议 15 / 主机 12 / 插件 80）+ 40 项冒烟（`npm run test:smoke`，需主机在跑） |
 | 发布 | 打 `v*` 标签 → GitHub Actions 自动测试、打 exe/APK、生成 `latest.json` 并挂 Release |
 
 ## 目录结构
